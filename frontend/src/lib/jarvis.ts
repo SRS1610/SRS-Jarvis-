@@ -64,6 +64,8 @@ interface JarvisState {
   configureVoice: (config: VoiceConfig, prefs: VoicePrefs) => void;
   hydrate: (conversationId: string | null, messages: ChatMessage[]) => void;
   greet: () => void;
+  /** Jarvis says one line of its own: a notice, or a voice test. Never over the owner or an answer. */
+  announce: (text: string) => void;
   setDrawerTab: (tab: "now" | "conversation") => void;
   setCommandOpen: (open: boolean) => void;
   setSheetOpen: (open: boolean) => void;
@@ -244,8 +246,10 @@ export const useJarvis: UseBoundStore<StoreApi<JarvisState>> = create<JarvisStat
     aborter?.abort();
     aborter = null;
     speaker.stop();
+    // Stop means stop: the caption goes too. The words stay in the conversation.
+    if (captionTimer) clearTimeout(captionTimer);
     set((s) => ({
-      busy: false, speaking: false, paused: false, offerPause: false,
+      busy: false, speaking: false, paused: false, offerPause: false, caption: "",
       turns: s.turns.map((t) => (t.streaming ? { ...t, streaming: false } : t)),
     }));
     settle();
@@ -290,6 +294,7 @@ export const useJarvis: UseBoundStore<StoreApi<JarvisState>> = create<JarvisStat
   configureVoice: (config, prefs) => {
     speaker.engine = config.tts === "browser" ? "browser" : "server";
     speaker.rate = prefs.rate ?? 1;
+    speaker.voice = config.tts === "browser" ? prefs.voice_id : "";
     listener.engine = config.stt;
     set({ muted: prefs.muted, handsFree: prefs.hands_free, canListen: canListen(config.stt) });
   },
@@ -309,6 +314,19 @@ export const useJarvis: UseBoundStore<StoreApi<JarvisState>> = create<JarvisStat
     settleTimer = setTimeout(() => {
       if (get().avatar === "greeting") set({ avatar: get().listening ? "listening" : "idle" });
     }, 3000);
+  },
+
+  announce: (text) => {
+    const s = get();
+    if (s.busy || s.speaking || s.listening) return;
+    if (captionTimer) clearTimeout(captionTimer);
+    if (s.muted) {
+      set({ caption: text });
+      captionTimer = setTimeout(() => set({ caption: "" }), 8000);
+      return;
+    }
+    speaker.unlock();
+    speaker.say(text);
   },
 
   setDrawerTab: (drawerTab) => set({ drawerTab }),

@@ -1,6 +1,8 @@
 // Quality tiers for the avatar, chosen from what the device can do and corrected by what it
 // actually achieves. The owner can pin a tier per device in Settings.
 
+import { useSyncExternalStore } from "react";
+
 export type Tier = "high" | "medium" | "low";
 export type QualityChoice = Tier | "auto";
 
@@ -18,6 +20,33 @@ export function qualityChoice(): QualityChoice {
   }
 }
 
+const watchers = new Set<() => void>();
+
+/** Pin a tier on this device, or hand the choice back to Jarvis with "auto". Takes effect at once. */
+export function setQualityChoice(choice: QualityChoice): void {
+  try {
+    if (choice === "auto") localStorage.removeItem(QUALITY_KEY);
+    else localStorage.setItem(QUALITY_KEY, choice);
+  } catch {
+    // Private browsing: the choice lasts for this page only, which is still what was asked for.
+  }
+  for (const changed of watchers) changed();
+}
+
+function watchQuality(changed: () => void): () => void {
+  watchers.add(changed);
+  window.addEventListener("storage", changed);
+  return () => {
+    watchers.delete(changed);
+    window.removeEventListener("storage", changed);
+  };
+}
+
+/** The owner's choice for this device, live. */
+export function useQualityChoice(): QualityChoice {
+  return useSyncExternalStore(watchQuality, qualityChoice, () => "auto");
+}
+
 export function isMobile(): boolean {
   return window.matchMedia("(pointer: coarse)").matches && Math.min(window.screen.width, window.screen.height) < 900;
 }
@@ -29,8 +58,6 @@ export function targetFps(): number {
 
 /** A first guess from the GPU's name and the machine's size. */
 export function detectTier(gl: WebGLRenderingContext | WebGL2RenderingContext): Tier {
-  const choice = qualityChoice();
-  if (choice !== "auto") return choice;
   let renderer = "";
   try {
     const info = gl.getExtension("WEBGL_debug_renderer_info");
@@ -65,7 +92,7 @@ export function hasWebGL(): boolean {
 
 declare global {
   interface Window {
-    /** Live avatar statistics, read by the performance check. */
+    /** Live avatar statistics, read by Settings and the performance check. */
     __jarvisAvatar?: { fps: number; dpr: number; tier: Tier; target: number };
   }
 }

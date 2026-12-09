@@ -6,8 +6,8 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { api, setCsrfToken } from "./api";
 import { useJarvis } from "./jarvis";
 import type {
-  ActionsResponse, AuditRow, CalendarResponse, ChatMessage, ConnectionsResponse, Fact, ItemDetail, ItemsResponse, Me, Metrics,
-  Notification, Owner, PendingAction, PlanResponse, Prefs, Review, ReviewResult, SessionRow, SlipReason, Task, VoiceConfig,
+  ActionsResponse, AuditRow, CalendarResponse, ChatMessage, ConnectionsResponse, Contact, Fact, ItemDetail, ItemsResponse, Me, Metrics,
+  Notification, Owner, PendingAction, PlanResponse, Prefs, Review, ReviewResult, SessionRow, SlipReason, Task, Tier, VoiceConfig,
 } from "./types";
 
 export const keys = {
@@ -28,6 +28,7 @@ export const keys = {
   voice: ["voice-config"] as const,
   messages: ["messages"] as const,
   focus: ["focus"] as const,
+  contacts: ["contacts"] as const,
 };
 
 /** Everything a confirmed action, a sync or a new plan can change. */
@@ -114,12 +115,54 @@ export function useTasks(status: "open" | "done" | "all" = "open") {
   return useQuery({ queryKey: keys.tasks(status), queryFn: () => api<{ tasks: Task[] }>(`/tasks?status=${status}`) });
 }
 
-export function useNotifications() {
-  return useQuery({ queryKey: keys.notifications, queryFn: () => api<{ notifications: Notification[] }>("/notifications"), refetchInterval: 60_000 });
+/** Notices Jarvis has raised and the owner has not dealt with yet (brief ready, patterns found, a check-in). */
+export function useNotifications(enabled = true) {
+  return useQuery({
+    queryKey: keys.notifications,
+    queryFn: () => api<{ notifications: Notification[] }>("/notifications?unread=true"),
+    refetchInterval: 60_000,
+    enabled,
+  });
+}
+
+export function useDismissNotice() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<unknown>(`/notifications/${id}/read`, { method: "POST" }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: keys.notifications }),
+  });
+}
+
+export function useLogEnergy() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (level: number) => api<unknown>("/activity/energy", { body: { level } }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.notifications }),
+  });
+}
+
+export function useContacts() {
+  return useQuery({ queryKey: keys.contacts, queryFn: () => api<{ contacts: Contact[] }>("/contacts") });
+}
+
+/** Say how much someone matters. Their messages are re-ranked, so the inbox and the plan follow. */
+export function useSetContact() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { address: string; display: string; tier: Tier }) => api<{ contact: Contact }>("/contacts", { method: "PUT", body: v }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.contacts });
+      refreshWorkspace(qc);
+    },
+  });
 }
 
 export function useAudit(limit = 100) {
-  return useQuery({ queryKey: keys.audit(limit), queryFn: () => api<{ chain_ok: boolean; rows: AuditRow[] }>(`/audit?limit=${limit}`) });
+  return useQuery({
+    queryKey: keys.audit(limit),
+    queryFn: () => api<{ chain_ok: boolean; rows: AuditRow[] }>(`/audit?limit=${limit}`),
+    placeholderData: (previous) => previous, // asking for older records keeps the ones on screen
+  });
 }
 
 export function useSessions() {
@@ -154,16 +197,32 @@ export interface SettingsPatch {
 export function useSaveSettings() {
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: ["settings"],
+    // The change shows at once; the request then confirms it.
+    onMutate: (patch: SettingsPatch) => {
+      qc.setQueryData<Me>(keys.me, (me) => {
+        if (!me?.owner) return me;
+        const { voice, ...rest } = patch.prefs ?? {};
+        const prefs: Prefs = { ...me.owner.prefs, ...rest, voice: { ...me.owner.prefs.voice, ...voice } };
+        return { ...me, owner: { ...me.owner, name: patch.name ?? me.owner.name, timezone: patch.timezone ?? me.owner.timezone, prefs } };
+      });
+    },
     mutationFn: (patch: SettingsPatch) => {
-      // The API replaces the voice block as a whole, so send it complete.
-      const current = qc.getQueryData<Me>(keys.me)?.owner?.prefs.voice;
-      const prefs = patch.prefs?.voice && current ? { ...patch.prefs, voice: { ...current, ...patch.prefs.voice } } : patch.prefs;
+      // The API replaces the voice block as a whole, so send it complete (onMutate has merged it).
+      const voice = patch.prefs?.voice ? qc.getQueryData<Me>(keys.me)?.owner?.prefs.voice : undefined;
+      const prefs = patch.prefs ? { ...patch.prefs, ...(voice ? { voice } : {}) } : undefined;
       return api<{ owner: Owner }>("/settings", { method: "PATCH", body: { ...patch, prefs } });
     },
-    onSuccess: ({ owner }) => {
-      qc.setQueryData<Me>(keys.me, (me) => (me ? { ...me, owner } : me));
+    onSuccess: ({ owner }, patch) => {
+      // With several changes in flight, only the last answer is the whole truth.
+      if (qc.isMutating({ mutationKey: ["settings"] }) <= 1) qc.setQueryData<Me>(keys.me, (me) => (me ? { ...me, owner } : me));
       void qc.invalidateQueries({ queryKey: keys.plan });
+      // The speech engine follows the owner's choice.
+      if (patch.prefs?.voice?.provider) void qc.invalidateQueries({ queryKey: keys.voice });
+      if (patch.prefs?.retention_days) refreshWorkspace(qc);
     },
+    // Not saved: show what the server really has.
+    onError: () => void qc.invalidateQueries({ queryKey: keys.me }),
   });
 }
 

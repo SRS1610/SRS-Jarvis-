@@ -10,6 +10,8 @@ import { PORTRAIT_SIZE, portraitFrame, type FrameMode } from "@/lib/avatar/portr
 import { useFrameLoop } from "./use-avatar-input";
 import { useSize } from "./use-size";
 
+const SRC = "/avatar/jarvis-portrait-sm.webp";
+
 interface Props {
   frame: FrameMode;
   read: () => AvatarInput;
@@ -54,14 +56,45 @@ export function Avatar2D({ frame, read, live, dim }: Props) {
     30,
   );
 
+  const width = PORTRAIT_SIZE[0] * k;
+  const height = PORTRAIT_SIZE[1] * k;
+  // On a stage wider than the photo, its own background carries on to both sides, out of focus,
+  // as the shader draws it: mirrored at each edge, blurred, dimmed, thinning out with distance.
+  // The three copies are blurred as one picture, so there is no seam where they meet.
+  const wide = size.width > width + 2 && loaded;
+  const copy = (mirrored: boolean) => (
+    // eslint-disable-next-line @next/next/no-img-element -- the same local asset again
+    <img src={SRC} alt="" draggable={false} style={{ width, height, maxWidth: "none", flex: "none", transform: mirrored ? "scaleX(-1)" : undefined }} />
+  );
+  const surround = wide ? (
+    <div
+      style={{
+        position: "absolute",
+        left: left - width,
+        top,
+        width: width * 3,
+        height,
+        display: "flex",
+        filter: `blur(${Math.max(2, 14 * k).toFixed(1)}px) brightness(0.6)`,
+        opacity: dim ? 0.3 : 1,
+        maskImage: "linear-gradient(to right, transparent 8.5%, #000 32%, #000 68%, transparent 91.5%)",
+      }}
+    >
+      {copy(true)}
+      {copy(false)}
+      {copy(true)}
+    </div>
+  ) : null;
+
   return (
-    <div ref={box} className="absolute inset-0 overflow-hidden bg-[#030a15]" aria-hidden>
+    <div ref={box} className="absolute inset-0 overflow-hidden bg-[linear-gradient(to_bottom,#010711,#021630)]" aria-hidden>
       {size.width > 0 ? (
         <>
+          {surround}
           {/* eslint-disable-next-line @next/next/no-img-element -- a fixed local asset, positioned by hand to match the canvas */}
           <img
             ref={figure}
-            src="/avatar/jarvis-portrait-sm.webp"
+            src={SRC}
             alt=""
             decoding="async"
             fetchPriority="high"
@@ -71,8 +104,8 @@ export function Avatar2D({ frame, read, live, dim }: Props) {
               position: "absolute",
               left,
               top,
-              width: PORTRAIT_SIZE[0] * k,
-              height: PORTRAIT_SIZE[1] * k,
+              width,
+              height,
               maxWidth: "none",
               transformOrigin: `${(415 / PORTRAIT_SIZE[0]) * 100}% ${(760 / PORTRAIT_SIZE[1]) * 100}%`,
               opacity: loaded ? (dim ? 0.3 : 1) : 0,
@@ -89,6 +122,7 @@ export function Avatar2D({ frame, read, live, dim }: Props) {
             className="rounded-full border-2 border-[#5fd0ff] shadow-[0_0_40px_rgb(95_208_255/0.55),inset_0_0_40px_rgb(95_208_255/0.35)]"
           />
           <div ref={tint} className="absolute inset-0 bg-[#ff7a2e] mix-blend-color" style={{ opacity: 0 }} />
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_55%,rgb(0_0_0/0.4)_100%)]" />
         </>
       ) : null}
     </div>

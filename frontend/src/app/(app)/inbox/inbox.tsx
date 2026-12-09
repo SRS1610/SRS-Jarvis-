@@ -20,7 +20,7 @@ import { Empty, ErrorNote, Skeleton } from "@/components/ui/panel";
 import { api } from "@/lib/api";
 import { ago, CHANNEL_LABEL, dateTime, dayKey, day as dayLabel, initials, time } from "@/lib/format";
 import { useJarvis } from "@/lib/jarvis";
-import { useItem, useItems, useSimple, useTriage } from "@/lib/queries";
+import { useItem, useItems, useSetContact, useSimple, useTriage } from "@/lib/queries";
 import type { Item, Tier } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -157,7 +157,7 @@ function Detail({ id, backHref }: { id: string; backHref: string }) {
       }),
     [["tasks"]],
   );
-  const setTier = useSimple((v: { address: string; display: string; tier: Tier }) => api("/contacts", { method: "PUT", body: v }));
+  const setTier = useSetContact();
 
   // Opening a message marks it read on the server: bring the list and the counts in line.
   const opened = detail.data?.item.id;

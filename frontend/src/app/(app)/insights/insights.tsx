@@ -20,7 +20,8 @@ import { TrendChart } from "@/components/viz/trend-chart";
 import { api, ApiError } from "@/lib/api";
 import { duration, keyDate, keyDay } from "@/lib/format";
 import { useJarvis } from "@/lib/jarvis";
-import { keys, useDecideFact, useDeleteFact, useFacts, useFocus, useMetrics, useSimple } from "@/lib/queries";
+import { ENERGY, EnergyScale } from "@/components/jarvis/energy";
+import { keys, useDecideFact, useDeleteFact, useFacts, useFocus, useLogEnergy, useMetrics, useSimple } from "@/lib/queries";
 import type { Fact, MetricDay } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -142,14 +143,12 @@ function Trends({ trend, stale }: { trend: MetricDay[]; stale: boolean }) {
 
 // ---- check-ins ----------------------------------------------------------------------------------
 
-const ENERGY = ["Very low", "Low", "Steady", "Good", "High"];
-
 function CheckIns() {
   const now = useNow(30_000);
   const toast = useJarvis((s) => s.toast);
   const focus = useFocus();
   const [energy, setEnergy] = useState<number | null>(null);
-  const logEnergy = useSimple((level: number) => api("/activity/energy", { body: { level } }), [keys.focus]);
+  const logEnergy = useLogEnergy();
   const toggle = useSimple((action: "start" | "stop") => api("/activity/focus", { body: { action } }), [keys.focus]);
   const active = focus.data?.active ?? false;
   const running = active && focus.data?.started_at ? Math.max(0, Math.round((now - new Date(focus.data.started_at).getTime()) / 60000)) : 0;
@@ -159,33 +158,20 @@ function CheckIns() {
         <h2 id="energy-label" className="text-sm font-medium text-fg">
           How is your energy right now?
         </h2>
-        <div role="group" aria-labelledby="energy-label" className="mt-2 flex flex-wrap gap-1.5">
-          {ENERGY.map((label, i) => {
-            const level = i + 1;
-            return (
-              <button
-                key={label}
-                type="button"
-                aria-pressed={energy === level}
-                disabled={logEnergy.isPending}
-                onClick={() =>
-                  logEnergy.mutate(level, {
-                    onSuccess: () => {
-                      setEnergy(level);
-                      toast(`Energy noted: ${label.toLowerCase()}.`, "ok");
-                    },
-                  })
-                }
-                className={cn(
-                  "h-8 rounded-full border px-3 text-[0.8125rem] transition-colors",
-                  energy === level ? "border-accent bg-accent text-accent-ink" : "border-line text-fg-2 hover:border-line-strong hover:text-fg",
-                )}
-              >
-                <span className="font-semibold">{level}</span> {label}
-              </button>
-            );
-          })}
-        </div>
+        <EnergyScale
+          className="mt-2"
+          labelledBy="energy-label"
+          value={energy}
+          disabled={logEnergy.isPending}
+          onPick={(level) =>
+            logEnergy.mutate(level, {
+              onSuccess: () => {
+                setEnergy(level);
+                toast(`Energy noted: ${ENERGY[level - 1]?.toLowerCase()}.`, "ok");
+              },
+            })
+          }
+        />
       </div>
       <div>
         <h2 className="text-sm font-medium text-fg">Focus session</h2>

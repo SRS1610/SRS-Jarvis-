@@ -16,7 +16,7 @@ export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTex
 
 export function Select({ className, children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
-    <select className={cn(control, "h-10 appearance-none bg-[length:1rem] bg-[right_0.6rem_center] bg-no-repeat pr-9", className)} {...props}>
+    <select className={cn(control, "h-10 appearance-none bg-[image:var(--chevron)] bg-[length:1rem] bg-[right_0.6rem_center] bg-no-repeat pr-9", className)} {...props}>
       {children}
     </select>
   );

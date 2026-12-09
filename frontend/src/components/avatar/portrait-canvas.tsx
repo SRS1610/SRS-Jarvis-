@@ -8,7 +8,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { NoColorSpace, type ShaderMaterial, type Texture, Vector2, Vector3, Vector4 } from "three";
 import { AvatarDriver, applyPose, type AvatarInput, type PoseUniforms } from "@/lib/avatar/driver";
 import { PORTRAIT_FRAGMENT, PORTRAIT_VERTEX, portraitFrame, type FrameMode } from "@/lib/avatar/portrait-shader";
-import { detectTier, targetFps, TIER_DPR, type Tier } from "./quality";
+import { detectTier, targetFps, TIER_DPR, type Tier, useQualityChoice } from "./quality";
 
 const FULL = "/avatar/jarvis-portrait.webp";
 const SMALL = "/avatar/jarvis-portrait-sm.webp";
@@ -119,13 +119,27 @@ interface Props {
 }
 
 export default function PortraitCanvas({ frame, read, active, onReady, onLost }: Props) {
-  const [tier, setTier] = useState<Tier>("medium");
+  const [detected, setDetected] = useState<Tier>("medium");
   const [scale, setScale] = useState(1); // lowered when the device cannot hold the frame rate
   const [fps] = useState(targetFps);
   const stats = useRef({ frames: 0, seconds: 0, slow: 0, ready: false });
+  // A tier the owner pinned in Settings is used as is; on "auto" Jarvis picks one and corrects it.
+  const choice = useQualityChoice();
+  const auto = choice === "auto";
+  const tier = auto ? detected : choice;
+
+  // React Three Fiber hands the graphics context back when the canvas goes away, and the browser
+  // reports that as a lost context too. Only a loss while the portrait is on screen is a failure.
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
 
   const device = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
-  const dpr = Math.max(0.75, Math.min(device, TIER_DPR[tier]) * scale);
+  const dpr = Math.max(0.75, Math.min(device, TIER_DPR[tier]) * (auto ? scale : 1));
 
   const onFrame = useCallback(
     (dt: number) => {
@@ -144,13 +158,13 @@ export default function PortraitCanvas({ frame, read, active, onReady, onLost }:
       window.__jarvisAvatar = { fps: Math.round(measured), dpr, tier, target: fps };
       // Two slow windows in a row: render fewer pixels. Quality never climbs back mid-session,
       // so it cannot oscillate.
-      s.slow = measured < fps * 0.8 ? s.slow + 1 : 0;
+      s.slow = auto && measured < fps * 0.8 ? s.slow + 1 : 0;
       if (s.slow >= 2) {
         s.slow = 0;
         setScale((v) => Math.max(0.5, v - 0.25));
       }
     },
-    [dpr, fps, onReady, tier],
+    [auto, dpr, fps, onReady, tier],
   );
 
   return (
@@ -161,8 +175,14 @@ export default function PortraitCanvas({ frame, read, active, onReady, onLost }:
       linear
       gl={{ antialias: false, alpha: false, depth: false, stencil: false, powerPreference: "high-performance" }}
       onCreated={({ gl }) => {
-        setTier(detectTier(gl.getContext()));
-        gl.domElement.addEventListener("webglcontextlost", onLost, { once: true });
+        setDetected(detectTier(gl.getContext()));
+        gl.domElement.addEventListener(
+          "webglcontextlost",
+          () => {
+            if (shown.current) onLost();
+          },
+          { once: true },
+        );
       }}
       aria-hidden
       style={{ position: "absolute", inset: 0 }}

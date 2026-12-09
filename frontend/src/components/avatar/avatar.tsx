@@ -66,8 +66,12 @@ export function Avatar({ frame, style, override, className }: Props) {
   const read = useAvatarInput(box, override);
   const visible = useVisible(box);
   const mounted = useSyncExternalStore(subscribe, () => true, () => false);
-  const [ready, setReady] = useState(false);
-  const [failed, setFailed] = useState(false);
+  // One attempt at the living portrait per choice of style: choosing it again tries again.
+  const [attempt, setAttempt] = useState({ style, ready: false, failed: false });
+  if (attempt.style !== style) setAttempt({ style, ready: false, failed: false });
+  const { ready, failed } = attempt;
+  const setReady = () => setAttempt((a) => (a.ready ? a : { ...a, ready: true }));
+  const setFailed = () => setAttempt((a) => (a.failed ? a : { ...a, failed: true }));
   const three = mounted && style === "hologram" && !failed && hasWebGL();
 
   return (
@@ -79,9 +83,9 @@ export function Avatar({ frame, style, override, className }: Props) {
         <>
           <Avatar2D frame={frame} read={read} live={mounted && visible && !three} dim={three && !ready} />
           {three ? (
-            <Boundary onError={() => setFailed(true)}>
+            <Boundary onError={setFailed}>
               <div className={cn("absolute inset-0 transition-opacity duration-500", ready ? "opacity-100" : "opacity-0")}>
-                <PortraitCanvas frame={frame} read={read} active={visible} onReady={() => setReady(true)} onLost={() => setFailed(true)} />
+                <PortraitCanvas frame={frame} read={read} active={visible} onReady={setReady} onLost={setFailed} />
               </div>
             </Boundary>
           ) : null}

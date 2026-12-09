@@ -18,7 +18,7 @@ import type { PendingAction } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { SourceIcon } from "./source";
 
-const VERB: Record<string, string> = {
+export const VERB: Record<string, string> = {
   send_email: "Send email",
   send_whatsapp: "Send WhatsApp message",
   send_sms: "Send SMS",

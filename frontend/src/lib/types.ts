@@ -12,7 +12,9 @@ export interface Hours {
 }
 
 export interface VoicePrefs {
-  provider: "browser" | "elevenlabs" | "openai";
+  /** "auto" is the best engine the server has a key for; "browser" is this device's own voice. */
+  provider: "auto" | "browser" | "elevenlabs" | "openai";
+  /** The voice within the chosen engine; empty for its default. */
   voice_id: string;
   muted: boolean;
   hands_free: boolean;
@@ -396,9 +398,19 @@ export interface Notification {
 }
 
 export interface VoiceConfig {
+  /** The engine in use right now. */
   tts: "browser" | "elevenlabs" | "openai";
   stt: "browser" | "deepgram" | "openai";
+  /** True when the server's configuration fixes the engine, so the owner's choice is not used. */
+  tts_pinned: boolean;
   available_tts: string[];
+}
+
+export interface Contact {
+  id: string;
+  address: string;
+  display: string;
+  tier: Tier;
 }
 
 export interface TtsResponse {

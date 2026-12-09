@@ -1,7 +1,7 @@
 "use client";
 
-// The "Now" side of the drawer: what is waiting for a confirmation, the next meeting with its
-// prep notes, and today's plan at a glance.
+// The "Now" side of the drawer: what is waiting for a confirmation, what Jarvis raised on its own,
+// the next meeting with its prep notes, and today's plan at a glance.
 
 import { ArrowRight, MapPin, TriangleAlert, Users } from "lucide-react";
 import Link from "next/link";
@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { ActionCard } from "./action-card";
 import { DoneBox } from "./done-box";
 import { KIND_BAR, KIND_LABEL } from "./kinds";
+import { Notices } from "./notices";
 
 function SectionHead({ id, title, children }: { id: string; title: string; children?: React.ReactNode }) {
   return (
@@ -201,6 +202,7 @@ export function NowPanel() {
   return (
     <div className="flex flex-col gap-6 p-4">
       <Pending />
+      <Notices />
       {plan.isError ? (
         <ErrorNote error={plan.error} retry={() => void plan.refetch()} />
       ) : plan.isPending ? (

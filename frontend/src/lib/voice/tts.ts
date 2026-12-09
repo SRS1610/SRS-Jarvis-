@@ -29,6 +29,8 @@ export class Speaker {
   /** Preferred engine; "silent" is only ever a fallback. */
   engine: Engine = "browser";
   rate = 1;
+  /** Name of the device voice to use with the browser engine; empty for the device's default. */
+  voice = "";
   /** Total seconds of speech since the queue was last empty (drives the "pause?" offer). */
   spoken = 0;
 
@@ -234,6 +236,11 @@ export class Speaker {
   private speakWithBrowser(text: string, generation: number, done: (seconds: number) => void): void {
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.rate = this.rate;
+    const chosen = this.voice ? speechSynthesis.getVoices().find((v) => v.name === this.voice) : undefined;
+    if (chosen) {
+      utterance.voice = chosen;
+      utterance.lang = chosen.lang;
+    }
     const estimate = estimateSpeechSeconds(text);
     const cues = textToCues(text);
     this.clock = now;

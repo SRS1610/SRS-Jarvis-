@@ -4,7 +4,7 @@ import { Conversation } from "@/components/jarvis/conversation";
 import { NowPanel } from "@/components/jarvis/now-panel";
 import { TabPanel, Tabs, type TabItem } from "@/components/ui/tabs";
 import { useJarvis } from "@/lib/jarvis";
-import { useActions } from "@/lib/queries";
+import { useActions, useNotifications } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 type Tab = "now" | "conversation";
@@ -14,8 +14,9 @@ export function DrawerTabs({ idBase, className }: { idBase: string; className?: 
   const tab = useJarvis((s) => s.drawerTab);
   const setTab = useJarvis((s) => s.setDrawerTab);
   const pending = useActions("pending").data?.actions.length ?? 0;
+  const notices = useNotifications().data?.notifications.length ?? 0;
   const tabs: TabItem<Tab>[] = [
-    { id: "now", label: "Now", count: pending },
+    { id: "now", label: "Now", count: pending + notices },
     { id: "conversation", label: "Conversation" },
   ];
   return (

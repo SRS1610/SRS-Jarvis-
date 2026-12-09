@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { useNoticeAlerts } from "@/components/jarvis/notices";
 import { useJarvis } from "@/lib/jarvis";
 import { useMessages, useVoiceConfig } from "@/lib/queries";
 import type { Me } from "@/lib/types";
@@ -10,6 +11,7 @@ export function useBoot(me: Me | undefined): void {
   const signedIn = Boolean(me?.authenticated);
   const voice = useVoiceConfig(signedIn).data;
   const messages = useMessages(signedIn).data;
+  useNoticeAlerts(signedIn);
   const prefs = me?.owner?.prefs;
   const theme = prefs?.theme;
   const reduced = prefs?.reduced_motion;
