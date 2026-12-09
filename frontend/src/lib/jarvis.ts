@@ -116,7 +116,8 @@ const speaker = new Speaker({
       return;
     }
     set({ speaking: false, paused: false, offerPause: false });
-    captionTimer = setTimeout(() => set({ caption: "" }), 6000);
+    // The note about a missing voice belongs to the answer it explains, and leaves with its caption.
+    captionTimer = setTimeout(() => set({ caption: "", voiceNote: null }), 6000);
     settle(s.avatar === "error" ? 2500 : 0);
     // Hands-free: once Jarvis has finished, the microphone opens again.
     if (s.handsFree && !s.muted && !s.busy && s.avatar !== "error") void get().startListening();
