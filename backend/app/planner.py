@@ -571,6 +571,7 @@ def review(db: Session, owner: Owner, day: dt.date) -> dict[str, Any]:
 
     def row(i: PlanItem) -> dict[str, Any]:
         return {"plan_item_id": i.id, "title": i.title, "kind": i.kind, "priority_rank": i.priority_rank,
+                "start": iso(i.start), "end": iso(i.end),
                 "status": i.status, "slip_reason": i.slip_reason, "est_minutes": i.est_minutes, "actual_minutes": i.actual_minutes}
 
     done = [row(i) for i in items if i.status == "done"]
@@ -598,7 +599,7 @@ def submit_review(db: Session, owner: Owner, day: dt.date, slips: dict[str, str]
                                   {"kind": i.kind, "reason": reason, **({"rank": i.priority_rank} if i.priority_rank else {})}, ts=now)
         i.status, i.slip_reason = "slipped", reason
         counts[reason] = counts.get(reason, 0) + 1
-        if i.task_id:
+        if i.task_id and i.title not in carried:  # one task can be planned as several blocks
             carried.append(i.title)
     adjustments = []
     if carried:
@@ -612,7 +613,8 @@ def submit_review(db: Session, owner: Owner, day: dt.date, slips: dict[str, str]
     if counts.get("blocked"):
         adjustments.append("Something was blocked: consider a follow-up message to unblock it first thing.")
     if not adjustments:
-        adjustments.append("Everything planned was completed. Same shape tomorrow.")
+        adjustments.append("Everything planned was completed. Same shape tomorrow." if not counts
+                           else "Noted why these slipped. Nothing here calls for a different shape tomorrow.")
     result = {"submitted_at": iso(now), "slip_counts": counts, "adjustments": adjustments}
     plan = latest_plan(db, owner, day)
     if plan:

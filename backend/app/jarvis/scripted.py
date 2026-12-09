@@ -100,17 +100,20 @@ class ScriptedProvider:
             return "[emotion:neutral] I saved that note. You can find it under Today.", []
 
         # --- draft / reply to someone
-        m = re.search(r"\b(?:draft|write|reply|respond)\b.*?\bto\s+([A-Za-z][\w'.-]+)", raw, re.I)
-        if m and not re.search(r"\bneeds?\b|\bwhat\b", q):
+        # The inbox asks with the subject in quotes ("... about “<subject>”"); the request itself is the rest.
+        bare = re.sub(r"\babout\s+[“\"].*?[”\"]", "", raw, flags=re.S)
+        m = re.search(r"\b(?:draft|write|reply|respond)\b.*?\bto\s+([A-Za-z][\w'.-]+)", bare, re.I)
+        if m and not re.search(r"\bneeds?\b|\bwhat\b", bare, re.I):
             who = m.group(1)
             if "search_inbox" not in done:
                 return "", [_use("search_inbox", query=f"is:needs_reply from:{who}")]
             items = done["search_inbox"][2].get("items", [])
             if not items:
                 return f"[emotion:neutral] I searched your inbox and found nothing from {who} that is waiting for a reply.", []
-            it = items[0]
+            # A quoted subject picks that message; otherwise the most urgent one from that sender.
+            it = next((i for i in items if i.get("subject") and i["subject"].lower() in q), items[0])
             if "draft_reply" not in done:
-                said = re.search(r"\b(?:saying|say|that|tell (?:him|her|them))\b[:,]?\s*(.+)", raw, re.I | re.S)
+                said = re.search(r"\b(?:saying|say|that|tell (?:him|her|them))\b[:,]?\s*(.+)", bare, re.I | re.S)
                 return "", [_use("draft_reply", item_id=it["item_id"], tone="warm", instructions=said.group(1).strip() if said else "")]
             d = done["draft_reply"][2]
             if "propose_action" not in done:

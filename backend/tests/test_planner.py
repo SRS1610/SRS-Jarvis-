@@ -136,3 +136,15 @@ def test_completion_review_and_slip_reasons(db, seeded, now):
 
     regenerated = planner.generate_plan(db, seeded, now=now + dt.timedelta(hours=4))
     assert all("board deck" not in s["title"] for s in _blocks(regenerated))  # finished work is not planned again
+
+
+def test_review_adjustments_name_each_task_once_and_never_claim_a_clean_day(db, seeded, now):
+    plan = planner.generate_plan(db, seeded, now=now)
+    db.commit()
+    day = dt.date(2026, 12, 9)
+    split = [s for s in plan.data["schedule"] if s.get("task_id") and "board deck" in s["title"]]
+    assert len(split) == 2
+    result = planner.submit_review(db, seeded, day, {}, now=now + dt.timedelta(hours=9))
+    carry = next(a for a in result["adjustments"] if a.startswith("Carry over"))
+    assert carry.count("board deck") == 1  # two blocks of one task are one thing to carry over
+    assert not any("Everything planned was completed" in a for a in result["adjustments"])
