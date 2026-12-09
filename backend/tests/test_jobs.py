@@ -4,7 +4,7 @@ import datetime as dt
 from sqlalchemy import select
 
 from app import jobs, sync
-from app.models import DailyFeature, Item, ItemBody, JobRun, LearnedFact, Notification, Plan
+from app.models import DailyFeature, Item, ItemBody, JobRun, LearnedFact, Notification, Plan, utcnow
 from tests.conftest import TZ
 
 
@@ -45,6 +45,33 @@ def test_no_brief_before_onboarding_or_when_the_owner_already_planned_today(db, 
     assert db.execute(select(Notification)).first() is None
 
 
+def test_no_unprompted_brief_on_a_day_off(db, seeded):
+    seeded.prefs = {**seeded.prefs, "onboarded": True, "working_days": [0, 1, 3, 4]}  # 9 Dec 2026 is a Wednesday
+    db.commit()
+    assert jobs.morning_brief(db, seeded, local(7, 0)) is False
+    assert db.execute(select(Notification)).first() is None and db.execute(select(JobRun)).first() is None
+    assert jobs.morning_brief(db, seeded, local(7, 0, day=10)) is True  # Thursday is a working day
+
+
+def test_energy_checkins_ask_once_at_each_chosen_time_on_working_days(db, seeded):
+    assert jobs.energy_checkins(db, seeded, local(10, 30)) is False  # none chosen: the owner is never asked
+    seeded.prefs = {**seeded.prefs, "onboarded": True, "energy_checkin_times": ["15:00", "10:30"]}
+    db.commit()
+    assert jobs.energy_checkins(db, seeded, local(10, 29)) is False
+    assert jobs.energy_checkins(db, seeded, local(10, 30)) is True
+    assert jobs.energy_checkins(db, seeded, local(10, 31)) is False  # once per time and day
+    (first,) = db.execute(select(Notification)).scalars().all()
+    assert first.kind == "energy" and first.speak is False and first.read_at is None  # a quiet text question
+    assert jobs.energy_checkins(db, seeded, local(15, 20)) is True
+    notes = db.execute(select(Notification).order_by(Notification.ts)).scalars().all()
+    assert len(notes) == 2 and notes[0].read_at is not None and notes[1].read_at is None  # one open question at a time
+    assert jobs.energy_checkins(db, seeded, local(11, 45, day=10)) is False  # missed by over an hour: skipped, not asked late
+    seeded.prefs = {**seeded.prefs, "working_days": [0, 1, 2, 3]}  # 11 Dec 2026 is a Friday
+    db.commit()
+    assert jobs.energy_checkins(db, seeded, local(10, 30, day=11)) is False  # a day off
+    assert len(db.execute(select(Notification)).all()) == 2
+
+
 def test_nightly_learning_computes_features_and_weekly_facts_once(db, seeded):
     db.query(LearnedFact).delete()
     db.query(DailyFeature).filter(DailyFeature.day == dt.date(2026, 12, 8)).delete()
@@ -69,6 +96,20 @@ def test_retention_deletes_bodies_and_keeps_metadata(db, seeded, now):
     assert db.execute(select(ItemBody)).first() is None
     items = db.execute(select(Item)).scalars().all()
     assert len(items) == 19 and all(i.body_ref is None and i.preview == "(expired)" and i.sender for i in items)
+
+
+def test_changing_retention_applies_to_stored_text_at_once(api, db, seeded):
+    bodies = db.execute(select(ItemBody)).scalars().all()
+    before = {b.id: b.expires_at for b in bodies}
+    assert api.patch("/settings", json={"prefs": {"retention_days": 40}}).status_code == 200  # longer: nothing is lost
+    db.expire_all()
+    assert {b.id: b.expires_at for b in db.execute(select(ItemBody)).scalars()} == {i: e + dt.timedelta(days=10) for i, e in before.items()}
+    assert api.patch("/settings", json={"prefs": {"retention_days": 1}}).status_code == 200  # shorter: older text goes now
+    db.expire_all()
+    left = db.execute(select(ItemBody)).scalars().all()
+    assert len(left) < len(before) and all(b.expires_at > utcnow() for b in left)
+    gone = db.execute(select(Item).where(Item.body_ref.is_(None))).scalars().all()
+    assert gone and all(i.preview == "(expired)" and i.sender for i in gone)  # who and when stay; the text does not
 
 
 def test_tick_finishes_an_interrupted_revocation_purge(db, seeded, now, monkeypatch):

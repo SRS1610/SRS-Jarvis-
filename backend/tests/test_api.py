@@ -129,8 +129,13 @@ def test_settings_are_validated_and_persisted(api, db, owner):
     assert prefs["brief_time"] == "07:00" and ok.json()["owner"]["timezone"] == "Europe/Madrid"  # untouched defaults survive
     for bad in ({"timezone": "Mars/Olympus"}, {"prefs": {"working_hours": {"start": "25:00", "end": "17:00"}}},
                 {"prefs": {"working_days": [9]}}, {"prefs": {"confirmed_channels": ["email"]}}, {"prefs": {"theme": "neon"}},
-                {"prefs": {"voice": {"rate": 9}}}, {"is_admin": True}):
+                {"prefs": {"voice": {"rate": 9}}}, {"is_admin": True},
+                {"prefs": {"working_hours": {"start": "18:00", "end": "09:00"}}},  # the working day cannot wrap past midnight
+                {"prefs": {"energy_checkin_times": ["10:30", "noon"]}}, {"prefs": {"energy_checkin_times": ["09:00"] * 5}},
+                {"prefs": {"voice": {"provider": "siri"}}}):
         assert api.patch("/settings", json=bad).status_code == 422, bad
+    times = api.patch("/settings", json={"prefs": {"energy_checkin_times": ["15:00", "10:30", "15:00"]}}).json()["owner"]["prefs"]
+    assert times["energy_checkin_times"] == ["10:30", "15:00"]
     db.expire_all()
     assert db.get(Owner, owner.id).pref("confirmed_channels") == []  # first-use acks cannot be forged via settings
 
@@ -408,15 +413,22 @@ def test_account_deletion_removes_every_row(api, db, seeded):
 # ------------------------------------------------------------------------------ voice
 def test_voice_provider_resolution_and_ticket(api, db, owner, monkeypatch):
     s = get_settings()
-    assert api.get("/voice/config").json() == {"tts": "browser", "stt": "browser", "available_tts": ["browser"]}
+    assert api.get("/voice/config").json() == {"tts": "browser", "stt": "browser", "tts_pinned": False, "available_tts": ["browser"]}
     assert api.post("/voice/tts", json={"text": "Hello"}).json() == {"provider": "browser"}
     assert api.post("/voice/stt-ticket").status_code == 400 and api.post("/voice/transcribe", content=b"x").status_code == 400
     monkeypatch.setattr(s, "elevenlabs_api_key", "el-key")
     monkeypatch.setattr(s, "openai_api_key", "oa-key")
     monkeypatch.setattr(s, "deepgram_api_key", "dg-key")
-    assert api.get("/voice/config").json() == {"tts": "elevenlabs", "stt": "deepgram", "available_tts": ["browser", "elevenlabs", "openai"]}
+    assert api.get("/voice/config").json() == {"tts": "elevenlabs", "stt": "deepgram", "tts_pinned": False,
+                                               "available_tts": ["browser", "elevenlabs", "openai"]}
+    # The owner's choice wins over "best available": another engine, or this device's own voice.
+    assert owner.pref("voice")["provider"] == "auto"
+    for choice in ("openai", "browser", "elevenlabs"):
+        assert api.patch("/settings", json={"prefs": {"voice": {"provider": choice}}}).status_code == 200
+        assert api.get("/voice/config").json()["tts"] == choice
+    # A deployment can pin the engine; then the owner's choice is not used.
     monkeypatch.setattr(s, "tts_provider", "browser")
-    assert chat_routes.tts_provider(owner) == "browser"
+    assert chat_routes.tts_provider(owner) == "browser" and api.get("/voice/config").json()["tts_pinned"] is True
     ticket = api.post("/voice/stt-ticket").json()["ticket"]
     sid = chat_routes.check_ticket(ticket)
     assert sid and db.get(AuthSession, sid) is not None
@@ -468,3 +480,14 @@ def test_notifications_listing(api, db, seeded, now):
     assert api.post("/notifications/read").status_code == 200
     assert api.get("/notifications", params={"unread": True}).json()["notifications"] == []
     assert db.execute(select(Notification)).scalars().first() is not None
+    # One notice can be dismissed on its own, and answering an energy check-in closes the question.
+    brief = notify(db, seeded, "brief", "Your morning brief is ready", now=now)
+    energy = notify(db, seeded, "energy", "Energy check-in", "How is your energy right now?", now=now, speak=False)
+    db.commit()
+    assert api.post(f"/notifications/{brief.id}/read").json()["notification"]["read"] is True
+    assert [n["kind"] for n in api.get("/notifications", params={"unread": True}).json()["notifications"]] == ["energy"]
+    assert api.post("/activity/energy", json={"level": 4}).status_code == 200
+    assert api.get("/notifications", params={"unread": True}).json()["notifications"] == []
+    db.expire_all()
+    assert db.get(Notification, energy.id).read_at is not None
+    assert api.post("/notifications/nope/read").status_code == 404

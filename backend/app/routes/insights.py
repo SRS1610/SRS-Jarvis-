@@ -137,6 +137,9 @@ class EnergyIn(BaseModel):
 @router.post("/activity/energy")
 def energy(body: EnergyIn, owner: Owner = Depends(security.require_owner), db: Session = Depends(get_db)) -> dict[str, Any]:
     learning.record_event(db, owner, "energy", {"level": body.level})
+    # Whichever way the level was given, an open check-in question is answered by it.
+    db.execute(update(Notification).where(Notification.owner_id == owner.id, Notification.kind == "energy",
+                                          Notification.read_at.is_(None)).values(read_at=utcnow()))
     db.commit()
     return {"ok": True}
 
@@ -156,6 +159,16 @@ def read_notifications(owner: Owner = Depends(security.require_owner), db: Sessi
     db.execute(update(Notification).where(Notification.owner_id == owner.id, Notification.read_at.is_(None)).values(read_at=utcnow()))
     db.commit()
     return {"ok": True}
+
+
+@router.post("/notifications/{notification_id}/read")
+def read_notification(notification_id: str, owner: Owner = Depends(security.require_owner), db: Session = Depends(get_db)) -> dict[str, Any]:
+    n = db.get(Notification, notification_id)
+    if n is None or n.owner_id != owner.id:
+        raise HTTPException(404, "Notification not found")
+    n.read_at = n.read_at or utcnow()
+    db.commit()
+    return {"notification": notification_dict(n)}
 
 
 # ----------------------------------------------------------------------- audit
@@ -193,7 +206,7 @@ def demo_reset(owner: Owner = Depends(security.require_owner), db: Session = Dep
     from ..models import DEFAULT_PREFS
 
     demo.wipe(db, owner)
-    owner.prefs = {**DEFAULT_PREFS, "confirmed_channels": []}
+    owner.prefs = {**DEFAULT_PREFS, "confirmed_channels": [], "working_days": [0, 1, 2, 3, 4, 5, 6]}  # as at first sign-in
     demo.seed_history(db, owner)
     db.commit()
     return {"reset": True}

@@ -413,13 +413,13 @@ def generate_plan(db: Session, owner: Owner, *, now: dt.datetime | None = None, 
     schedule.sort(key=lambda s: s["start"])
     for rank, c in enumerate(top, 1):
         mine = sorted((b for b in blocks if b["cand"] is c), key=lambda b: b["start"])
-        blk = mine[0] if mine else None
+        first = mine[0] if mine else None
         priorities.append({
             "rank": rank, "title": c.title, "kind": c.kind, "est_minutes": c.est_minutes,
             "planned_minutes": c.effort_minutes, "scheduled_minutes": int(sum(b["minutes"] for b in mine)),
             "due_at": iso(c.due_at), "scores": c.scores,
-            "task_id": c.task_id, "item_id": c.item_id, "plan_item_id": blk.get("plan_item_id") if blk else None,
-            "scheduled_start": iso(blk["start"]) if blk else None,
+            "task_id": c.task_id, "item_id": c.item_id, "plan_item_id": first.get("plan_item_id") if first else None,
+            "scheduled_start": iso(first["start"]) if first else None,
             "why": _why(c, light_day),
         })
 

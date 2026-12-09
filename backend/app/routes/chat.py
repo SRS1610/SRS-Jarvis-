@@ -105,7 +105,12 @@ def transcript(conversation_id: str | None = None, format: str = "txt", owner: O
 
 
 # ----------------------------------------------------------------------- voice
+TTS_ENGINES = ("browser", "elevenlabs", "openai")
+
+
 def tts_provider(owner: Owner | None = None) -> str:
+    """The speech engine for this owner. A deployment can pin one with TTS_PROVIDER; otherwise the owner's
+    choice is used when that engine has a key, and "auto" means the best engine that has one."""
     s = get_settings()
     have = {"elevenlabs": bool(s.elevenlabs_api_key), "openai": bool(s.openai_api_key)}
     wanted = s.tts_provider
@@ -113,7 +118,9 @@ def tts_provider(owner: Owner | None = None) -> str:
         return wanted if have[wanted] else "browser"
     if wanted == "browser":
         return "browser"
-    pref = ((owner.pref("voice") or {}).get("provider") if owner else None) or ""
+    pref = ((owner.pref("voice") or {}).get("provider") if owner else None) or "auto"
+    if pref == "browser":
+        return "browser"
     if have.get(pref):
         return pref
     return "elevenlabs" if have["elevenlabs"] else "openai" if have["openai"] else "browser"
@@ -132,8 +139,9 @@ def stt_provider() -> str:
 @router.get("/voice/config")
 def voice_config(owner: Owner = Depends(security.require_owner)) -> dict[str, Any]:
     """Which engines the browser should use. "browser" means the Web Speech API (development default)."""
-    return {"tts": tts_provider(owner), "stt": stt_provider(), "available_tts": ["browser", *[
-        p for p, ok in (("elevenlabs", get_settings().elevenlabs_api_key), ("openai", get_settings().openai_api_key)) if ok]]}
+    s = get_settings()
+    return {"tts": tts_provider(owner), "stt": stt_provider(), "tts_pinned": s.tts_provider in TTS_ENGINES,
+            "available_tts": ["browser", *[p for p, ok in (("elevenlabs", s.elevenlabs_api_key), ("openai", s.openai_api_key)) if ok]]}
 
 
 class TtsIn(BaseModel):

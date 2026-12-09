@@ -20,7 +20,7 @@ def test_demo_world_endpoints(api, seeded, db):
     assert api.get("/connections").json()["providers"][0]["connection"]["demo"] is True
     assert api.get("/tasks").json()["tasks"]
     assert api.get("/audit").json()["chain_ok"] is True
-    assert api.get("/voice/config").json() == {"tts": "browser", "stt": "browser", "available_tts": ["browser"]}
+    assert api.get("/voice/config").json() == {"tts": "browser", "stt": "browser", "tts_pinned": False, "available_tts": ["browser"]}
     r = api.post("/chat/stream", json={"text": "What needs my reply today?"})
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
     events = [json.loads(line[6:]) for line in r.text.splitlines() if line.startswith("data: ")]

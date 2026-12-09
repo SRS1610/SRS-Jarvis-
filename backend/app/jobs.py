@@ -1,4 +1,4 @@
-"""Scheduled work: morning brief, nightly learning, retention, revocation purge, sync and watch renewal.
+"""Scheduled work: morning brief, energy check-ins, nightly learning, retention, revocation purge, sync and watch renewal.
 
 `tick()` is idempotent and cheap; a scheduler calls it every minute. Each daily job records a JobRun row
 so it runs once per day even with several workers, and catches up after downtime.
@@ -12,19 +12,20 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import learning, planner, sync
 from .config import get_settings
 from .db import session_scope
-from .models import Connection, JobRun, Owner, utcnow
+from .models import Connection, JobRun, Notification, Owner, utcnow
 from .notify import notify
 from .timeutil import local_now, parse_hm
 
 log = logging.getLogger("jarvis.jobs")
 POLL_EVERY = dt.timedelta(minutes=5)
+CHECKIN_WINDOW = dt.timedelta(minutes=60)  # a check-in that could not be asked within the hour is skipped, not asked late
 
 
 def _claim(db: Session, owner: Owner, job: str, day: dt.date) -> bool:
@@ -39,10 +40,16 @@ def _claim(db: Session, owner: Owner, job: str, day: dt.date) -> bool:
         return False
 
 
+def working_day(owner: Owner, local: dt.datetime) -> bool:
+    """Jarvis only speaks up on its own (brief, check-ins) on the days the owner works."""
+    return local.weekday() in (owner.pref("working_days") or [0, 1, 2, 3, 4])
+
+
 def morning_brief(db: Session, owner: Owner, now: dt.datetime) -> bool:
-    """Generated at `brief_time` (default 07:00) so it is ready well before 07:30 local time."""
+    """Generated at `brief_time` (default 07:00) so it is ready well before 07:30 local time, on working days.
+    On other days a plan is still made the moment the owner asks for one."""
     local = local_now(owner, now)
-    if local.time() < parse_hm(owner.pref("brief_time") or "07:00"):
+    if local.time() < parse_hm(owner.pref("brief_time") or "07:00") or not working_day(owner, local):
         return False
     if not owner.pref("onboarded") or not _claim(db, owner, "morning_brief", local.date()):
         return False
@@ -56,6 +63,26 @@ def morning_brief(db: Session, owner: Owner, now: dt.datetime) -> bool:
            f"{len(d['priorities'])} priorities, {len(d['conflicts'])} conflict(s), {len(d['reply_queue'])} message(s) to answer.", now=now)
     db.commit()
     return True
+
+
+def energy_checkins(db: Session, owner: Owner, now: dt.datetime) -> bool:
+    """Optional self-reports: at each time the owner chose, on working days, ask for an energy level (1-5).
+    Text only, never spoken. One question is open at a time."""
+    times = owner.pref("energy_checkin_times") or []
+    local = local_now(owner, now)
+    if not times or not owner.pref("onboarded") or not working_day(owner, local):
+        return False
+    asked = False
+    for hm in sorted(times):
+        due = dt.datetime.combine(local.date(), parse_hm(hm), tzinfo=local.tzinfo)
+        if not (due <= local < due + CHECKIN_WINDOW) or not _claim(db, owner, f"energy_checkin:{hm}", local.date()):
+            continue
+        db.execute(update(Notification).where(Notification.owner_id == owner.id, Notification.kind == "energy",
+                                              Notification.read_at.is_(None)).values(read_at=now))
+        notify(db, owner, "energy", "Energy check-in", "How is your energy right now?", now=now, speak=False)
+        asked = True
+    db.commit()
+    return asked
 
 
 def nightly_learning(db: Session, owner: Owner, now: dt.datetime) -> bool:
@@ -118,7 +145,7 @@ def tick(now: dt.datetime | None = None) -> dict[str, Any]:
         owner = db.execute(select(Owner).limit(1)).scalar()
         if owner is None:
             return out
-        for name, fn in (("morning_brief", morning_brief), ("nightly_learning", nightly_learning)):
+        for name, fn in (("morning_brief", morning_brief), ("energy_checkins", energy_checkins), ("nightly_learning", nightly_learning)):
             try:
                 out[name] = fn(db, owner, now)
             except Exception:  # noqa: BLE001 - one failing job must not stop the others

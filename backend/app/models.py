@@ -105,7 +105,7 @@ DEFAULT_PREFS: dict[str, Any] = {
     "focus_preference": "morning",  # morning | afternoon | evening
     "quiet_hours": {"start": "21:00", "end": "07:00"},
     "brief_time": "07:00",  # generation time; ready well before 07:30
-    "voice": {"provider": "browser", "voice_id": "", "muted": False, "hands_free": False},
+    "voice": {"provider": "auto", "voice_id": "", "muted": False, "hands_free": False},  # auto = best engine with a key
     "avatar_style": "hologram",
     "theme": "dark",
     "energy_checkin_times": [],

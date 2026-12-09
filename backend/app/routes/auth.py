@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from .. import audit, demo, models, security
@@ -128,7 +129,7 @@ class Hours(BaseModel):
 
 
 class Voice(BaseModel):
-    provider: Literal["browser", "elevenlabs", "openai"] = "browser"
+    provider: Literal["auto", "browser", "elevenlabs", "openai"] = "auto"
     voice_id: str = Field(default="", max_length=100)
     muted: bool = False
     hands_free: bool = False
@@ -165,6 +166,21 @@ class PrefsPatch(BaseModel):
             raise ValueError("working_days must be weekday numbers 0 (Monday) to 6 (Sunday)")
         return sorted(set(v)) if v is not None else v
 
+    @field_validator("working_hours")
+    @classmethod
+    def _working_hours(cls, v: Hours | None) -> Hours | None:
+        # The planner lays the day out between these two times, so the window cannot wrap past midnight.
+        if v is not None and v.end <= v.start:
+            raise ValueError("working hours must end after they start")
+        return v
+
+    @field_validator("energy_checkin_times")
+    @classmethod
+    def _checkins(cls, v: list[str] | None) -> list[str] | None:
+        if v is not None and any(not re.fullmatch(HM, t) for t in v):
+            raise ValueError("check-in times must be HH:MM")
+        return sorted(set(v)) if v is not None else v
+
 
 class SettingsPatch(BaseModel):
     model_config = {"extra": "forbid"}
@@ -190,10 +206,25 @@ def patch_settings(body: SettingsPatch, owner: Owner = Depends(security.require_
         owner.timezone = body.timezone
     if body.prefs is not None:
         changed = body.prefs.model_dump(exclude_none=True)
+        kept = int(owner.pref("retention_days") or get_settings().retention_days)
         owner.prefs = {**(owner.prefs or {}), **changed}
         audit.record(db, owner.id, "owner", "data", "settings_changed", {"keys": sorted(changed)})
+        if changed.get("retention_days", kept) != kept:
+            _apply_retention(db, owner, changed["retention_days"] - kept)
     db.commit()
     return {"owner": owner_dict(owner)}
+
+
+def _apply_retention(db: Session, owner: Owner, delta_days: int) -> None:
+    """A new retention period applies to what is already stored: every message text lives that much longer or
+    shorter, and text that is now past its date is deleted at once rather than at the nightly run."""
+    from ..sync import purge_expired_bodies
+
+    delta = dt.timedelta(days=delta_days)
+    rows = db.execute(select(models.ItemBody.id, models.ItemBody.expires_at).where(models.ItemBody.owner_id == owner.id)).all()
+    if rows:
+        db.execute(update(models.ItemBody), [{"id": i, "expires_at": expires + delta} for i, expires in rows])
+    purge_expired_bodies(db, owner)
 
 
 def _rows(db: Session, model: Any, owner: Owner) -> list[Any]:
