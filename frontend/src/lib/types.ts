@@ -1,0 +1,429 @@
+// Shapes of the Jarvis API, as the backend returns them.
+
+export type Source = "gmail" | "whatsapp" | "sms" | "calendar";
+export type Tier = "vip" | "team" | "other";
+export type Emotion = "neutral" | "warm" | "concerned" | "celebratory";
+export type AvatarStyle = "hologram" | "minimal" | "2d";
+export type Theme = "dark" | "light" | "system";
+
+export interface Hours {
+  start: string;
+  end: string;
+}
+
+export interface VoicePrefs {
+  provider: "browser" | "elevenlabs" | "openai";
+  voice_id: string;
+  muted: boolean;
+  hands_free: boolean;
+  rate?: number;
+}
+
+export interface Prefs {
+  working_hours: Hours;
+  working_days: number[];
+  focus_preference: "morning" | "afternoon" | "evening";
+  quiet_hours: Hours;
+  brief_time: string;
+  voice: VoicePrefs;
+  avatar_style: AvatarStyle;
+  theme: Theme;
+  reduced_motion?: boolean;
+  energy_checkin_times: string[];
+  importance_weights: { vip: number; team: number; other: number };
+  confirmed_channels: string[];
+  onboarding_step: number;
+  onboarded: boolean;
+  retention_days?: number;
+}
+
+export interface Owner {
+  id: string;
+  email: string;
+  name: string;
+  timezone: string;
+  prefs: Prefs;
+}
+
+export interface Me {
+  authenticated: boolean;
+  demo_mode: boolean;
+  llm: string;
+  server_now: string;
+  owner?: Owner;
+  csrf_token?: string;
+}
+
+export interface Item {
+  id: string;
+  source: Source;
+  thread_id: string;
+  direction: "in" | "out";
+  sender: string;
+  sender_name: string;
+  contact_tier: Tier;
+  received_at: string;
+  subject: string;
+  preview: string;
+  urgency_score: number;
+  needs_reply: boolean;
+  suggested_action: string;
+  status: string;
+  important: boolean;
+  deadline_at: string | null;
+  recipients?: string[];
+  body?: string;
+}
+
+export interface ItemsResponse {
+  items: Item[];
+  counts: { needs_reply: number; unread: number };
+}
+
+export interface ItemDetail {
+  item: Item;
+  thread: Item[];
+  pending_actions: PendingAction[];
+}
+
+export interface Attendee {
+  email: string;
+  name: string;
+  response: string;
+}
+
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  start: string;
+  end: string;
+  all_day: boolean;
+  location: string;
+  organizer: string;
+  attendees: Attendee[];
+  is_organizer: boolean;
+  response_status: string;
+  status: string;
+  conflict: boolean;
+}
+
+export interface CalendarResponse {
+  events: CalendarEvent[];
+  start: string;
+  end: string;
+  today: string;
+  timezone: string;
+}
+
+export interface Priority {
+  rank: number;
+  title: string;
+  kind: string;
+  est_minutes: number;
+  planned_minutes: number;
+  scheduled_minutes: number;
+  due_at: string | null;
+  scores: { urgency: number; importance: number; effort: number; energy_fit: number; total: number };
+  task_id: string | null;
+  item_id: string | null;
+  plan_item_id: string;
+  scheduled_start: string | null;
+  why: string;
+  status: string;
+}
+
+/** A slot in the day: a meeting from the calendar, or a block Jarvis planned. */
+export interface Block {
+  kind: "meeting" | "deep" | "admin" | "comms" | "replies" | string;
+  title: string;
+  start: string;
+  end: string;
+  plan_item_id?: string | null;
+  priority_rank?: number | null;
+  task_id?: string | null;
+  item_id?: string | null;
+  status?: string;
+  event_id?: string;
+  location?: string;
+  conflict?: boolean;
+}
+
+export interface ReplyEntry {
+  item_id: string;
+  source: Source;
+  sender: string;
+  sender_name: string;
+  contact_tier: Tier;
+  subject: string;
+  preview: string;
+  received_at: string;
+  urgency_score: number;
+  suggested_action: string;
+  deadline_at: string | null;
+  waiting_minutes: number;
+  typical_reply_minutes: number | null;
+  overdue: boolean;
+}
+
+export interface Prep {
+  event_id: string;
+  title: string;
+  start: string;
+  end: string;
+  attendees: string[];
+  notes: { text: string; item_id?: string | null; task_id?: string | null; source?: string }[];
+}
+
+export interface Conflict {
+  event_ids: string[];
+  titles: string[];
+  overlap_minutes: number;
+  start: string;
+  proposed_action_id: string | null;
+  suggestion: string;
+}
+
+export interface Plan {
+  id: string;
+  day: string;
+  generated_at: string;
+  trigger: string;
+  priorities: Priority[];
+  schedule: Block[];
+  reply_queue: ReplyEntry[];
+  prep: Prep[];
+  conflicts: Conflict[];
+  first_action: { kind: string; label: string; action_id: string | null } | null;
+  deferred: { title: string; task_id: string | null; reason: string }[];
+  stats: {
+    meeting_minutes: number;
+    free_minutes: number;
+    scheduled_minutes: number;
+    buffer_minutes: number;
+    buffer_pct: number;
+    focus_window: [string, string] | null;
+  };
+  used_facts: { key: string; statement: string }[] | string[];
+  spoken_summary: string;
+  review: unknown;
+}
+
+export interface PlanResponse {
+  plan: Plan | null;
+  now: string;
+  timezone: string;
+}
+
+export type SlipReason = "underestimated" | "interrupted" | "meetings" | "low_energy" | "blocked" | "deprioritized" | "other";
+
+export interface ReviewEntry {
+  plan_item_id: string;
+  title: string;
+  kind: string;
+  priority_rank: number | null;
+  status: string;
+  slip_reason: SlipReason | null;
+  est_minutes: number;
+  actual_minutes: number | null;
+}
+
+export interface Review {
+  day: string;
+  done: ReviewEntry[];
+  slipped: ReviewEntry[];
+  reasons: SlipReason[];
+  adherence: number | null;
+  submitted: boolean;
+}
+
+export interface ActionPreview {
+  channel: string;
+  title: string;
+  to?: string | string[];
+  subject?: string;
+  body?: string;
+  start?: string;
+  end?: string;
+  [key: string]: unknown;
+}
+
+export interface PendingAction {
+  id: string;
+  type: string;
+  payload: Record<string, unknown>;
+  preview: ActionPreview;
+  status: "pending" | "confirmed" | "executed" | "cancelled" | "failed" | string;
+  channel: string;
+  created_by: string;
+  derived_from_external: boolean;
+  needs_extra_ack: boolean;
+  reason: string;
+  created_at: string;
+  decided_at: string | null;
+  executed_at: string | null;
+  result: Record<string, unknown> | null;
+  error: string | null;
+}
+
+export interface ActionsResponse {
+  actions: PendingAction[];
+  confirmed_channels: string[];
+}
+
+export interface Fact {
+  id: string;
+  key: string;
+  statement: string;
+  params: Record<string, unknown>;
+  confidence: number;
+  evidence_count: number;
+  evidence: string[];
+  status: "suggested" | "confirmed" | "rejected";
+  updated_at: string;
+  decided_at: string | null;
+}
+
+export interface MetricDay {
+  day: string;
+  plan_adherence: number | null;
+  priorities_completed: number | null;
+  reply_latency_minutes: number | null;
+  deep_work_minutes: number | null;
+  meeting_minutes: number | null;
+}
+
+export interface Metrics {
+  days: number;
+  trend: MetricDay[];
+  summary: {
+    plan_adherence: number | null;
+    priorities_completed: number | null;
+    reply_latency_minutes: number | null;
+    deep_work_minutes: number | null;
+    days_observed: number;
+  };
+}
+
+export interface Connection {
+  id: string;
+  provider: string;
+  status: string;
+  account_label: string;
+  scopes: { scope: string; label: string }[];
+  last_sync_at: string | null;
+  last_error: string | null;
+  created_at: string;
+  revoked_at: string | null;
+  purge_deadline: string | null;
+  purged_at: string | null;
+  demo: boolean;
+}
+
+export interface Provider {
+  provider: "google" | "whatsapp" | "twilio";
+  name: string;
+  description: string;
+  configured: boolean;
+  connection: Connection | null;
+  last_revoked: Connection | null;
+  upgrades: { key: string; scope: string; label: string }[];
+}
+
+export interface ConnectionsResponse {
+  providers: Provider[];
+  demo_mode: boolean;
+  webhooks: { whatsapp: string; twilio_sms: string };
+}
+
+export interface Task {
+  id: string;
+  title: string;
+  kind: "deep" | "admin" | "comms";
+  est_minutes: number;
+  importance: number;
+  due_at: string | null;
+  status: "open" | "done" | "dropped";
+  source_item_id: string | null;
+  actual_minutes: number | null;
+  completed_at: string | null;
+  created_at: string;
+}
+
+export interface AuditRow {
+  id: string | number;
+  ts: string;
+  actor: string;
+  kind: string;
+  name: string;
+  detail: Record<string, unknown> | string | null;
+  action_id: string | null;
+}
+
+export interface SessionRow {
+  id: string;
+  user_agent: string;
+  created_at: string;
+  last_seen_at: string;
+  expires_at: string;
+  current: boolean;
+}
+
+export interface Notification {
+  id: string;
+  kind: string;
+  title: string;
+  body: string;
+  created_at: string;
+  read_at: string | null;
+}
+
+export interface VoiceConfig {
+  tts: "browser" | "elevenlabs" | "openai";
+  stt: "browser" | "deepgram" | "openai";
+  available_tts: string[];
+}
+
+export interface TtsResponse {
+  provider: string;
+  mime?: string;
+  audio_b64?: string;
+  alignment?: { chars: string[]; starts: number[]; ends: number[] } | null;
+}
+
+// ---- conversation ---------------------------------------------------------------------------
+
+export type Cards =
+  | { type: "items"; items: Item[] }
+  | { type: "events"; events: CalendarEvent[] }
+  | { type: "brief"; plan: Plan }
+  | { type: "draft"; item_id: string; channel: string; to: string; subject: string; draft: string; status: string }
+  | { type: "facts"; facts: Fact[] }
+  | { type: "note"; id: string; text: string }
+  | { type: "action"; action: PendingAction };
+
+export interface ToolCall {
+  id: string;
+  name: string;
+  args: Record<string, unknown>;
+  ok?: boolean;
+  summary?: string;
+  cards?: Cards | null;
+  running?: boolean;
+}
+
+export type StreamEvent =
+  | { type: "start"; conversation_id: string; message_id: string; provider: string }
+  | { type: "emotion"; value: Emotion }
+  | { type: "tool_start"; id: string; name: string; args: Record<string, unknown> }
+  | { type: "tool_result"; id: string; name: string; args: Record<string, unknown>; ok: boolean; summary: string; cards: Cards | null }
+  | { type: "text"; delta: string }
+  | { type: "done"; message_id: string; conversation_id: string; text: string; emotion?: Emotion; error?: string | null };
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  emotion: Emotion;
+  timeline: ToolCall[] | null;
+  created_at: string;
+}

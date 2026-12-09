@@ -1,0 +1,135 @@
+"use client";
+
+import { useQueryClient } from "@tanstack/react-query";
+import { LoaderCircle, Lock, MailCheck } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, type FormEvent } from "react";
+import { Avatar } from "@/components/avatar/avatar";
+import { Mark } from "@/components/shell/rail";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Field, Input } from "@/components/ui/field";
+import { api, ApiError } from "@/lib/api";
+import { useMe } from "@/lib/queries";
+
+const IDLE = { state: "idle" } as const;
+
+export function Login() {
+  const me = useMe();
+  const router = useRouter();
+  const client = useQueryClient();
+  const [email, setEmail] = useState("");
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState<"link" | "demo" | "tour" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const signedIn = me.data?.authenticated;
+
+  useEffect(() => {
+    if (signedIn) router.replace("/");
+  }, [signedIn, router]);
+
+  const fail = (e: unknown) => setError(e instanceof ApiError ? e.message : "The server could not be reached. Try again in a moment.");
+
+  const sendLink = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy("link");
+    setError(null);
+    try {
+      await api("/auth/magic-link", { body: { email: email.trim() } });
+      setSent(true);
+    } catch (err) {
+      fail(err);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /** Demo mode: sign in as the made-up owner; `full` also connects the made-up accounts. */
+  const enterDemo = async (full: boolean) => {
+    setBusy(full ? "demo" : "tour");
+    setError(null);
+    try {
+      await api("/auth/demo", { method: "POST" });
+      if (full) await api("/demo/seed", { method: "POST" });
+      client.clear();
+      router.replace(full ? "/" : "/onboarding");
+    } catch (err) {
+      fail(err);
+      setBusy(null);
+    }
+  };
+
+  return (
+    <main id="main" className="grid min-h-dvh lg:grid-cols-[minmax(0,1fr)_minmax(26rem,32rem)]">
+      <div className="relative hidden lg:block">
+        <Avatar frame="stage" style="hologram" override={IDLE} className="absolute inset-0" />
+        <p className="absolute bottom-8 left-8 max-w-sm text-lg leading-snug text-[#e3f4ff]" data-theme="dark">
+          Your private chief of staff. It reads, plans and drafts. It never sends anything until you say so.
+        </p>
+      </div>
+      <div className="flex flex-col justify-center gap-8 border-line bg-bg-2 px-6 py-10 sm:px-12 lg:border-l">
+        <div className="flex items-center gap-3">
+          <Mark size={40} />
+          <div>
+            <h1 className="text-2xl font-semibold leading-none">Jarvis</h1>
+            <p className="label mt-1.5">Single-owner workspace</p>
+          </div>
+        </div>
+
+        {sent ? (
+          <div role="status" className="hud px-5 py-5">
+            <MailCheck size={22} className="text-ok" aria-hidden />
+            <h2 className="mt-3 text-lg font-semibold">Check your inbox</h2>
+            <p className="mt-1 text-sm text-fg-2">
+              If <span className="text-fg">{email}</span> is the owner of this workspace, a sign-in link is on its way. It works once and expires in 15 minutes.
+            </p>
+            <Button variant="ghost" size="sm" className="mt-4" onClick={() => setSent(false)}>
+              Use a different address
+            </Button>
+          </div>
+        ) : (
+          <form onSubmit={sendLink} className="flex flex-col gap-4">
+            <div>
+              <h2 className="text-lg font-semibold">Sign in</h2>
+              <p className="mt-1 text-sm text-fg-2">Enter the owner&apos;s email address and Jarvis will send a one-time sign-in link. There is no password.</p>
+            </div>
+            <Field label="Email address" error={error}>
+              {(ids) => <Input {...ids} type="email" name="email" autoComplete="email" inputMode="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />}
+            </Field>
+            <Button type="submit" variant="primary" size="lg" disabled={busy !== null}>
+              {busy === "link" ? <LoaderCircle size={16} className="animate-spin" aria-hidden /> : null}
+              Email me a sign-in link
+            </Button>
+          </form>
+        )}
+
+        {me.data?.demo_mode ? (
+          <section aria-labelledby="demo-h" className="rounded-xl border border-dashed border-line-strong px-5 py-5">
+            <div className="flex items-center gap-2">
+              <h2 id="demo-h" className="text-base font-semibold">
+                Try the demo
+              </h2>
+              <Badge tone="warn">Demo mode</Badge>
+            </div>
+            <p className="mt-1 text-sm text-fg-2">A made-up owner with made-up email, calendar and WhatsApp. Nothing leaves this server and no real account is touched.</p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => void enterDemo(true)} disabled={busy !== null}>
+                {busy === "demo" ? <LoaderCircle size={16} className="animate-spin" aria-hidden /> : null}
+                Open the demo workspace
+              </Button>
+              <Button variant="ghost" onClick={() => void enterDemo(false)} disabled={busy !== null}>
+                {busy === "tour" ? <LoaderCircle size={16} className="animate-spin" aria-hidden /> : null}
+                Start from onboarding
+              </Button>
+            </div>
+          </section>
+        ) : null}
+
+        <p className="flex items-start gap-2 text-[0.8125rem] text-fg-3">
+          <Lock size={14} className="mt-0.5 shrink-0" aria-hidden />
+          One owner, one workspace. Every connection is opt-in and can be revoked, which deletes its data within 24 hours.
+        </p>
+      </div>
+    </main>
+  );
+}
