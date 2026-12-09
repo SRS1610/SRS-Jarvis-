@@ -131,6 +131,8 @@ export interface Priority {
   /** The first block planned for it today; null when it did not fit on the schedule. */
   plan_item_id: string | null;
   scheduled_start: string | null;
+  /** Some of it is planned to finish after a deadline that falls today. */
+  late?: boolean;
   why: string;
   /** planned | done | slipped | unscheduled */
   status: string;
@@ -150,6 +152,9 @@ export interface Block {
   event_id?: string;
   location?: string;
   conflict?: boolean;
+  /** The deadline of the task this block is for, and whether the block ends after it. */
+  due_at?: string | null;
+  late?: boolean;
 }
 
 export interface ReplyEntry {

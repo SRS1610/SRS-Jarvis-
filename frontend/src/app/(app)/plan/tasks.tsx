@@ -161,13 +161,14 @@ function TaskForm({ task, pending, error, onSubmit, onCancel, onDelete, titleRef
 // ---- one open task ------------------------------------------------------------------------------
 
 /** Where today's plan has put a task. */
-function placement(task: Task, plan: Plan, tz: string): { text: string; tone: "in" | "out" } {
+function placement(task: Task, plan: Plan, tz: string): { text: string; tone: "in" | "out" | "warn" } {
   const rank = plan.priorities.find((p) => p.task_id === task.id)?.rank;
   const blocks = plan.schedule.filter((b) => b.task_id === task.id && b.status !== "done");
   const lead = rank ? `Priority ${rank} today` : "";
   if (blocks.length) {
     const at = blocks.map((b) => time(b.start, tz)).join(" and ");
-    return { text: lead ? `${lead}, planned for ${at}` : `Planned for ${at} today`, tone: "in" };
+    const late = blocks.some((b) => b.late) ? ", which is past its deadline" : "";
+    return { text: (lead ? `${lead}, planned for ${at}` : `Planned for ${at} today`) + late, tone: late ? "warn" : "in" };
   }
   if (plan.deferred.some((d) => d.task_id === task.id)) return { text: lead ? `${lead}, but it did not fit on the schedule` : "Did not fit today", tone: "out" };
   if (lead) return { text: lead, tone: "in" };
@@ -282,7 +283,7 @@ function TaskRow({ task, plan, now, onChanged, onTicked, boxRef }: RowProps) {
             </Link>
           ) : null}
         </p>
-        <p className={cn("mt-0.5 text-xs", where.tone === "in" ? "text-fg-2" : "text-fg-3")}>{where.text}</p>
+        <p className={cn("mt-0.5 text-xs", where.tone === "in" ? "text-fg-2" : where.tone === "warn" ? "text-warn" : "text-fg-3")}>{where.text}</p>
       </div>
       <Button ref={editButton} size="icon-sm" variant="ghost" aria-label={`Change “${task.title}”`} onClick={() => setEditing(true)} className="shrink-0">
         <Pencil size={14} aria-hidden />

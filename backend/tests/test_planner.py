@@ -48,6 +48,37 @@ def test_deadline_due_today_is_scheduled_before_it(db, seeded, now):
     assert parse_iso(approve["end"]) <= task.due_at
 
 
+def test_a_short_task_due_today_keeps_its_slot_when_long_work_fills_the_day(db, seeded, now):
+    # An earlier start changes how the long blocks split; the ten-minute approval still has to land
+    # before 15:00 (it used to be pushed to 15:50, after the second half of the deck).
+    seeded.prefs = {**seeded.prefs, "working_hours": {"start": "08:30", "end": "18:00"}}
+    plan = planner.generate_plan(db, seeded, now=now + dt.timedelta(minutes=5))
+    approve = next(s for s in plan.data["schedule"] if s["title"].startswith("Approve Tom"))
+    task = db.get(Task, approve["task_id"])
+    assert parse_iso(approve["end"]) <= task.due_at
+    assert not any(s.get("late") for s in plan.data["schedule"])
+    assert not any(p["late"] for p in plan.data["priorities"])
+    assert "could not fit" not in plan.data["spoken_summary"]
+    # short work stays out of the focus window while there is deep work to put there
+    focus_start, focus_end = (parse_iso(x) for x in plan.data["stats"]["focus_window"])
+    assert not (focus_start <= parse_iso(approve["start"]) < focus_end)
+
+
+def test_a_task_that_cannot_make_its_deadline_is_flagged_and_said(db, seeded, now):
+    db.add(Task(owner_id=seeded.id, title="File the quarterly return", kind="admin", est_minutes=60,
+                importance=5, due_at=now + dt.timedelta(minutes=30)))
+    db.flush()
+    plan = planner.generate_plan(db, seeded, now=now)
+    top = plan.data["priorities"][0]
+    assert top["title"] == "File the quarterly return" and top["late"] is True
+    # It starts in the quarter of an hour there is, and the rest is marked as running past the deadline.
+    first, last = (s for s in plan.data["schedule"] if s["title"] == "File the quarterly return")
+    assert first["late"] is False and parse_iso(first["end"]) <= parse_iso(first["due_at"])
+    assert last["late"] is True and parse_iso(last["end"]) > parse_iso(last["due_at"])
+    assert "I could not fit File the quarterly return in before it is due at 09:15." in plan.data["spoken_summary"]
+    assert len(plan.data["spoken_summary"].split()) <= 130
+
+
 def test_conflict_becomes_a_pending_action_and_is_not_applied(db, seeded, now):
     critique = db.execute(select(CalendarEvent).where(CalendarEvent.title.like("Design critique%"))).scalar_one()
     before = (critique.start, critique.end)

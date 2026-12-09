@@ -126,6 +126,12 @@ function Priorities({ plan, now, onAdd }: { plan: Plan; now: number; onAdd: () =
                       <span>{p.scheduled_start ? `Starts ${time(p.scheduled_start, tz)}` : "Not on the schedule yet"}</span>
                       {p.due_at ? <span>{capital(dueText(p.due_at, tz, now))}</span> : null}
                     </p>
+                    {p.late && !done ? (
+                      <p className="mt-1.5 flex items-start gap-1.5 text-xs text-warn">
+                        <TriangleAlert size={13} aria-hidden className="mt-px shrink-0" />
+                        There is not enough free time before its deadline, so part of it is planned for afterwards.
+                      </p>
+                    ) : null}
                   </div>
                 </div>
                 <MeterList
@@ -178,6 +184,11 @@ function Schedule({ plan, now }: { plan: Plan; now: number }) {
             {b.conflict ? (
               <Badge tone="warn">
                 <TriangleAlert size={11} aria-hidden /> Clash
+              </Badge>
+            ) : null}
+            {b.late && !done && b.due_at ? (
+              <Badge tone="warn">
+                <TriangleAlert size={11} aria-hidden /> After its {time(b.due_at, tz)} deadline
               </Badge>
             ) : null}
           </span>

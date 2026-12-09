@@ -314,22 +314,34 @@ def generate_plan(db: Session, owner: Owner, *, now: dt.datetime | None = None, 
         blocks.append({"kind": kind, "title": title, "start": slot[0], "end": slot[1], "rank": rank,
                        "cand": c, "minutes": minutes})
 
+    # While there is deep work to place, everything else stays out of the focus window if it can.
+    keep_focus_clear = any(c.kind == "deep" for c in cands)
+
     def slot_for(c: Candidate, want: float) -> tuple[dt.datetime, dt.datetime] | None:
-        """Preference order: before the deadline when it is due today, inside the focus window for deep
-        work, then anywhere. A full-length slot beats a partial one."""
+        """Preference order: before the deadline when it is due today; inside the focus window for deep
+        work and outside it for everything else; then anywhere. A full-length slot beats a partial one."""
         floor = min(want, 30 if c.kind == "deep" else 15)
         due = (plan_start, c.due_at) if c.due_at is not None and plan_start < c.due_at <= work_end else None
-        windows: list[tuple[dt.datetime, dt.datetime] | None] = []
+        tries: list[tuple[Free, tuple[dt.datetime, dt.datetime] | None]] = []
         if c.kind == "deep":
             if due:
-                windows.append((max(focus[0], due[0]), min(focus[1], due[1])))
-            windows.append(focus)
-        if due:
-            windows.append(due)
-        windows.append(None)
+                tries.append((free, (max(focus[0], due[0]), min(focus[1], due[1]))))
+            tries.append((free, focus))
+            if due:
+                tries.append((free, due))
+        else:
+            outside = Free(list(free.w))
+            outside.take(*focus)
+            if due:
+                if keep_focus_clear:
+                    tries.append((outside, due))
+                tries.append((free, due))
+            if keep_focus_clear:
+                tries.append((outside, None))
+        tries.append((free, None))
         for need in (want, floor):
-            for w in windows:
-                slot = free.fit(want, within=w, min_minutes=need)
+            for pool, w in tries:
+                slot = pool.fit(want, within=w, min_minutes=need)
                 if slot:
                     return slot
         return None
@@ -376,8 +388,19 @@ def generate_plan(db: Session, owner: Owner, *, now: dt.datetime | None = None, 
                     break
         for n, blk in enumerate(sorted((x for x in blocks if x["kind"] == "replies"), key=lambda x: x["start"]), 1):
             blk["title"] = f"Reply batch {n}"
+    # Short tasks that are due today go in next, earliest deadline first: they are cheap to fit before
+    # their deadline now, and easy to push past it once the long blocks have taken the day. One that
+    # is not a top priority only gets room the top priorities will not need.
+    placed: set[int] = set()
+    quick_due = sorted((c for c in cands if c.kind != "deep" and c.effort_minutes <= 30
+                        and c.due_at is not None and plan_start < c.due_at <= work_end),
+                       key=lambda c: (c.due_at or work_end, -c.score))
+    for c in quick_due:
+        reserve = 0.0 if c in top else float(sum(min(x.effort_minutes, MAX_BLOCK) for x in top if id(x) not in placed))
+        if try_place(c, reserve=reserve):
+            placed.add(id(c))
     top_deep = [c for c in top if c.kind == "deep"]
-    top_other = [c for c in top if c.kind != "deep"]
+    top_other = [c for c in top if c.kind != "deep" and id(c) not in placed]
     short_reserve = float(sum(min(c.effort_minutes, 30) for c in top_other))
     for c in top_deep:
         if not try_place(c, reserve=short_reserve):
@@ -386,8 +409,12 @@ def generate_plan(db: Session, owner: Owner, *, now: dt.datetime | None = None, 
         if not try_place(c):
             deferred.append(c)
     for c in cands[3:]:
-        if not try_place(c):
+        if id(c) not in placed and not try_place(c):
             deferred.append(c)
+
+    def late(c: Candidate | None, end: dt.datetime) -> bool:
+        """Planned to finish after a deadline that falls inside today's plan."""
+        return bool(c and c.due_at is not None and plan_start < c.due_at < end)
 
     # ---- persist plan items (replace earlier un-done items for today)
     done_tasks = {i.task_id for i in db.execute(select(PlanItem).where(
@@ -414,7 +441,8 @@ def generate_plan(db: Session, owner: Owner, *, now: dt.datetime | None = None, 
         b["plan_item_id"] = pi.id
         schedule.append({"kind": b["kind"], "title": b["title"], "start": iso(b["start"]), "end": iso(b["end"]),
                          "plan_item_id": pi.id, "priority_rank": b["rank"], "task_id": bc.task_id if bc else None,
-                         "item_id": bc.item_id if bc else None, "status": "planned"})
+                         "item_id": bc.item_id if bc else None, "status": "planned",
+                         "due_at": iso(bc.due_at) if bc else None, "late": late(bc, b["end"])})
     schedule.sort(key=lambda s: s["start"])
     for rank, c in enumerate(top, 1):
         mine = sorted((b for b in blocks if b["cand"] is c), key=lambda b: b["start"])
@@ -425,6 +453,7 @@ def generate_plan(db: Session, owner: Owner, *, now: dt.datetime | None = None, 
             "due_at": iso(c.due_at), "scores": c.scores,
             "task_id": c.task_id, "item_id": c.item_id, "plan_item_id": first.get("plan_item_id") if first else None,
             "scheduled_start": iso(first["start"]) if first else None,
+            "late": any(late(c, b["end"]) for b in mine),
             "why": _why(c, light_day),
         })
 
@@ -512,6 +541,9 @@ def spoken_summary(owner: Owner, d: dict[str, Any], now: dt.datetime) -> str:
     if d["conflicts"]:
         n = len(d["conflicts"])
         parts.append(f"I found {n} calendar conflict{'s' if n != 1 else ''} and prepared a fix for you to confirm.")
+    behind = next((p for p in d["priorities"] if p.get("late") and p.get("due_at")), None)
+    if behind:
+        parts.append(f"I could not fit {_short(behind['title'], 45)} in before it is due at {fmt_local(owner, _p(behind['due_at']))}.")
     parts.append(f"I suggest you start here: {d['first_action']['label']}.")
     words = " ".join(parts).split()
     return " ".join(words[:130])
