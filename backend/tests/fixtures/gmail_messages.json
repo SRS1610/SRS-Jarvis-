@@ -1,0 +1,123 @@
+{
+ "inbound": {
+  "id": "18c9f0aa01",
+  "threadId": "18c9f0aa00",
+  "labelIds": [
+   "INBOX",
+   "UNREAD",
+   "IMPORTANT"
+  ],
+  "snippet": "Legal has cleared the renewal",
+  "internalDate": "1796777100000",
+  "payload": {
+   "mimeType": "multipart/alternative",
+   "headers": [
+    {
+     "name": "From",
+     "value": "Maria Santos <Maria.Santos@northwind.example>"
+    },
+    {
+     "name": "To",
+     "value": "Alex Rivera <alex@acme.example>, legal@northwind.example"
+    },
+    {
+     "name": "Cc",
+     "value": "priya.nair@acme.example"
+    },
+    {
+     "name": "Subject",
+     "value": "Contract renewal: need your sign-off today"
+    },
+    {
+     "name": "Date",
+     "value": "Wed, 09 Dec 2026 07:55:00 +0800"
+    },
+    {
+     "name": "Message-ID",
+     "value": "<CAF123@mail.northwind.example>"
+    }
+   ],
+   "parts": [
+    {
+     "mimeType": "text/plain",
+     "body": {
+      "data": "SGkgQWxleCwKCkNvdWxkIHlvdSBjb25maXJtIHRoZSAyNC1tb250aCB0ZXJtPyBJIG5lZWQgeW91ciBzaWduLW9mZiBieSB0b2RheSA1cG0uCgpNYXJpYQ"
+     }
+    },
+    {
+     "mimeType": "text/html",
+     "body": {
+      "data": "PHA-SGkgQWxleCw8L3A-PHA-Q291bGQgeW91IGNvbmZpcm0gdGhlIDI0LW1vbnRoIHRlcm0_PC9wPjxzY3JpcHQ-YWxlcnQoMSk8L3NjcmlwdD4"
+     }
+    }
+   ]
+  }
+ },
+ "html_only": {
+  "id": "18c9f0bb02",
+  "threadId": "18c9f0bb02",
+  "labelIds": [
+   "INBOX",
+   "CATEGORY_UPDATES"
+  ],
+  "snippet": "Your invoice",
+  "internalDate": "1796770000000",
+  "payload": {
+   "mimeType": "text/html",
+   "headers": [
+    {
+     "name": "From",
+     "value": "CloudHost Billing <billing@cloudhost.example>"
+    },
+    {
+     "name": "To",
+     "value": "alex@acme.example"
+    },
+    {
+     "name": "Subject",
+     "value": "Invoice #4821 is available"
+    },
+    {
+     "name": "List-Unsubscribe",
+     "value": "<mailto:u@cloudhost.example>"
+    }
+   ],
+   "body": {
+    "data": "PGRpdj5Zb3VyIGludm9pY2UgIzQ4MjEgaXMgYXZhaWxhYmxlLjxicj5UaGFua3MgJmFtcDsgcmVnYXJkczwvZGl2PjxzdHlsZT4ueHt9PC9zdHlsZT4"
+   }
+  }
+ },
+ "sent": {
+  "id": "18c9f0cc03",
+  "threadId": "18c9f0aa00",
+  "labelIds": [
+   "SENT"
+  ],
+  "snippet": "Approved",
+  "internalDate": "1796778900000",
+  "payload": {
+   "mimeType": "text/plain",
+   "headers": [
+    {
+     "name": "From",
+     "value": "Alex Rivera <alex@acme.example>"
+    },
+    {
+     "name": "To",
+     "value": "maria.santos@northwind.example"
+    },
+    {
+     "name": "Subject",
+     "value": "Re: Contract renewal: need your sign-off today"
+    },
+    {
+     "name": "Date",
+     "value": "Wed, 09 Dec 2026 08:25:00 +0800"
+    }
+   ],
+   "body": {
+    "data": "QXBwcm92ZWQuIFRoZSAyNC1tb250aCB0ZXJtIHdvcmtzLg"
+   }
+  }
+ }
+}

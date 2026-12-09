@@ -1,0 +1,66 @@
+{
+ "items": [
+  {
+   "id": "ev_timed",
+   "status": "confirmed",
+   "summary": "Northwind contract review",
+   "location": "Video call",
+   "start": {
+    "dateTime": "2026-12-09T11:00:00+08:00"
+   },
+   "end": {
+    "dateTime": "2026-12-09T12:00:00+08:00"
+   },
+   "organizer": {
+    "email": "maria.santos@northwind.example"
+   },
+   "attendees": [
+    {
+     "email": "maria.santos@northwind.example",
+     "displayName": "Maria Santos",
+     "responseStatus": "accepted"
+    },
+    {
+     "email": "Alex@acme.example",
+     "self": true,
+     "responseStatus": "needsAction"
+    },
+    {
+     "email": "room-4@resource.calendar.google.com",
+     "resource": true
+    }
+   ]
+  },
+  {
+   "id": "ev_mine",
+   "status": "confirmed",
+   "summary": "Design critique",
+   "organizer": {
+    "email": "alex@acme.example",
+    "self": true
+   },
+   "start": {
+    "dateTime": "2026-12-09T03:30:00Z"
+   },
+   "end": {
+    "dateTime": "2026-12-09T04:15:00Z"
+   }
+  },
+  {
+   "id": "ev_allday",
+   "status": "confirmed",
+   "summary": "Company holiday",
+   "start": {
+    "date": "2026-12-25"
+   },
+   "end": {
+    "date": "2026-12-26"
+   }
+  },
+  {
+   "id": "ev_gone",
+   "status": "cancelled"
+  }
+ ],
+ "nextSyncToken": "sync-token-1"
+}
