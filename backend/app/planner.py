@@ -168,7 +168,7 @@ def _prep_notes(db: Session, owner: Owner, events: list[CalendarEvent], now: dt.
 
 
 def _conflicts(db: Session, owner: Owner, events: list[CalendarEvent], free: Free, now: dt.datetime,
-               day: dt.date) -> list[dict[str, Any]]:
+               day: dt.date, buf: dt.timedelta = dt.timedelta(0)) -> list[dict[str, Any]]:
     weights = owner.pref("importance_weights")
     out = []
 
@@ -201,6 +201,9 @@ def _conflicts(db: Session, owner: Owner, events: list[CalendarEvent], free: Fre
                     slot = probe.fit(length, near=max(target.end, other.end, now))
                     if slot is None:
                         slot = (target.start + dt.timedelta(days=1), target.end + dt.timedelta(days=1))
+                    else:
+                        # Keep the proposed slot clear, so the plan and the pending fix never collide.
+                        free.take(slot[0], slot[1] + buf)
                     act = actions.propose(db, owner, "move_event", {
                         "event_id": target.id, "new_start": iso(slot[0]), "new_end": iso(slot[1])},
                         created_by="planner", reason=f"“{target.title}” overlaps “{other.title}” by {int(overlap)} min.", now=now)
@@ -239,11 +242,10 @@ def generate_plan(db: Session, owner: Owner, *, now: dt.datetime | None = None, 
     free = Free([(plan_start, work_end)])
     for e in events:
         free.take(e.start, e.end + buf)
+    conflicts = _conflicts(db, owner, events, free, now, day, buf)
     free_total = free.total()
     heavy = meeting_minutes >= buf_fact.get("heavy_day_minutes", 10**6)
     budget = free_total * (1 - BUFFER_SHARE) * (buf_fact.get("heavy_day_load_factor", 1.0) if heavy else 1.0)
-
-    conflicts = _conflicts(db, owner, events, free, now, day)
     replies = reply_queue(db, owner, facts, now)
 
     # ---- 1. collect candidates
@@ -328,7 +330,7 @@ def generate_plan(db: Session, owner: Owner, *, now: dt.datetime | None = None, 
         """`reserve` keeps room in the day's budget for things that still have to be placed."""
         remaining = float(min(c.effort_minutes, MAX_BLOCK))
         rank = top.index(c) + 1 if c in top else None
-        smallest = 15 if c.kind == "deep" else 5
+        smallest = 15 if c.kind == "deep" else 10  # never a sliver of a longer task
         placed = False
         for _part in range(2):  # a long task may be split into at most two blocks
             room = math.floor(max(budget - reserve - used, 0) / 5) * 5
@@ -343,29 +345,38 @@ def generate_plan(db: Session, owner: Owner, *, now: dt.datetime | None = None, 
             placed = True
         return placed
 
-    # Order: top priorities first (deep ones get the focus window, but leave room for the short
-    # priorities and the reply batches), then the two reply batches, then everything else by score.
+    # Order: the reply batches are anchored first, near the owner's usual times and outside the focus
+    # window; then the top priorities (deep ones get the focus window); then everything else by score.
     deferred: list[Candidate] = []
     per = min(30, max(15, math.ceil(len(replies) * 4 / 2 / 5) * 5)) if replies else 0
     batches = 2 if free_total >= 180 else 1  # a short day gets one reply batch
+    if replies:
+        slots = facts.get("admin_batch", {}).get("slots") or ["11:30", "16:00"]
+        starts: list[dt.datetime] = []
+        for hm in slots[:batches] if batches == 2 else slots[-1:]:
+            target = max(at(owner, day, hm), plan_start)
+            for keep_focus in (True, False):
+                probe = Free(list(free.w))
+                if keep_focus:
+                    probe.take(*focus)
+                for prev in starts:  # batches at least an hour apart
+                    probe.take(prev - dt.timedelta(minutes=60), prev + dt.timedelta(minutes=60))
+                slot = probe.fit(per, near=target, min_minutes=10)
+                if slot:
+                    starts.append(slot[0])
+                    place(None, slot, "replies", "Reply batch", None)
+                    break
+        for n, blk in enumerate(sorted((x for x in blocks if x["kind"] == "replies"), key=lambda x: x["start"]), 1):
+            blk["title"] = f"Reply batch {n}"
     top_deep = [c for c in top if c.kind == "deep"]
     top_other = [c for c in top if c.kind != "deep"]
     short_reserve = float(sum(min(c.effort_minutes, 30) for c in top_other))
     for c in top_deep:
-        if not try_place(c, reserve=batches * per + short_reserve):
+        if not try_place(c, reserve=short_reserve):
             deferred.append(c)
     for c in top_other:
-        if not try_place(c, reserve=batches * per):
+        if not try_place(c):
             deferred.append(c)
-    if replies:
-        slots = facts.get("admin_batch", {}).get("slots") or ["11:30", "16:00"]
-        placed_any, last_start = 0, None
-        for hm in slots[:batches] if batches == 2 else slots[-1:]:
-            target = at(owner, day, hm)
-            slot = free.fit(per, near=max(target, plan_start), min_minutes=10)
-            if slot and (last_start is None or abs((slot[0] - last_start).total_seconds()) >= 3600):
-                placed_any, last_start = placed_any + 1, slot[0]
-                place(None, slot, "replies", f"Reply batch {placed_any}", None)
     for c in cands[3:]:
         if not try_place(c):
             deferred.append(c)

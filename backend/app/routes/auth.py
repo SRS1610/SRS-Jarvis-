@@ -149,7 +149,7 @@ class PrefsPatch(BaseModel):
     quiet_hours: Hours | None = None
     brief_time: str | None = Field(default=None, pattern=HM)
     voice: Voice | None = None
-    avatar_style: Literal["classic", "warm", "minimal", "2d"] | None = None
+    avatar_style: Literal["hologram", "minimal", "2d"] | None = None
     theme: Literal["dark", "light", "system"] | None = None
     reduced_motion: bool | None = None
     energy_checkin_times: list[str] | None = Field(default=None, max_length=4)

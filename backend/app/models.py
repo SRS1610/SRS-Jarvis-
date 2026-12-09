@@ -106,7 +106,7 @@ DEFAULT_PREFS: dict[str, Any] = {
     "quiet_hours": {"start": "21:00", "end": "07:00"},
     "brief_time": "07:00",  # generation time; ready well before 07:30
     "voice": {"provider": "browser", "voice_id": "", "muted": False, "hands_free": False},
-    "avatar_style": "classic",
+    "avatar_style": "hologram",
     "theme": "dark",
     "energy_checkin_times": [],
     "importance_weights": {"vip": 1.0, "team": 0.7, "other": 0.4},
