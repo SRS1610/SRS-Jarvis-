@@ -356,6 +356,8 @@ export function portraitUniforms() {
 export function portraitFrame(width: number, height: number, mode: FrameMode): [number, number, number] {
   const aspect = width / Math.max(height, 1);
   if (mode === "face") return [415, 452, 660];
+  // A short strip (the drawer tile): the whole head with room above it for the status line.
+  if (height < 300 && mode !== "stage") return [415, 545, 1060];
   if (mode === "bust" || height < 430) return [415, 548, Math.max(940, 860 / Math.max(aspect, 0.5))];
   // Tall stages: show everything; if the stage is narrower than the image, fit the width.
   const fitWidth = 800 / aspect;

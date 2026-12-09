@@ -3,7 +3,7 @@
 // The "Now" side of the drawer: what is waiting for a confirmation, the next meeting with its
 // prep notes, and today's plan at a glance.
 
-import { ArrowRight, Check, MapPin, TriangleAlert, Users } from "lucide-react";
+import { ArrowRight, MapPin, TriangleAlert, Users } from "lucide-react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import { useActions, useCompletePlanItem, useGeneratePlan, usePlan } from "@/lib
 import type { Block, Plan } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { ActionCard } from "./action-card";
+import { DoneBox } from "./done-box";
 import { KIND_BAR, KIND_LABEL } from "./kinds";
 
 function SectionHead({ id, title, children }: { id: string; title: string; children?: React.ReactNode }) {
@@ -170,20 +171,7 @@ function PlanGlance({ plan, now }: { plan: Plan; now: number }) {
           const done = p.status === "done";
           return (
             <li key={p.plan_item_id} className="flex items-start gap-2.5 rounded-lg border border-line bg-bg-2 px-3 py-2.5">
-              <button
-                type="button"
-                role="checkbox"
-                aria-checked={done}
-                aria-label={`Mark “${p.title}” as done`}
-                disabled={done || complete.isPending}
-                onClick={() => complete.mutate({ id: p.plan_item_id })}
-                className={cn(
-                  "mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border font-mono text-[0.6875rem]",
-                  done ? "border-ok bg-ok text-accent-ink" : "border-line-strong text-accent hover:bg-accent-soft",
-                )}
-              >
-                {done ? <Check size={13} aria-hidden /> : p.rank}
-              </button>
+              <DoneBox done={done} title={p.title} mark={p.rank} disabled={complete.isPending} onDone={() => complete.mutate({ id: p.plan_item_id })} className="mt-0.5" />
               <span className="min-w-0 flex-1">
                 <span className={cn("block text-sm font-medium text-fg", done && "line-through opacity-60")}>{p.title}</span>
                 <span className="block text-[0.75rem] text-fg-3">

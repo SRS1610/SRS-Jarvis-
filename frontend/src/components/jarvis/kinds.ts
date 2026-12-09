@@ -16,11 +16,3 @@ export const KIND_BAR: Record<string, string> = {
   comms: "bg-kind-admin",
   replies: "bg-kind-replies",
 };
-
-export const KIND_TEXT: Record<string, string> = {
-  meeting: "text-kind-meeting",
-  deep: "text-kind-deep",
-  admin: "text-kind-admin",
-  comms: "text-kind-admin",
-  replies: "text-kind-replies",
-};

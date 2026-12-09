@@ -7,12 +7,12 @@ import { api, setCsrfToken } from "./api";
 import { useJarvis } from "./jarvis";
 import type {
   ActionsResponse, AuditRow, CalendarResponse, ChatMessage, ConnectionsResponse, Fact, ItemDetail, ItemsResponse, Me, Metrics,
-  Notification, Owner, PendingAction, PlanResponse, Prefs, Review, SessionRow, SlipReason, Task, VoiceConfig,
+  Notification, Owner, PendingAction, PlanResponse, Prefs, Review, ReviewResult, SessionRow, SlipReason, Task, VoiceConfig,
 } from "./types";
 
 export const keys = {
   me: ["me"] as const,
-  items: (filter: string, q: string) => ["items", filter, q] as const,
+  items: (filter: string, q: string, source: string) => ["items", filter, q, source] as const,
   item: (id: string) => ["item", id] as const,
   calendar: (start: string, end: string) => ["calendar", start, end] as const,
   plan: ["plan"] as const,
@@ -51,10 +51,11 @@ export function useMe() {
   });
 }
 
-export function useItems(filter: string, q = "") {
+export function useItems(filter: string, q = "", source = "") {
   return useQuery({
-    queryKey: keys.items(filter, q),
-    queryFn: () => api<ItemsResponse>(`/items?filter=${encodeURIComponent(filter)}${q ? `&q=${encodeURIComponent(q)}` : ""}`),
+    queryKey: keys.items(filter, q, source),
+    queryFn: () => api<ItemsResponse>(`/items?${new URLSearchParams({ filter, ...(q ? { q } : {}), ...(source ? { source } : {}) })}`),
+    placeholderData: (previous) => previous, // keep the list on screen while a filter or search loads
   });
 }
 
@@ -222,7 +223,7 @@ export function useCompletePlanItem() {
 export function useSubmitReview() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (slips: Record<string, SlipReason>) => api<{ review: Review }>("/plan/review", { body: { slips } }),
+    mutationFn: (slips: Record<string, SlipReason>) => api<{ review: Review; result: ReviewResult }>("/plan/review", { body: { slips } }),
     onSuccess: () => {
       refreshWorkspace(qc);
       void qc.invalidateQueries({ queryKey: ["metrics"] });

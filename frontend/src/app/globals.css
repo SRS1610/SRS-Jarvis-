@@ -22,11 +22,17 @@
   --ok: #6fe3b0;
   --ring: #a6e6ff;
   --glow: 0 0 0 1px rgb(95 208 255 / 0.18), 0 0 24px -6px rgb(95 208 255 / 0.35);
-  /* What a block of the day is for. */
-  --kind-meeting: #5fd0ff;
-  --kind-deep: #a99bff;
-  --kind-admin: #8fa9c2;
-  --kind-replies: #6fe3b0;
+  /* What a block of the day is for. Three hues that stay apart for every kind of colour
+     vision (checked pair by pair against the panel colour), plus a neutral for admin. */
+  --kind-meeting: #338ced;
+  --kind-deep: #e76624;
+  --kind-admin: #5b6f86;
+  --kind-replies: #00a888;
+  /* Charts: one series colour, its track, and recessive grid and axis hairlines. */
+  --viz-1: #338ced;
+  --viz-track: #12365e;
+  --viz-grid: #102c49;
+  --viz-axis: #2a5580;
 }
 
 [data-theme="light"] {
@@ -48,10 +54,14 @@
   --ok: #0a6b45;
   --ring: #0a69ad;
   --glow: 0 0 0 1px rgb(10 105 173 / 0.12), 0 6px 20px -10px rgb(10 60 110 / 0.35);
-  --kind-meeting: #0a69ad;
-  --kind-deep: #5b46d6;
-  --kind-admin: #5a7186;
-  --kind-replies: #0a7a50;
+  --kind-meeting: #1f6fd0;
+  --kind-deep: #d85a1a;
+  --kind-admin: #4b5b6e;
+  --kind-replies: #008f72;
+  --viz-1: #1f6fd0;
+  --viz-track: #cfe2f8;
+  --viz-grid: #e3eaf1;
+  --viz-axis: #b9c7d6;
 }
 
 @theme inline {
@@ -78,6 +88,10 @@
   --color-kind-deep: var(--kind-deep);
   --color-kind-admin: var(--kind-admin);
   --color-kind-replies: var(--kind-replies);
+  --color-viz-1: var(--viz-1);
+  --color-viz-track: var(--viz-track);
+  --color-viz-grid: var(--viz-grid);
+  --color-viz-axis: var(--viz-axis);
 }
 
 @layer base {

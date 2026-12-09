@@ -193,7 +193,14 @@ export interface Plan {
   reply_queue: ReplyEntry[];
   prep: Prep[];
   conflicts: Conflict[];
-  first_action: { kind: string; label: string; action_id: string | null } | null;
+  /** The one step Jarvis suggests starting with. Which id is set depends on the kind. */
+  first_action: {
+    kind: "resolve_conflict" | "reply" | "start_block" | "none" | (string & {});
+    label: string;
+    action_id?: string | null;
+    item_id?: string | null;
+    plan_item_id?: string | null;
+  } | null;
   deferred: { title: string; task_id: string | null; reason: string }[];
   stats: {
     meeting_minutes: number;
@@ -203,9 +210,10 @@ export interface Plan {
     buffer_pct: number;
     focus_window: [string, string] | null;
   };
-  used_facts: { key: string; statement: string }[] | string[];
+  /** Keys of the confirmed learned facts that shaped this plan. */
+  used_facts: string[];
   spoken_summary: string;
-  review: unknown;
+  review: ReviewResult | null;
 }
 
 export interface PlanResponse {
@@ -221,10 +229,19 @@ export interface ReviewEntry {
   title: string;
   kind: string;
   priority_rank: number | null;
+  start: string;
+  end: string;
   status: string;
   slip_reason: SlipReason | null;
   est_minutes: number;
   actual_minutes: number | null;
+}
+
+/** What Jarvis proposes once the owner has said why things slipped. */
+export interface ReviewResult {
+  submitted_at: string;
+  slip_counts: Record<string, number>;
+  adjustments: string[];
 }
 
 export interface Review {
@@ -233,7 +250,7 @@ export interface Review {
   slipped: ReviewEntry[];
   reasons: SlipReason[];
   adherence: number | null;
-  submitted: boolean;
+  submitted: ReviewResult | null;
 }
 
 export interface ActionPreview {
@@ -320,7 +337,7 @@ export interface Connection {
 }
 
 export interface Provider {
-  provider: "google" | "whatsapp" | "twilio";
+  provider: "google" | "whatsapp" | "twilio_sms";
   name: string;
   description: string;
   configured: boolean;
@@ -370,11 +387,12 @@ export interface SessionRow {
 
 export interface Notification {
   id: string;
+  ts: string;
   kind: string;
   title: string;
   body: string;
-  created_at: string;
-  read_at: string | null;
+  speak: boolean;
+  read: boolean;
 }
 
 export interface VoiceConfig {

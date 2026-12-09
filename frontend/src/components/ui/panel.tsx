@@ -11,13 +11,14 @@ interface PanelProps {
   children: ReactNode;
   className?: string;
   bodyClassName?: string;
-  labelledBy?: string;
+  /** Lets a link elsewhere on the page jump to this panel. */
+  id?: string;
 }
 
 /** A framed instrument panel with an uppercase label. */
-export function Panel({ title, aside, children, className, bodyClassName, labelledBy }: PanelProps) {
+export function Panel({ title, aside, children, className, bodyClassName, id }: PanelProps) {
   return (
-    <section className={cn("hud", className)} aria-labelledby={labelledBy} aria-label={labelledBy ? undefined : title}>
+    <section id={id} className={cn("hud", className)} aria-label={title}>
       {title || aside ? (
         <header className="flex min-h-10 items-center justify-between gap-3 border-b border-line px-4">
           {title ? <h2 className="label">{title}</h2> : <span />}
