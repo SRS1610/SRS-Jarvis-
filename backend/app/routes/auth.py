@@ -1,0 +1,270 @@
+"""Sign-in (email magic link), sessions, settings, data export and account deletion."""
+from __future__ import annotations
+
+import datetime as dt
+import json
+from typing import Any, Literal
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from .. import audit, demo, models, security
+from ..actions import action_dict
+from ..config import get_settings
+from ..db import get_db
+from ..items import event_dict, item_dict, read_body
+from ..learning import fact_dict
+from ..models import DEFAULT_PREFS, AuthSession, Owner, utcnow
+from ..timeutil import iso
+
+router = APIRouter()
+HM = r"^([01]\d|2[0-3]):[0-5]\d$"
+
+
+def owner_dict(owner: Owner) -> dict[str, Any]:
+    prefs = {**json.loads(json.dumps(DEFAULT_PREFS)), **(owner.prefs or {})}
+    prefs.setdefault("retention_days", get_settings().retention_days)
+    return {"id": owner.id, "email": owner.email, "name": owner.name, "timezone": owner.timezone, "prefs": prefs}
+
+
+# ------------------------------------------------------------------------ auth
+@router.get("/auth/me")
+def me(request: Request, response: Response, db: Session = Depends(get_db)) -> dict[str, Any]:
+    from ..jarvis.llm import get_provider
+
+    s = get_settings()
+    sess = security.current_session(request, db)
+    base = {"authenticated": False, "demo_mode": s.demo_mode, "llm": get_provider().name, "server_now": iso(utcnow())}
+    if sess is None:
+        return base
+    owner = db.get(Owner, sess.owner_id)
+    if owner is None:
+        return base
+    token = security.csrf_token(sess)
+    response.set_cookie(security.CSRF_COOKIE, token, httponly=False, secure=s.is_prod, samesite="lax", path="/",
+                        max_age=s.session_days * 86400)
+    return {**base, "authenticated": True, "owner": owner_dict(owner), "csrf_token": token}
+
+
+class EmailIn(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+
+
+@router.post("/auth/magic-link")
+def magic_link(body: EmailIn, request: Request, db: Session = Depends(get_db)) -> dict[str, Any]:
+    security.check_origin(request)
+    security.start_magic_link(db, body.email)
+    return {"sent": True}  # identical answer whether or not the address is the owner's
+
+
+class TokenIn(BaseModel):
+    token: str = Field(min_length=10, max_length=200)
+
+
+@router.post("/auth/verify")
+def verify(body: TokenIn, request: Request, response: Response, db: Session = Depends(get_db)) -> dict[str, Any]:
+    security.check_origin(request)
+    owner = security.verify_magic_link(db, body.token)
+    if owner is None:
+        raise HTTPException(400, "This sign-in link is invalid or has expired. Request a new one.")
+    token, sess = security.create_session(db, owner, request.headers.get("user-agent", ""))
+    db.commit()
+    security.set_cookies(response, token, sess)
+    return {"authenticated": True, "owner": owner_dict(owner), "csrf_token": security.csrf_token(sess)}
+
+
+@router.post("/auth/demo")
+def demo_login(request: Request, response: Response, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """DEMO mode only: sign in as the synthetic owner. Disabled (404) everywhere else."""
+    if not get_settings().demo_mode:
+        raise HTTPException(404, "Not found")
+    security.check_origin(request)
+    owner = security.ensure_owner(db)
+    demo.seed_history(db, owner)
+    token, sess = security.create_session(db, owner, request.headers.get("user-agent", ""))
+    db.commit()
+    security.set_cookies(response, token, sess)
+    return {"authenticated": True, "owner": owner_dict(owner), "csrf_token": security.csrf_token(sess)}
+
+
+@router.post("/auth/logout")
+def logout(request: Request, response: Response, owner: Owner = Depends(security.require_owner),
+           db: Session = Depends(get_db)) -> dict[str, Any]:
+    sess: AuthSession = request.state.session
+    sess.revoked_at = utcnow()
+    audit.record(db, owner.id, "owner", "auth", "logout", {"session": sess.id[:8]})
+    db.commit()
+    security.clear_cookies(response)
+    return {"authenticated": False}
+
+
+@router.get("/auth/sessions")
+def sessions(request: Request, owner: Owner = Depends(security.require_owner), db: Session = Depends(get_db)) -> dict[str, Any]:
+    now = utcnow()
+    rows = db.execute(select(AuthSession).where(AuthSession.owner_id == owner.id, AuthSession.revoked_at.is_(None),
+                                                AuthSession.expires_at > now).order_by(AuthSession.last_seen_at.desc())).scalars()
+    return {"sessions": [{"id": r.id, "user_agent": r.user_agent, "created_at": iso(r.created_at), "last_seen_at": iso(r.last_seen_at),
+                          "expires_at": iso(r.expires_at), "current": r.id == request.state.session.id} for r in rows]}
+
+
+@router.delete("/auth/sessions/{session_id}")
+def revoke_session(session_id: str, owner: Owner = Depends(security.require_owner), db: Session = Depends(get_db)) -> dict[str, Any]:
+    sess = db.get(AuthSession, session_id)
+    if sess is None or sess.owner_id != owner.id:
+        raise HTTPException(404, "Session not found")
+    sess.revoked_at = utcnow()
+    audit.record(db, owner.id, "owner", "auth", "session_revoked", {"session": sess.id[:8]})
+    db.commit()
+    return {"ok": True}
+
+
+# -------------------------------------------------------------------- settings
+class Hours(BaseModel):
+    start: str = Field(pattern=HM)
+    end: str = Field(pattern=HM)
+
+
+class Voice(BaseModel):
+    provider: Literal["browser", "elevenlabs", "openai"] = "browser"
+    voice_id: str = Field(default="", max_length=100)
+    muted: bool = False
+    hands_free: bool = False
+    rate: float = Field(default=1.0, ge=0.5, le=2.0)
+
+
+class Weights(BaseModel):
+    vip: float = Field(ge=0, le=1)
+    team: float = Field(ge=0, le=1)
+    other: float = Field(ge=0, le=1)
+
+
+class PrefsPatch(BaseModel):
+    model_config = {"extra": "forbid"}
+    working_hours: Hours | None = None
+    working_days: list[int] | None = Field(default=None, max_length=7)
+    focus_preference: Literal["morning", "afternoon", "evening"] | None = None
+    quiet_hours: Hours | None = None
+    brief_time: str | None = Field(default=None, pattern=HM)
+    voice: Voice | None = None
+    avatar_style: Literal["classic", "warm", "minimal", "2d"] | None = None
+    theme: Literal["dark", "light", "system"] | None = None
+    reduced_motion: bool | None = None
+    energy_checkin_times: list[str] | None = Field(default=None, max_length=4)
+    importance_weights: Weights | None = None
+    retention_days: int | None = Field(default=None, ge=1, le=365)
+    onboarding_step: int | None = Field(default=None, ge=0, le=5)
+    onboarded: bool | None = None
+
+    @field_validator("working_days")
+    @classmethod
+    def _days(cls, v: list[int] | None) -> list[int] | None:
+        if v is not None and (not v or any(d not in range(7) for d in v)):
+            raise ValueError("working_days must be weekday numbers 0 (Monday) to 6 (Sunday)")
+        return sorted(set(v)) if v is not None else v
+
+
+class SettingsPatch(BaseModel):
+    model_config = {"extra": "forbid"}
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    timezone: str | None = Field(default=None, max_length=64)
+    prefs: PrefsPatch | None = None
+
+
+@router.get("/settings")
+def get_settings_route(owner: Owner = Depends(security.require_owner)) -> dict[str, Any]:
+    return {"owner": owner_dict(owner)}
+
+
+@router.patch("/settings")
+def patch_settings(body: SettingsPatch, owner: Owner = Depends(security.require_owner), db: Session = Depends(get_db)) -> dict[str, Any]:
+    if body.name is not None:
+        owner.name = body.name.strip()
+    if body.timezone is not None:
+        try:
+            ZoneInfo(body.timezone)
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(422, "Unknown time zone") from e
+        owner.timezone = body.timezone
+    if body.prefs is not None:
+        changed = body.prefs.model_dump(exclude_none=True)
+        owner.prefs = {**(owner.prefs or {}), **changed}
+        audit.record(db, owner.id, "owner", "data", "settings_changed", {"keys": sorted(changed)})
+    db.commit()
+    return {"owner": owner_dict(owner)}
+
+
+def _rows(db: Session, model: Any, owner: Owner) -> list[Any]:
+    return list(db.execute(select(model).where(model.owner_id == owner.id)).scalars())
+
+
+def _plain(row: Any, skip: tuple[str, ...] = ()) -> dict[str, Any]:
+    out = {}
+    for col in row.__table__.columns:
+        if col.name in skip:
+            continue
+        v = getattr(row, col.name)
+        out[col.name] = v.isoformat() if isinstance(v, dt.datetime | dt.date) else v
+    return out
+
+
+@router.get("/settings/export")
+def export(owner: Owner = Depends(security.require_owner), db: Session = Depends(get_db)) -> Response:
+    """Everything Jarvis holds about the owner, as one JSON document. Secrets are never exported."""
+    m = models
+    items = []
+    for it in _rows(db, m.Item, owner):
+        items.append({**item_dict(it), "recipients": it.recipients, "labels": it.labels, "body": read_body(db, it)})
+    data = {
+        "exported_at": iso(utcnow()), "format": "jarvis-export-v1", "owner": owner_dict(owner),
+        "connections": [_plain(c, skip=("secrets_enc",)) for c in _rows(db, m.Connection, owner)],
+        "contacts": [_plain(c) for c in _rows(db, m.Contact, owner)],
+        "items": items,
+        "calendar_events": [event_dict(e) for e in _rows(db, m.CalendarEvent, owner)],
+        "tasks": [_plain(t) for t in _rows(db, m.Task, owner)],
+        "plans": [_plain(p) for p in _rows(db, m.Plan, owner)],
+        "plan_items": [_plain(p) for p in _rows(db, m.PlanItem, owner)],
+        "pending_actions": [action_dict(a) for a in _rows(db, m.PendingAction, owner)],
+        "learned_facts": [fact_dict(f) for f in _rows(db, m.LearnedFact, owner)],
+        "activity_events": [_plain(e) for e in _rows(db, m.ActivityEvent, owner)],
+        "daily_features": [_plain(f) for f in _rows(db, m.DailyFeature, owner)],
+        "focus_sessions": [_plain(f) for f in _rows(db, m.FocusSession, owner)],
+        "notes": [_plain(n) for n in _rows(db, m.Note, owner)],
+        "conversations": [_plain(c) for c in _rows(db, m.ChatMessage, owner)],
+        "notifications": [_plain(n) for n in _rows(db, m.Notification, owner)],
+        "audit_log": [_plain(a) for a in _rows(db, m.AuditLog, owner)],
+    }
+    audit.record(db, owner.id, "owner", "data", "export", {"items": len(items)})
+    db.commit()
+    return Response(json.dumps(data, indent=1, default=str), media_type="application/json",
+                    headers={"Content-Disposition": 'attachment; filename="jarvis-export.json"'})
+
+
+class DeleteIn(BaseModel):
+    confirm: str
+
+
+@router.delete("/settings/account")
+def delete_account(body: DeleteIn, response: Response, owner: Owner = Depends(security.require_owner),
+                   db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Full account deletion: provider grants are revoked, then every row is removed."""
+    if body.confirm != "DELETE":
+        raise HTTPException(422, 'Type DELETE to confirm.')
+    from ..sync import revoke_connection
+
+    for conn in _rows(db, models.Connection, owner):
+        if conn.status == "connected":
+            revoke_connection(db, owner, conn)
+    owner_id = owner.id
+    db.expunge_all()
+    for model in (models.ItemBody, models.Item, models.CalendarEvent, models.PlanItem, models.Plan, models.Task, models.PendingAction,
+                  models.ActivityEvent, models.DailyFeature, models.LearnedFact, models.FocusSession, models.Notification, models.Note,
+                  models.ChatMessage, models.Conversation, models.JobRun, models.AuditLog, models.Contact, models.Connection,
+                  models.MagicLink, models.AuthSession):
+        db.execute(delete(model).where(model.owner_id == owner_id))
+    db.execute(delete(Owner).where(Owner.id == owner_id))
+    db.commit()
+    security.clear_cookies(response)
+    return {"deleted": True}

@@ -1,0 +1,278 @@
+"""Single-owner authentication, sessions, CSRF, rate limiting and security headers."""
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import hmac
+import logging
+import secrets
+import smtplib
+import time
+import urllib.parse
+from collections import defaultdict, deque
+from email.message import EmailMessage
+from typing import Any
+
+from fastapi import Depends, HTTPException, Request, Response
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from . import audit
+from .config import get_settings
+from .db import get_db
+from .models import AuthSession, MagicLink, Owner, utcnow
+
+log = logging.getLogger("jarvis.security")
+SESSION_COOKIE = "jarvis_session"
+CSRF_COOKIE = "jarvis_csrf"
+CSRF_HEADER = "x-csrf-token"
+UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+def _hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def csrf_token(session: AuthSession) -> str:
+    """Bound to the session, so a token planted in a cookie by another origin is useless."""
+    key = hashlib.sha256(b"jarvis-csrf:" + get_settings().master_key_bytes()).digest()
+    return hmac.new(key, session.token_hash.encode(), hashlib.sha256).hexdigest()
+
+
+def owner_default_prefs() -> dict[str, Any]:
+    import json
+
+    from .models import DEFAULT_PREFS
+
+    return json.loads(json.dumps(DEFAULT_PREFS))
+
+
+def ensure_owner(db: Session) -> Owner:
+    """There is exactly one owner. Created on first use from OWNER_EMAIL / OWNER_NAME / OWNER_TIMEZONE."""
+    owner = db.execute(select(Owner).limit(1)).scalar()
+    if owner is None:
+        s = get_settings()
+        email, name = s.owner_email.lower(), s.owner_name
+        owner = Owner(email=email, name=name, timezone=s.owner_timezone)
+        if s.demo_mode and email == "owner@example.com":  # a synthetic identity for the demo world
+            owner.email, owner.name = "alex@acme.example", "Alex Rivera"
+            owner.prefs = {**owner_default_prefs(), "working_days": [0, 1, 2, 3, 4, 5, 6]}
+        db.add(owner)
+        db.flush()
+        audit.record(db, owner.id, "system", "auth", "owner_created", {})
+        db.commit()
+    return owner
+
+
+# ------------------------------------------------------------------ sessions
+def create_session(db: Session, owner: Owner, user_agent: str = "") -> tuple[str, AuthSession]:
+    token = secrets.token_urlsafe(32)
+    sess = AuthSession(owner_id=owner.id, token_hash=_hash(token), user_agent=user_agent[:300],
+                       expires_at=utcnow() + dt.timedelta(days=get_settings().session_days))
+    db.add(sess)
+    db.flush()
+    audit.record(db, owner.id, "owner", "auth", "login", {"session": sess.id[:8]})
+    return token, sess
+
+
+def set_cookies(response: Response, token: str, sess: AuthSession) -> None:
+    s = get_settings()
+    age = s.session_days * 86400
+    common: dict[str, Any] = {"max_age": age, "secure": s.is_prod, "samesite": "lax", "path": "/"}
+    response.set_cookie(SESSION_COOKIE, token, httponly=True, **common)
+    response.set_cookie(CSRF_COOKIE, csrf_token(sess), httponly=False, **common)
+
+
+def clear_cookies(response: Response) -> None:
+    response.delete_cookie(SESSION_COOKIE, path="/")
+    response.delete_cookie(CSRF_COOKIE, path="/")
+
+
+def current_session(request: Request, db: Session) -> AuthSession | None:
+    token = request.cookies.get(SESSION_COOKIE)
+    if not token:
+        return None
+    sess = db.execute(select(AuthSession).where(AuthSession.token_hash == _hash(token))).scalar()
+    now = utcnow()
+    if sess is None or sess.revoked_at is not None or sess.expires_at <= now:
+        return None
+    if now - sess.last_seen_at > dt.timedelta(minutes=5):
+        sess.last_seen_at = now
+        db.commit()
+    return sess
+
+
+def _allowed_origins() -> set[str]:
+    s = get_settings()
+    out = set()
+    for url in (s.frontend_url, s.base_url):
+        p = urllib.parse.urlsplit(url)
+        if p.scheme and p.netloc:
+            out.add(f"{p.scheme}://{p.netloc}")
+    return out
+
+
+def check_origin(request: Request) -> None:
+    """Unsafe requests must come from our own front end (defence in depth next to the CSRF token)."""
+    if request.method not in UNSAFE:
+        return
+    origin = request.headers.get("origin")
+    if origin is None:
+        ref = request.headers.get("referer")
+        if ref:
+            p = urllib.parse.urlsplit(ref)
+            origin = f"{p.scheme}://{p.netloc}"
+    if origin is not None and origin not in _allowed_origins():
+        raise HTTPException(403, "Cross-origin request refused")
+
+
+def require_owner(request: Request, db: Session = Depends(get_db)) -> Owner:
+    sess = current_session(request, db)
+    if sess is None:
+        raise HTTPException(401, "Not signed in")
+    if request.method in UNSAFE:
+        check_origin(request)
+        sent = request.headers.get(CSRF_HEADER, "")
+        if not sent or not hmac.compare_digest(sent, csrf_token(sess)):
+            raise HTTPException(403, "CSRF token missing or invalid")
+    owner = db.get(Owner, sess.owner_id)
+    if owner is None:
+        raise HTTPException(401, "Not signed in")
+    request.state.session = sess
+    return owner
+
+
+# --------------------------------------------------------------- magic links
+def start_magic_link(db: Session, email: str) -> None:
+    """Always behaves the same from the outside, whether or not the address is the owner's."""
+    s = get_settings()
+    owner = ensure_owner(db)
+    if not hmac.compare_digest(email.strip().lower().encode(), owner.email.lower().encode()):
+        return
+    token = secrets.token_urlsafe(32)
+    db.add(MagicLink(owner_id=owner.id, token_hash=_hash(token),
+                     expires_at=utcnow() + dt.timedelta(minutes=s.magic_link_minutes)))
+    db.commit()
+    link = f"{s.frontend_url}/login/verify?token={token}"
+    if s.smtp_url:
+        _send_mail(owner.email, link)
+    elif not s.is_prod:
+        log.warning("Magic link (dev only, SMTP_URL is not set): %s", link)
+    else:
+        log.error("SMTP_URL is not configured: cannot deliver the sign-in link")
+
+
+def _send_mail(to: str, link: str) -> None:
+    s = get_settings()
+    u = urllib.parse.urlsplit(s.smtp_url or "")
+    msg = EmailMessage()
+    msg["From"], msg["To"], msg["Subject"] = s.mail_from, to, "Your Jarvis sign-in link"
+    msg.set_content(f"Open this link to sign in to Jarvis. It works once and expires in {s.magic_link_minutes} minutes.\n\n{link}\n\n"
+                    "If you did not ask for it, ignore this email.")
+    try:
+        cls = smtplib.SMTP_SSL if u.scheme == "smtps" else smtplib.SMTP
+        with cls(u.hostname or "localhost", u.port or (465 if u.scheme == "smtps" else 587), timeout=15) as smtp:
+            if u.scheme == "smtp" and (u.port or 587) != 25:
+                smtp.starttls()
+            if u.username:
+                smtp.login(urllib.parse.unquote(u.username), urllib.parse.unquote(u.password or ""))
+            smtp.send_message(msg)
+    except (OSError, smtplib.SMTPException):
+        log.exception("could not send the sign-in email")
+
+
+def verify_magic_link(db: Session, token: str) -> Owner | None:
+    link = db.execute(select(MagicLink).where(MagicLink.token_hash == _hash(token))).scalar()
+    if link is None or link.used_at is not None or link.expires_at <= utcnow():
+        return None
+    link.used_at = utcnow()
+    db.flush()
+    return db.get(Owner, link.owner_id)
+
+
+# ------------------------------------------------------------- rate limiting
+class RateLimiter:
+    """Sliding window per (client, bucket). In-process: one API instance serves the single owner."""
+
+    def __init__(self) -> None:
+        self.hits: dict[tuple[str, str], deque[float]] = defaultdict(deque)
+
+    def allow(self, client: str, bucket: str, limit: int, window: float = 60.0) -> bool:
+        now = time.monotonic()
+        q = self.hits[(client, bucket)]
+        while q and now - q[0] > window:
+            q.popleft()
+        if len(q) >= limit:
+            return False
+        q.append(now)
+        if len(self.hits) > 5000:  # bound memory under address churn
+            for key in [k for k, v in self.hits.items() if not v or now - v[-1] > window][:2500]:
+                self.hits.pop(key, None)
+        return True
+
+    def reset(self) -> None:
+        self.hits.clear()
+
+
+limiter = RateLimiter()
+
+
+def bucket_for(path: str) -> tuple[str, int]:
+    s = get_settings()
+    if path.startswith("/auth/"):
+        return "auth", 20
+    if path.startswith("/webhooks/"):
+        return "webhook", 600
+    if path.startswith("/chat/") or path.startswith("/voice/"):
+        return "talk", 60
+    return "api", s.rate_limit_per_minute
+
+
+def client_id(scope: dict[str, Any]) -> str:
+    if get_settings().trust_proxy:
+        for k, v in scope.get("headers", []):
+            if k == b"x-forwarded-for":
+                return v.decode().split(",")[0].strip()
+    client = scope.get("client")
+    return client[0] if client else "unknown"
+
+
+API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+
+
+class SecurityMiddleware:
+    """Pure ASGI (so streaming responses are never buffered): rate limit + security headers."""
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        path = scope.get("path", "")
+        bucket, limit = bucket_for(path)
+        if path != "/health" and not limiter.allow(client_id(scope), bucket, limit):
+            await send({"type": "http.response.start", "status": 429,
+                        "headers": [(b"content-type", b"application/json"), (b"retry-after", b"30")]})
+            await send({"type": "http.response.body", "body": b'{"detail":"Too many requests. Slow down and try again."}'})
+            return
+        prod = get_settings().is_prod
+
+        async def send_wrapper(message: dict[str, Any]) -> None:
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers", []))
+                headers += [
+                    (b"x-content-type-options", b"nosniff"), (b"x-frame-options", b"DENY"),
+                    (b"referrer-policy", b"no-referrer"), (b"content-security-policy", API_CSP.encode()),
+                    (b"permissions-policy", b"camera=(), geolocation=(), microphone=(self)"),
+                    (b"cross-origin-resource-policy", b"same-site"),
+                ]
+                if not any(k == b"cache-control" for k, _ in headers):
+                    headers.append((b"cache-control", b"no-store"))
+                if prod:
+                    headers.append((b"strict-transport-security", b"max-age=63072000; includeSubDomains"))
+                message = {**message, "headers": headers}
+            await send(message)
+
+        await self.app(scope, receive, send_wrapper)
