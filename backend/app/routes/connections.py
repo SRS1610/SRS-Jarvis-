@@ -1,0 +1,343 @@
+"""Connections page (opt-in, visible scopes, revoke) and inbound webhooks."""
+from __future__ import annotations
+
+import base64
+import binascii
+import hmac
+import json
+import logging
+import secrets
+import time
+import urllib.parse
+from typing import Any
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import PlainTextResponse, RedirectResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .. import audit, demo, jobs, security, sync, vault
+from ..actions import connection_for
+from ..config import get_settings
+from ..connectors import google, twilio_sms, whatsapp
+from ..connectors.base import ConnectorError, secrets_of, store_secrets
+from ..db import get_db
+from ..items import ingest_items
+from ..models import Connection, Owner, utcnow
+from ..timeutil import iso
+
+router = APIRouter()
+log = logging.getLogger("jarvis.connections")
+OAUTH_COOKIE = "jarvis_oauth"
+RETURN_PATHS = {"/connections", "/onboarding"}
+PROVIDERS = {
+    "google": {"name": "Google", "description": "Gmail and Google Calendar. Read-only by default; sending and calendar changes are separate permissions, used only after you confirm an action."},
+    "whatsapp": {"name": "WhatsApp Business", "description": "Official WhatsApp Business Cloud API for your business number. Personal WhatsApp accounts are not supported."},
+    "twilio_sms": {"name": "SMS (Twilio)", "description": "Receive and send text messages through your Twilio number."},
+}
+SCOPE_LABELS = {**google.SCOPE_LABELS, "whatsapp_business_messaging": "Receive messages and send messages you have confirmed",
+                "sms:send": "Send SMS you have confirmed", "sms:receive": "Receive SMS"}
+
+
+def _configured(provider: str) -> bool:
+    s = get_settings()
+    if s.demo_mode:
+        return True
+    if provider == "google":
+        return bool(s.google_client_id and s.google_client_secret)
+    if provider == "whatsapp":
+        return bool(s.whatsapp_app_secret and s.whatsapp_verify_token)
+    return True
+
+
+def _conn_dict(c: Connection) -> dict[str, Any]:
+    return {
+        "id": c.id, "provider": c.provider, "status": c.status, "account_label": c.account_label,
+        "scopes": [{"scope": s, "label": SCOPE_LABELS.get(s, s)} for s in (c.scopes or [])],
+        "last_sync_at": iso(c.last_sync_at), "last_error": c.last_error, "created_at": iso(c.created_at),
+        "revoked_at": iso(c.revoked_at), "purge_deadline": iso(c.purge_after), "purged_at": iso(c.purged_at),
+        "demo": bool((c.sync_state or {}).get("demo")),
+    }
+
+
+@router.get("/connections")
+def list_connections(owner: Owner = Depends(security.require_owner), db: Session = Depends(get_db)) -> dict[str, Any]:
+    rows = db.execute(select(Connection).where(Connection.owner_id == owner.id).order_by(Connection.created_at.desc())).scalars().all()
+    out = []
+    for provider, meta in PROVIDERS.items():
+        mine = [c for c in rows if c.provider == provider]
+        active = next((c for c in mine if c.status == "connected"), None)
+        last_revoked = next((c for c in mine if c.status == "revoked"), None)
+        upgrades = []
+        if provider == "google" and active:
+            upgrades = [{"key": k, "scope": sc, "label": SCOPE_LABELS[sc]} for k, sc in google.WRITE_SCOPES.items() if sc not in (active.scopes or [])]
+        out.append({"provider": provider, **meta, "configured": _configured(provider),
+                    "connection": _conn_dict(active) if active else None,
+                    "last_revoked": _conn_dict(last_revoked) if last_revoked and not active else None, "upgrades": upgrades})
+    s = get_settings()
+    return {"providers": out, "demo_mode": s.demo_mode,
+            "webhooks": {"whatsapp": f"{s.base_url}/webhooks/whatsapp", "twilio_sms": f"{s.base_url}/webhooks/twilio/sms"}}
+
+
+def _get_conn(db: Session, owner: Owner, connection_id: str) -> Connection:
+    conn = db.get(Connection, connection_id)
+    if conn is None or conn.owner_id != owner.id:
+        raise HTTPException(404, "Connection not found")
+    return conn
+
+
+# --------------------------------------------------------------------- Google
+class GoogleStart(BaseModel):
+    upgrade: list[str] = Field(default_factory=list, max_length=2)
+    return_to: str = "/connections"
+
+
+@router.post("/connections/google/start")
+def google_start(body: GoogleStart, response: Response, owner: Owner = Depends(security.require_owner),
+                 db: Session = Depends(get_db)) -> dict[str, Any]:
+    s = get_settings()
+    if s.demo_mode:
+        conn = demo.connect(db, owner, "google", extra_scopes=[google.WRITE_SCOPES[k] for k in body.upgrade if k in google.WRITE_SCOPES])
+        audit.record(db, owner.id, "owner", "connection", "connected", {"provider": "google", "demo": True, "scopes": conn.scopes})
+        db.commit()
+        return {"connected": True, "connection": _conn_dict(conn)}
+    if not _configured("google"):
+        raise HTTPException(400, "Google OAuth is not configured on the server (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).")
+    extra = [google.WRITE_SCOPES[k] for k in body.upgrade if k in google.WRITE_SCOPES]
+    existing = connection_for(db, owner, "google")
+    if existing:  # keep previously granted write scopes when re-consenting
+        extra = sorted(set(extra) | (set(existing.scopes or []) & set(google.WRITE_SCOPES.values())))
+    state = secrets.token_urlsafe(24)
+    verifier, challenge = google.pkce_pair()
+    blob = vault.seal_json({"state": state, "verifier": verifier, "exp": time.time() + 600,
+                            "return_to": body.return_to if body.return_to in RETURN_PATHS else "/connections"}, aad=owner.id.encode())
+    response.set_cookie(OAUTH_COOKIE, base64.urlsafe_b64encode(blob).decode(), max_age=600, httponly=True, secure=s.is_prod,
+                        samesite="lax", path="/")
+    return {"url": google.auth_url(state, challenge, extra)}
+
+
+@router.get("/connections/google/callback")
+def google_callback(request: Request, code: str = "", state: str = "", error: str = "", db: Session = Depends(get_db)) -> Response:
+    s = get_settings()
+    sess = security.current_session(request, db)
+    owner = db.get(Owner, sess.owner_id) if sess else None
+    back = f"{s.frontend_url}/connections"
+    if owner is None:
+        return RedirectResponse(f"{s.frontend_url}/login", status_code=303)
+    try:
+        ctx = vault.unseal_json(base64.urlsafe_b64decode(request.cookies.get(OAUTH_COOKIE, "")), aad=owner.id.encode())
+    except (ValueError, binascii.Error, Exception):  # noqa: BLE001 - any failure means "no valid OAuth attempt"
+        return RedirectResponse(f"{back}?error=oauth_state", status_code=303)
+    back = f"{s.frontend_url}{ctx.get('return_to', '/connections')}"
+    if error or not code or ctx.get("exp", 0) < time.time() or not hmac.compare_digest(str(ctx.get("state", "")), state):
+        return RedirectResponse(f"{back}?error={'denied' if error else 'oauth_state'}", status_code=303)
+    try:
+        tok = google.exchange_code(code, ctx["verifier"])
+    except (ConnectorError, httpx.HTTPError):
+        return RedirectResponse(f"{back}?error=oauth_exchange", status_code=303)
+    conn = connection_for(db, owner, "google")
+    if conn is None:
+        conn = Connection(owner_id=owner.id, provider="google")
+        db.add(conn)
+        db.flush()
+    old = secrets_of(conn)
+    store_secrets(db, conn, {"access_token": tok.get("access_token"), "expires_at": tok.get("expires_at"),
+                             "refresh_token": tok.get("refresh_token") or old.get("refresh_token")})
+    conn.scopes = sorted(tok.get("scope", "").split())
+    conn.status, conn.last_error = "connected", None
+    try:
+        conn.account_label = google.GoogleClient(db, conn).json("GET", f"{google.GMAIL}/profile").get("emailAddress", "")
+    except (ConnectorError, httpx.HTTPError):
+        conn.account_label = conn.account_label or "Google account"
+    audit.record(db, owner.id, "owner", "connection", "connected", {"provider": "google", "scopes": conn.scopes})
+    db.commit()
+    jobs.enqueue(jobs.sync_connection_job, conn.id)
+    out = RedirectResponse(f"{back}?connected=google", status_code=303)
+    out.delete_cookie(OAUTH_COOKIE, path="/")
+    return out
+
+
+# ------------------------------------------------------------------- WhatsApp
+class WhatsAppIn(BaseModel):
+    access_token: str = Field(default="", max_length=600)
+    phone_number_id: str = Field(default="", max_length=40)
+    display_number: str = Field(default="", max_length=40)
+    approved_templates: list[str] = Field(default_factory=list, max_length=50)
+
+
+@router.post("/connections/whatsapp")
+def connect_whatsapp(body: WhatsAppIn, owner: Owner = Depends(security.require_owner), db: Session = Depends(get_db)) -> dict[str, Any]:
+    s = get_settings()
+    if s.demo_mode:
+        conn = demo.connect(db, owner, "whatsapp")
+    else:
+        if not body.access_token or not body.phone_number_id.isdigit():
+            raise HTTPException(422, "A WhatsApp Business access token and the numeric phone number ID are required.")
+        label = body.display_number
+        try:  # proves the token can see this business number before anything is stored
+            r = httpx.get(f"https://graph.facebook.com/{s.whatsapp_graph_version}/{body.phone_number_id}",
+                          params={"fields": "display_phone_number,verified_name"},
+                          headers={"Authorization": f"Bearer {body.access_token}"}, timeout=15)
+        except httpx.HTTPError as e:
+            raise HTTPException(502, "Could not reach the WhatsApp Business API.") from e
+        if r.status_code != 200:
+            raise HTTPException(400, "WhatsApp rejected these credentials. Check the token and phone number ID.")
+        label = label or r.json().get("display_phone_number", "")
+        conn = connection_for(db, owner, "whatsapp") or Connection(owner_id=owner.id, provider="whatsapp")
+        db.add(conn)
+        db.flush()
+        store_secrets(db, conn, {"access_token": body.access_token, "phone_number_id": body.phone_number_id,
+                                 "approved_templates": body.approved_templates})
+        conn.account_label, conn.scopes = label or body.phone_number_id, ["whatsapp_business_messaging"]
+        conn.sync_state = {"phone_number_id": body.phone_number_id}
+        conn.status, conn.last_error, conn.last_sync_at = "connected", None, utcnow()
+    audit.record(db, owner.id, "owner", "connection", "connected", {"provider": "whatsapp"})
+    db.commit()
+    return {"connected": True, "connection": _conn_dict(conn)}
+
+
+class TwilioIn(BaseModel):
+    account_sid: str = Field(default="", max_length=64)
+    auth_token: str = Field(default="", max_length=64)
+    from_number: str = Field(default="", max_length=20)
+
+
+@router.post("/connections/twilio")
+def connect_twilio(body: TwilioIn, owner: Owner = Depends(security.require_owner), db: Session = Depends(get_db)) -> dict[str, Any]:
+    import re
+
+    if get_settings().demo_mode:
+        conn = demo.connect(db, owner, "twilio_sms")
+    else:
+        if not body.account_sid.startswith("AC") or not body.auth_token or not re.fullmatch(r"\+[1-9]\d{6,14}", body.from_number):
+            raise HTTPException(422, "Account SID, auth token and a sending number in E.164 form (+15551234567) are required.")
+        try:
+            r = httpx.get(f"https://api.twilio.com/2010-04-01/Accounts/{body.account_sid}.json",
+                          auth=(body.account_sid, body.auth_token), timeout=15)
+        except httpx.HTTPError as e:
+            raise HTTPException(502, "Could not reach Twilio.") from e
+        if r.status_code != 200:
+            raise HTTPException(400, "Twilio rejected these credentials.")
+        conn = connection_for(db, owner, "twilio_sms") or Connection(owner_id=owner.id, provider="twilio_sms")
+        db.add(conn)
+        db.flush()
+        store_secrets(db, conn, body.model_dump())
+        conn.account_label, conn.scopes = body.from_number, ["sms:send", "sms:receive"]
+        conn.status, conn.last_error, conn.last_sync_at = "connected", None, utcnow()
+    audit.record(db, owner.id, "owner", "connection", "connected", {"provider": "twilio_sms"})
+    db.commit()
+    return {"connected": True, "connection": _conn_dict(conn)}
+
+
+@router.post("/connections/{connection_id}/sync")
+def sync_now(connection_id: str, owner: Owner = Depends(security.require_owner), db: Session = Depends(get_db)) -> dict[str, Any]:
+    conn = _get_conn(db, owner, connection_id)
+    result = sync.sync_connection(db, owner, conn)
+    return {"result": result, "connection": _conn_dict(conn)}
+
+
+@router.post("/connections/{connection_id}/revoke")
+def revoke(connection_id: str, owner: Owner = Depends(security.require_owner), db: Session = Depends(get_db)) -> dict[str, Any]:
+    conn = _get_conn(db, owner, connection_id)
+    if conn.status == "revoked":
+        raise HTTPException(409, "Already revoked")
+    conn = sync.revoke_connection(db, owner, conn)
+    return {"connection": _conn_dict(conn)}
+
+
+# ------------------------------------------------------------------- webhooks
+def _single_owner(db: Session) -> Owner | None:
+    return db.execute(select(Owner).limit(1)).scalar()
+
+
+@router.get("/webhooks/whatsapp")
+def whatsapp_verify(request: Request) -> Response:
+    """Meta's subscription handshake."""
+    q = request.query_params
+    expected = get_settings().whatsapp_verify_token or ""
+    if q.get("hub.mode") == "subscribe" and expected and hmac.compare_digest(q.get("hub.verify_token", ""), expected):
+        return PlainTextResponse(q.get("hub.challenge", ""))
+    raise HTTPException(403, "Verification failed")
+
+
+@router.post("/webhooks/whatsapp")
+async def whatsapp_inbound(request: Request, db: Session = Depends(get_db)) -> dict[str, Any]:
+    raw = await request.body()
+    if not whatsapp.verify_signature(get_settings().whatsapp_app_secret or "", raw, request.headers.get("x-hub-signature-256")):
+        raise HTTPException(403, "Bad signature")
+    try:
+        payload = json.loads(raw)
+    except ValueError as e:
+        raise HTTPException(400, "Bad JSON") from e
+    owner = _single_owner(db)
+    conn = connection_for(db, owner, "whatsapp") if owner else None
+    stored = 0
+    if owner and conn:
+        ours = (conn.sync_state or {}).get("phone_number_id")
+        items = [it for phone_id, it in whatsapp.parse_webhook(payload) if not ours or phone_id == ours]
+        if items:
+            fresh = ingest_items(db, owner, conn, items, new_only=True)
+            conn.last_sync_at = utcnow()
+            db.commit()
+            stored = len(fresh)
+            jobs.enqueue(_refine_job, [i.id for i in fresh])
+    return {"received": True, "stored": stored}  # always 200 for a valid signature, or Meta retries
+
+
+@router.post("/webhooks/twilio/sms")
+async def twilio_inbound(request: Request, db: Session = Depends(get_db)) -> Response:
+    form = dict(urllib.parse.parse_qsl((await request.body()).decode("utf-8", "replace"), keep_blank_values=True))
+    owner = _single_owner(db)
+    conn = connection_for(db, owner, "twilio_sms") if owner else None
+    if not owner or not conn:
+        raise HTTPException(404, "SMS is not connected")
+    token = secrets_of(conn).get("auth_token", "")
+    url = f"{get_settings().base_url}/webhooks/twilio/sms"
+    if not twilio_sms.verify_signature(token, url, form, request.headers.get("x-twilio-signature")):
+        raise HTTPException(403, "Bad signature")
+    item = twilio_sms.parse_inbound(form, utcnow())
+    if item.external_id and item.sender:
+        fresh = ingest_items(db, owner, conn, [item], new_only=True)
+        conn.last_sync_at = utcnow()
+        db.commit()
+        jobs.enqueue(_refine_job, [i.id for i in fresh])
+    return Response('<?xml version="1.0" encoding="UTF-8"?><Response></Response>', media_type="text/xml")
+
+
+def _refine_job(item_ids: list[str]) -> None:
+    from ..db import session_scope
+    from ..models import Item
+
+    with session_scope() as db:
+        owner = _single_owner(db)
+        if owner:
+            sync.refine_triage(db, owner, [i for i in (db.get(Item, x) for x in item_ids) if i is not None])
+
+
+def _google_push(db: Session) -> None:
+    owner = _single_owner(db)
+    conn = connection_for(db, owner, "google") if owner else None
+    if conn:
+        jobs.enqueue(jobs.sync_connection_job, conn.id)
+
+
+@router.post("/webhooks/gmail", status_code=204)
+async def gmail_push(request: Request, token: str = "", db: Session = Depends(get_db)) -> Response:
+    """Pub/Sub push subscription endpoint: .../webhooks/gmail?token=<GOOGLE_WEBHOOK_TOKEN>."""
+    expected = get_settings().google_webhook_token or ""
+    if not expected or not hmac.compare_digest(token, expected):
+        raise HTTPException(403, "Bad token")
+    _google_push(db)
+    return Response(status_code=204)
+
+
+@router.post("/webhooks/gcal", status_code=204)
+async def gcal_push(request: Request, db: Session = Depends(get_db)) -> Response:
+    expected = get_settings().google_webhook_token or ""
+    if not expected or not hmac.compare_digest(request.headers.get("x-goog-channel-token", ""), expected):
+        raise HTTPException(403, "Bad token")
+    if request.headers.get("x-goog-resource-state") != "sync":
+        _google_push(db)
+    return Response(status_code=204)

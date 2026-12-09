@@ -1,0 +1,65 @@
+{
+ "object": "whatsapp_business_account",
+ "entry": [
+  {
+   "id": "1029384756",
+   "changes": [
+    {
+     "field": "messages",
+     "value": {
+      "messaging_product": "whatsapp",
+      "metadata": {
+       "display_phone_number": "15550100199",
+       "phone_number_id": "106540352242922"
+      },
+      "contacts": [
+       {
+        "profile": {
+         "name": "Miguel Torres"
+        },
+        "wa_id": "15550100123"
+       }
+      ],
+      "messages": [
+       {
+        "from": "15550100123",
+        "id": "wamid.HBgLMTU1NTAxMDAxMjM",
+        "timestamp": "1796777700",
+        "type": "text",
+        "text": {
+         "body": "Can you confirm the delivery window for Thursday?"
+        }
+       },
+       {
+        "from": "15550100123",
+        "id": "wamid.HBgLMTU1NTAxMDAxMjQ",
+        "timestamp": "1796777760",
+        "type": "image",
+        "image": {
+         "id": "999"
+        }
+       },
+       {
+        "from": "15550100123",
+        "id": "wamid.HBgLMTU1NTAxMDAxMjU",
+        "timestamp": "1796777790",
+        "type": "interactive",
+        "interactive": {
+         "type": "button_reply",
+         "button_reply": {
+          "id": "yes",
+          "title": "Yes, Thursday works"
+         }
+        }
+       }
+      ]
+     }
+    },
+    {
+     "field": "account_update",
+     "value": {}
+    }
+   ]
+  }
+ ]
+}
