@@ -52,7 +52,10 @@ export function AvatarHost({ style }: { style: AvatarStyle }) {
 
   return (
     <div ref={parkRef} aria-hidden className="pointer-events-none fixed left-0 top-0 h-px w-px overflow-hidden opacity-0">
-      <div ref={hostRef} className="h-full w-full">
+      {/* The node is moved in the page but stays here in React's tree, so an event on it would
+          never reach a handler on the slot around it (the round Jarvis button on a phone). It is a
+          picture: pointer events pass through to whatever holds the slot. */}
+      <div ref={hostRef} className="pointer-events-none h-full w-full">
         <Avatar frame={frame} style={style} className="h-full w-full" />
       </div>
     </div>

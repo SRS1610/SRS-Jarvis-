@@ -8,6 +8,7 @@ import { Kbd } from "@/components/ui/panel";
 import { useJarvis } from "@/lib/jarvis";
 import { useSaveSettings } from "@/lib/queries";
 import { cn } from "@/lib/utils";
+import { useIsDesktop } from "./context";
 
 export const CHIPS = ["Brief me", "What needs a reply?", "Plan my afternoon"];
 
@@ -78,17 +79,45 @@ function Toggle({ on, onChange, label, children, disabled }: { on: boolean; onCh
   );
 }
 
-export function Dock({ className, inputRef }: { className?: string; inputRef?: React.Ref<HTMLInputElement> }) {
+/** Voice off (text only) and hands-free: used at once and kept as the owner's preference. */
+export function useVoiceToggles() {
+  const muted = useJarvis((s) => s.muted);
+  const handsFree = useJarvis((s) => s.handsFree);
+  const can = useJarvis((s) => s.canListen);
+  const save = useSaveSettings();
+  return {
+    muted,
+    handsFree,
+    can,
+    setMuted: (on: boolean) => {
+      useJarvis.getState().setMuted(on);
+      save.mutate({ prefs: { voice: { muted: on } } });
+    },
+    setHandsFree: (on: boolean) => {
+      const jarvis = useJarvis.getState();
+      jarvis.setHandsFree(on);
+      save.mutate({ prefs: { voice: { hands_free: on } } });
+      if (on) void jarvis.startListening();
+    },
+  };
+}
+
+interface DockProps {
+  className?: string;
+  inputRef?: React.Ref<HTMLInputElement>;
+  /** Show the quick requests above the input. */
+  chips?: boolean;
+}
+
+export function Dock({ className, inputRef, chips = true }: DockProps) {
   const id = useId();
   const [text, setText] = useState("");
   const busy = useJarvis((s) => s.busy);
   const speaking = useJarvis((s) => s.speaking);
   const listening = useJarvis((s) => s.listening);
-  const muted = useJarvis((s) => s.muted);
-  const handsFree = useJarvis((s) => s.handsFree);
-  const can = useJarvis((s) => s.canListen);
-  const { send, stop, setMuted, setHandsFree, startListening } = useJarvis.getState();
-  const save = useSaveSettings();
+  const desktop = useIsDesktop();
+  const { muted, handsFree, can, setMuted, setHandsFree } = useVoiceToggles();
+  const { send, stop } = useJarvis.getState();
   const active = busy || speaking;
 
   const submit = () => {
@@ -100,19 +129,21 @@ export function Dock({ className, inputRef }: { className?: string; inputRef?: R
 
   return (
     <div className={cn("border-t border-line bg-bg-2 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5 sm:px-4", className)}>
-      <ul aria-label="Quick requests" className="mb-2.5 flex gap-2 overflow-x-auto [scrollbar-width:none]">
-        {CHIPS.map((chip) => (
-          <li key={chip} className="shrink-0">
-            <button
-              type="button"
-              onClick={() => void send(chip, "text")}
-              className="h-8 rounded-full border border-line bg-panel px-3.5 text-[0.8125rem] font-medium text-fg-2 transition-colors hover:border-line-strong hover:text-fg"
-            >
-              {chip}
-            </button>
-          </li>
-        ))}
-      </ul>
+      {chips ? (
+        <ul aria-label="Quick requests" className="mb-2.5 flex gap-2 overflow-x-auto [scrollbar-width:none]">
+          {CHIPS.map((chip) => (
+            <li key={chip} className="shrink-0">
+              <button
+                type="button"
+                onClick={() => void send(chip, "text")}
+                className="h-8 rounded-full border border-line bg-panel px-3.5 text-[0.8125rem] font-medium text-fg-2 transition-colors hover:border-line-strong hover:text-fg"
+              >
+                {chip}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <form
         className="flex items-center gap-2"
         onSubmit={(e) => {
@@ -131,10 +162,10 @@ export function Dock({ className, inputRef }: { className?: string; inputRef?: R
             data-dock-input
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder={listening ? "Listening… speak now" : "Ask Jarvis, or tell it what to prepare"}
+            placeholder={listening ? "Listening… speak now" : desktop ? "Ask Jarvis, or tell it what to prepare" : "Ask Jarvis"}
             autoComplete="off"
             enterKeyHint="send"
-            className="h-12 w-full rounded-full border border-line bg-bg px-5 pr-12 text-[0.9375rem] text-fg placeholder:text-fg-3 hover:border-line-strong focus-visible:border-accent"
+            className="h-12 w-full rounded-full border border-line bg-bg px-5 text-[0.9375rem] text-fg placeholder:text-fg-3 hover:border-line-strong focus-visible:border-accent lg:pr-12"
           />
           <span aria-hidden className="pointer-events-none absolute right-4 top-1/2 hidden -translate-y-1/2 lg:block">
             {text ? null : <Kbd>/</Kbd>}
@@ -160,25 +191,14 @@ export function Dock({ className, inputRef }: { className?: string; inputRef?: R
           </button>
         )}
         <div className="hidden items-center gap-1 sm:flex">
-          <Toggle
-            on={muted}
-            label={muted ? "Voice is off: replies are text only. Turn the voice on" : "Turn the voice off (text only)"}
-            onChange={(on) => {
-              setMuted(on);
-              save.mutate({ prefs: { voice: { muted: on } } });
-            }}
-          >
+          <Toggle on={muted} label={muted ? "Voice is off: replies are text only. Turn the voice on" : "Turn the voice off (text only)"} onChange={setMuted}>
             {muted ? <VolumeX size={18} aria-hidden /> : <Volume2 size={18} aria-hidden />}
           </Toggle>
           <Toggle
             on={handsFree}
             disabled={!can}
             label={handsFree ? "Hands-free is on: the microphone reopens after each reply. Turn it off" : "Turn on hands-free conversation"}
-            onChange={(on) => {
-              setHandsFree(on);
-              save.mutate({ prefs: { voice: { hands_free: on } } });
-              if (on) void startListening();
-            }}
+            onChange={setHandsFree}
           >
             <Ear size={18} aria-hidden />
           </Toggle>

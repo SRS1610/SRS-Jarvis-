@@ -15,10 +15,10 @@ interface PanelProps {
   id?: string;
 }
 
-/** A framed instrument panel with an uppercase label. */
+/** A framed instrument panel with an uppercase label. As a grid or flex item it may shrink below its content. */
 export function Panel({ title, aside, children, className, bodyClassName, id }: PanelProps) {
   return (
-    <section id={id} className={cn("hud", className)} aria-label={title}>
+    <section id={id} className={cn("hud min-w-0", className)} aria-label={title}>
       {title || aside ? (
         <header className="flex min-h-10 items-center justify-between gap-3 border-b border-line px-4">
           {title ? <h2 className="label">{title}</h2> : <span />}

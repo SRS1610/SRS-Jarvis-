@@ -321,6 +321,7 @@ function EventDialog({ event, conflict, onClose }: { event: CalendarEvent; confl
               {fix ? <ActionCard action={fix} className="mt-3" /> : null}
             </div>
           ) : null}
+          <p className="text-[0.8125rem] text-fg-3">Jarvis can only propose a change to an event. Nothing is moved, declined or answered until you confirm it.</p>
         </div>
         <DialogFooter>
           {event.response_status !== "declined" && !event.all_day ? (
@@ -466,12 +467,13 @@ export function Calendar() {
             ))}
           </div>
         ) : (
-          <div className="min-h-0 flex-1 overflow-auto rounded-[inherit]">
+          <div className="min-h-0 flex-1 overflow-auto rounded-[inherit] max-lg:pb-20">
             <Grid days={days} today={today} selected={selected} events={events} blocks={blocks} now={now} from={from} to={to} onOpen={setOpen} dayHref={(key) => href({ day: key === today ? null : key, view: "day" })} />
           </div>
         )}
       </div>
-      <p className="shrink-0 text-[0.8125rem] text-fg-3">Jarvis reads your calendar. Moving, creating or declining an event is always a proposal you confirm first.</p>
+      {/* On a phone the grid needs this line's height; every event's own dialog says the same. */}
+      <p className="shrink-0 text-[0.8125rem] text-fg-3 max-lg:hidden">Jarvis reads your calendar. Moving, creating or declining an event is always a proposal you confirm first.</p>
 
       {open ? <EventDialog event={open} conflict={conflictOf(open)} onClose={() => setOpen(null)} /> : null}
     </Page>

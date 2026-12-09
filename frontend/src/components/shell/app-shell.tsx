@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AvatarHost, AvatarSlot } from "@/components/avatar/avatar-host";
 import { Captions, MiniStage } from "@/components/jarvis/stage";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Switch } from "@/components/ui/field";
 import { ErrorNote } from "@/components/ui/panel";
 import { STATUS_LABEL, useJarvis } from "@/lib/jarvis";
 import { useActions, useMe, usePlan } from "@/lib/queries";
@@ -14,13 +15,14 @@ import { cn } from "@/lib/utils";
 import { useBoot } from "./boot";
 import { CommandBar } from "./command-bar";
 import { SessionContext, useIsDesktop, type Session } from "./context";
-import { Dock } from "./dock";
+import { Dock, useVoiceToggles } from "./dock";
 import { DrawerTabs } from "./drawer";
 import { isActive, NAV, pageTitle } from "./nav";
 import { Mark, Rail, ThemeToggle } from "./rail";
 import { Shortcuts } from "./shortcuts";
 
-function Splash({ error, retry }: { error?: unknown; retry?: () => void }) {
+/** Shown while the session is being checked. */
+export function Splash({ error, retry }: { error?: unknown; retry?: () => void }) {
   return (
     <div className="flex h-dvh flex-col items-center justify-center gap-5 px-6">
       <Mark size={56} />
@@ -42,6 +44,7 @@ function Splash({ error, retry }: { error?: unknown; retry?: () => void }) {
 function MobileBar({ title }: { title: string }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const voice = useVoiceToggles();
   return (
     <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-bg-2 px-3">
       <Link href="/" aria-label="Jarvis, today" className="rounded-full">
@@ -74,6 +77,17 @@ function MobileBar({ title }: { title: string }) {
               })}
             </ul>
           </nav>
+          {/* The dock has no room for these on a phone. */}
+          <div className="mt-4 flex flex-col gap-3 border-t border-line pt-4">
+            <Switch checked={!voice.muted} onChange={(on) => voice.setMuted(!on)} label="Spoken replies" hint="Off means text only. Captions are shown either way." />
+            <Switch
+              checked={voice.handsFree}
+              onChange={voice.setHandsFree}
+              disabled={!voice.can}
+              label="Hands-free"
+              hint={voice.can ? "The microphone reopens after each reply." : "Voice input is not available in this browser."}
+            />
+          </div>
         </DialogContent>
       </Dialog>
     </header>
@@ -107,10 +121,15 @@ function FloatingJarvis() {
         <div role="dialog" aria-modal="true" aria-label="Jarvis" className="fixed inset-0 z-40 flex flex-col justify-end">
           <button type="button" aria-label="Close Jarvis" onClick={() => setOpen(false)} className="absolute inset-0 bg-black/65" />
           <div className="relative flex max-h-[92dvh] min-h-[70dvh] flex-col overflow-hidden rounded-t-2xl border border-b-0 border-line bg-bg-2 animate-in">
-            <MiniStage priority={2} className="h-44" />
-            <button type="button" onClick={() => setOpen(false)} aria-label="Close Jarvis" className="absolute right-2 top-2 z-10 inline-flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white">
-              <X size={18} aria-hidden />
-            </button>
+            <MiniStage
+              priority={2}
+              className="h-[clamp(11rem,30dvh,15rem)]"
+              aside={
+                <button type="button" onClick={() => setOpen(false)} aria-label="Close Jarvis" className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-line bg-bg/85 text-fg hover:border-line-strong">
+                  <X size={16} aria-hidden />
+                </button>
+              }
+            />
             <DrawerTabs idBase="sheet" />
             <Dock />
           </div>
@@ -164,12 +183,13 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="flex h-dvh flex-col">
           <MobileBar title={pageTitle(pathname)} />
           <div className="relative flex min-h-0 flex-1 flex-col">
-            <main id="main" tabIndex={-1} className={cn("min-h-0 flex-1", today ? "flex flex-col" : "overflow-y-auto pb-24")}>
+            <main id="main" tabIndex={-1} className={cn("min-h-0 flex-1", today ? "flex flex-col" : "overflow-y-auto")}>
               {children}
             </main>
             {today ? null : <FloatingJarvis />}
           </div>
-          <Dock />
+          {/* Away from Today the page needs the height: the quick requests stay one tap away, in the sheet. */}
+          <Dock chips={today} />
         </div>
       )}
       <AvatarHost style={owner?.prefs.avatar_style ?? "hologram"} />

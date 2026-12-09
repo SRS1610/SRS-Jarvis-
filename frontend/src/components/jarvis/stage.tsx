@@ -139,14 +139,17 @@ const HINT = (
   </p>
 );
 
-/** The main stage on Today. */
-export function Stage({ frame = "stage", className }: { frame?: FrameMode; className?: string }) {
+/**
+ * The main stage on Today. `bleed` is the phone layout: the stage runs edge to edge under the
+ * top bar, so it has no frame of its own (the corner marks would stick out past the screen).
+ */
+export function Stage({ frame = "stage", bleed, className }: { frame?: FrameMode; bleed?: boolean; className?: string }) {
   const { owner, demo } = useSession();
   const now = useNow();
   const iso = new Date(now).toISOString();
   return (
-    <section aria-label="Jarvis" data-theme="dark" className={cn("hud relative min-h-0 text-fg", className)}>
-      <div className="absolute inset-0 overflow-hidden rounded-[9px]">
+    <section aria-label="Jarvis" data-theme="dark" className={cn("relative min-h-0 text-fg", bleed ? "border-b border-line" : "hud", className)}>
+      <div className={cn("absolute inset-0 overflow-hidden", !bleed && "rounded-[9px]")}>
         <AvatarSlot frame={frame} className="absolute inset-0" />
       </div>
       <div className="absolute inset-x-4 top-4 flex items-start justify-between gap-3">
@@ -168,13 +171,19 @@ export function Stage({ frame = "stage", className }: { frame?: FrameMode; class
   );
 }
 
-/** The small stage shown beside every other page, so Jarvis is always in view. */
-export function MiniStage({ className, priority }: { className?: string; priority?: number }) {
+/**
+ * The small stage shown beside every other page, so Jarvis is always in view.
+ * `aside` sits in the top corner after Pause and Stop (the phone sheet puts its close button there).
+ */
+export function MiniStage({ className, priority, aside }: { className?: string; priority?: number; aside?: React.ReactNode }) {
   return (
     <section aria-label="Jarvis" data-theme="dark" className={cn("relative shrink-0 overflow-hidden text-fg", className)}>
       <AvatarSlot frame="bust" priority={priority} className="absolute inset-0" />
       <StatusPill className="absolute left-3 top-3" />
-      <SpeechControls compact className="absolute right-3 top-3" />
+      <div className="absolute right-3 top-3 flex items-center gap-2">
+        <SpeechControls compact />
+        {aside}
+      </div>
       <Captions size="sm" className="absolute inset-x-3 bottom-3" />
     </section>
   );

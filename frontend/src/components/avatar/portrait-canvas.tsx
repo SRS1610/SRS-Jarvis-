@@ -185,7 +185,8 @@ export default function PortraitCanvas({ frame, read, active, onReady, onLost }:
         );
       }}
       aria-hidden
-      style={{ position: "absolute", inset: 0 }}
+      // The canvas asks for pointer events by default; the avatar is a picture (see avatar-host).
+      style={{ position: "absolute", inset: 0, pointerEvents: "none" }}
     >
       <Ticker fps={fps} active={active} />
       <Suspense fallback={null}>

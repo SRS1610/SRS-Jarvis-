@@ -11,7 +11,7 @@ export function Today() {
   return (
     <>
       <h2 className="sr-only">Jarvis</h2>
-      <Stage frame="bust" className="h-[45dvh] shrink-0 rounded-none border-x-0 border-t-0" />
+      <Stage frame="bust" bleed className="h-[45dvh] shrink-0" />
       <DrawerTabs idBase="today" />
     </>
   );

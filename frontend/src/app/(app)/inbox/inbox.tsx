@@ -196,7 +196,7 @@ function Detail({ id, backHref }: { id: string; backHref: string }) {
 
   return (
     <article aria-labelledby="message-title" className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 pt-3">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 pt-3 max-lg:pb-24">
         <Button asChild variant="ghost" size="sm" className="-ml-2 mb-2 @2xl:hidden">
           <Link href={backHref} replace scroll={false}>
             <ArrowLeft size={15} aria-hidden />
@@ -399,7 +399,7 @@ export function Inbox() {
               })}
             </div>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="min-h-0 flex-1 overflow-y-auto max-lg:pb-20">
             {list.isError ? (
               <div className="p-3">
                 <ErrorNote error={list.error} retry={() => void list.refetch()} />

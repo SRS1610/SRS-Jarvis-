@@ -235,3 +235,16 @@
 .animate-in {
   animation: fade-up 0.25s ease-out both;
 }
+/* A panel that arrives after a sideways swipe comes in from the side the finger pulled it from. */
+@keyframes slide-in-x {
+  from { opacity: 0; transform: translateX(var(--slide-from)); }
+  to { opacity: 1; transform: none; }
+}
+.slide-from-right {
+  --slide-from: 28px;
+  animation: slide-in-x 0.2s ease-out both;
+}
+.slide-from-left {
+  --slide-from: -28px;
+  animation: slide-in-x 0.2s ease-out both;
+}
