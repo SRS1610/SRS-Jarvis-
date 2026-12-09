@@ -53,6 +53,8 @@ def patch_fact(fact_id: str, body: FactPatch, owner: Owner = Depends(security.re
             f.params = learning.validate_fact_params(f.key, body.params)
         except (KeyError, ValueError, TypeError) as e:
             raise HTTPException(422, f"Invalid values: {e}") from e
+        if body.statement is None:  # keep the sentence in step with the values the planner will use
+            f.statement = learning.edited_statement(f.key, f.params) or f.statement
     if body.status is not None and body.status != f.status:
         f.status = body.status
         f.decided_at = utcnow() if body.status != "suggested" else None

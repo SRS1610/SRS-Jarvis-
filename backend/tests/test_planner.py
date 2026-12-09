@@ -100,6 +100,22 @@ def test_only_confirmed_facts_change_the_plan(db, seeded, now):
     assert fw[0] <= parse_iso(first_deep["start"]) < fw[1]  # deep work goes into the learned focus window
 
 
+def test_confirmed_light_meeting_day_makes_the_whole_day_fit_deep_work(db, seeded, now):
+    afternoon = now + dt.timedelta(hours=5, minutes=30)  # 14:15 on a Wednesday: the morning focus window has passed
+    before = planner.generate_plan(db, seeded, now=afternoon)
+    deep = [p for p in before.data["priorities"] if p["kind"] == "deep"]
+    assert deep and all(p["scores"]["energy_fit"] == 0.4 and "lightest meeting day" not in p["why"] for p in deep)
+    f = db.execute(select(LearnedFact).where(LearnedFact.key == "light_meeting_day")).scalar_one()
+    assert f.params == {"weekday": 2}
+    f.status, f.decided_at = "confirmed", now
+    db.commit()
+    after = planner.generate_plan(db, seeded, now=afternoon)
+    deep = [p for p in after.data["priorities"] if p["kind"] == "deep"]
+    assert deep and all(p["scores"]["energy_fit"] == 1.0 and "suits your lightest meeting day" in p["why"] for p in deep)
+    thursday = planner.generate_plan(db, seeded, now=afternoon + dt.timedelta(days=1))
+    assert all("lightest meeting day" not in p["why"] for p in thursday.data["priorities"])
+
+
 def test_plan_from_afternoon_only_uses_remaining_time(db, seeded, now):
     later = now + dt.timedelta(hours=5, minutes=30)  # 14:15
     plan = planner.generate_plan(db, seeded, now=later)

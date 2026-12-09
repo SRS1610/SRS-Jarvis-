@@ -102,7 +102,8 @@ export function useFacts() {
 }
 
 export function useMetrics(days = 14) {
-  return useQuery({ queryKey: keys.metrics(days), queryFn: () => api<Metrics>(`/insights/metrics?days=${days}`) });
+  // Changing the range keeps the last charts on screen until the new numbers arrive.
+  return useQuery({ queryKey: keys.metrics(days), queryFn: () => api<Metrics>(`/insights/metrics?days=${days}`), placeholderData: (previous) => previous });
 }
 
 export function useConnections() {
@@ -234,8 +235,8 @@ export function useSubmitReview() {
 export function useDecideFact() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (v: { id: string; status?: Fact["status"]; statement?: string }) =>
-      api<{ fact: Fact }>(`/insights/facts/${v.id}`, { method: "PATCH", body: { status: v.status, statement: v.statement } }),
+    mutationFn: (v: { id: string; status?: Fact["status"]; statement?: string; params?: Record<string, unknown> }) =>
+      api<{ fact: Fact }>(`/insights/facts/${v.id}`, { method: "PATCH", body: { status: v.status, statement: v.statement, params: v.params } }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: keys.facts });
       void qc.invalidateQueries({ queryKey: keys.plan });

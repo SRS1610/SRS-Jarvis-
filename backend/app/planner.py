@@ -284,10 +284,13 @@ def generate_plan(db: Session, owner: Owner, *, now: dt.datetime | None = None, 
             focus = (work_start, work_start + dt.timedelta(hours=2.5))
     focus_free = sum((min(e, focus[1]) - max(s, focus[0])).total_seconds() / 60 for s, e in free.w
                      if min(e, focus[1]) > max(s, focus[0]))
+    # A confirmed "lightest meeting day" makes the whole day a good fit for deep work.
+    light = facts.get("light_meeting_day", {}).get("weekday")
+    light_day = light is not None and day.weekday() == int(light)
     for c in cands:
         u = _urgency(c.due_at, now, day_end)
         eff = 1 - min(c.effort_minutes, 240) / 240
-        fit = (1.0 if focus_free >= min(c.effort_minutes, 45) else 0.4) if c.kind == "deep" else 0.8
+        fit = (1.0 if light_day or focus_free >= min(c.effort_minutes, 45) else 0.4) if c.kind == "deep" else 0.8
         total = W_URGENCY * u + W_IMPORTANCE * c.importance + W_EFFORT * eff + W_ENERGY * fit
         c.scores = {"urgency": round(u, 2), "importance": round(c.importance, 2), "effort": round(eff, 2),
                     "energy_fit": round(fit, 2), "total": round(total, 3)}
@@ -417,7 +420,7 @@ def generate_plan(db: Session, owner: Owner, *, now: dt.datetime | None = None, 
             "due_at": iso(c.due_at), "scores": c.scores,
             "task_id": c.task_id, "item_id": c.item_id, "plan_item_id": blk.get("plan_item_id") if blk else None,
             "scheduled_start": iso(blk["start"]) if blk else None,
-            "why": _why(c),
+            "why": _why(c, light_day),
         })
 
     prep = _prep_notes(db, owner, events, now)
@@ -441,7 +444,7 @@ def generate_plan(db: Session, owner: Owner, *, now: dt.datetime | None = None, 
     return plan
 
 
-def _why(c: Candidate) -> str:
+def _why(c: Candidate, light_day: bool = False) -> str:
     bits = []
     s = c.scores
     if s["urgency"] >= 0.85:
@@ -452,6 +455,8 @@ def _why(c: Candidate) -> str:
         bits.append("high importance")
     if c.effort_minutes != c.est_minutes:
         bits.append(f"planned at {c.effort_minutes} min from observed durations (estimate {c.est_minutes})")
+    if light_day and c.kind == "deep":
+        bits.append("suits your lightest meeting day")
     return ", ".join(bits) or "best overall score"
 
 

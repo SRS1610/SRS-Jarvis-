@@ -67,7 +67,8 @@ export function TrendChart(props: TrendChartProps) {
   const highest = observed.reduce((m, p) => Math.max(m, p.value), 0);
   const scale = props.ticks ? { top: props.max ?? Math.max(...props.ticks), ticks: props.ticks } : niceScale(props.max ?? highest, props.steps);
   const last = observed[observed.length - 1];
-  const endLabel = last ? format(last.value) : "";
+  // A line ends in its full value; a column carries one short number on its cap.
+  const endLabel = last ? (form === "line" ? format(last.value) : tick(last.value)) : "";
 
   const left = 10 + CHAR * Math.max(...scale.ticks.map((t) => tick(t).length));
   const right = form === "line" ? Math.min(92, 16 + CHAR * endLabel.length) : 12;

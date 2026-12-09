@@ -361,6 +361,10 @@ def test_insights_review_controls(api, db, seeded):
     f = next(x for x in facts if x["key"] == "focus_window")
     ok = api.patch(f"/insights/facts/{f['id']}", json={"status": "confirmed", "params": {"start": "08:00", "end": "10:00"}}).json()["fact"]
     assert ok["status"] == "confirmed" and ok["params"] == {"start": "08:00", "end": "10:00"}
+    assert ok["statement"] == "Your deep work goes best between 08:00 and 10:00 (set by you)."  # the text follows the edited values
+    w = next(x for x in facts if x["key"] == "light_meeting_day")
+    assert api.patch(f"/insights/facts/{w['id']}", json={"params": {"weekday": 9}}).status_code == 422
+    assert "Fridays" in api.patch(f"/insights/facts/{w['id']}", json={"params": {"weekday": 4}}).json()["fact"]["statement"]
     assert api.post("/plan/generate", json={}).json()["plan"]["used_facts"] == ["focus_window"]
     assert api.patch(f"/insights/facts/{f['id']}", json={"params": {"start": "12:00", "end": "09:00"}}).status_code == 422
     assert api.patch(f"/insights/facts/{f['id']}", json={"statement": "You are slower after medical appointments."}).status_code == 422

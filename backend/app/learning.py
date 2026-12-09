@@ -393,7 +393,37 @@ def validate_fact_params(key: str, params: dict[str, Any]) -> dict[str, Any]:
         return {"buffer_minutes": min(60, max(0, int(params["buffer_minutes"]))),
                 "heavy_day_minutes": int(params.get("heavy_day_minutes", 180)),
                 "heavy_day_load_factor": min(1.0, max(0.5, float(params.get("heavy_day_load_factor", 0.8))))}
+    if key == "light_meeting_day":
+        weekday = int(params["weekday"])
+        if not 0 <= weekday <= 6:
+            raise ValueError("weekday must be 0 (Monday) to 6 (Sunday)")
+        return {"weekday": weekday}
     return params
+
+
+_WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+_KIND_LABELS = {"deep": "Deep-work", "admin": "Admin", "comms": "Communication"}
+_TIER_LABELS = {"vip": "VIP contacts", "team": "your team", "other": "other contacts"}
+
+
+def edited_statement(key: str, params: dict[str, Any]) -> str | None:
+    """The sentence for a fact whose values the owner set by hand, so the text always matches what the planner uses."""
+    if key == "focus_window":
+        return f"Your deep work goes best between {params['start']} and {params['end']} (set by you)."
+    if key.startswith("duration_multiplier."):
+        label = _KIND_LABELS.get(params["kind"], str(params["kind"]).capitalize())
+        return f"{label} tasks take about {params['multiplier']:g}× your estimates (set by you)."
+    if key.startswith("reply_expectation."):
+        minutes = params["median_minutes"]
+        nice = f"{minutes} minutes" if minutes < 90 else f"{minutes / 60:.1f} hours"
+        return f"You usually reply to {_TIER_LABELS.get(params['tier'], params['tier'])} within {nice} (set by you)."
+    if key == "admin_batch":
+        return f"Replies are batched around {' and '.join(params['slots'])} (set by you)."
+    if key == "meeting_buffer":
+        return f"Keep {params['buffer_minutes']} minutes free after each meeting (set by you)."
+    if key == "light_meeting_day":
+        return f"{_WEEKDAYS[params['weekday']]}s are your lightest meeting days and suit your largest pieces of deep work (set by you)."
+    return None
 
 
 def metrics(db: Session, owner: Owner, days: int = 14, now: dt.datetime | None = None) -> list[dict[str, Any]]:

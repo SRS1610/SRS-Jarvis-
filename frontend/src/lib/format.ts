@@ -73,6 +73,16 @@ export function dateTime(iso: string, tz: string): string {
   return `${day(iso, tz)}, ${time(iso, tz)}`;
 }
 
+/** A "YYYY-MM-DD" key as "Wed 9 Dec". */
+export function keyDay(key: string): string {
+  return day(`${key}T12:00:00Z`, "UTC");
+}
+
+/** A "YYYY-MM-DD" key as "9 Dec". */
+export function keyDate(key: string): string {
+  return formatter("UTC", { day: "numeric", month: "short" }).format(new Date(`${key}T12:00:00Z`));
+}
+
 export const SOURCE_LABEL: Record<string, string> = { gmail: "Email", whatsapp: "WhatsApp", sms: "SMS", calendar: "Calendar" };
 
 /** Minutes the zone is ahead of UTC at the given instant. */
