@@ -522,6 +522,18 @@ def plan_view(db: Session, owner: Owner, plan: Plan) -> dict[str, Any]:
     for p in data.get("priorities", []):
         pi = status.get(p.get("plan_item_id") or "")
         p["status"] = pi.status if pi else "unscheduled"
+    # Messages answered or archived since the plan was built leave the reply queue.
+    noted = {n["item_id"] for p in data.get("prep", []) for n in p.get("notes", []) if n.get("item_id")}
+    ids = {r["item_id"] for r in data.get("reply_queue", [])} | noted
+    waiting: set[str] = set()
+    if ids:
+        waiting = set(db.execute(select(Item.id).where(
+            Item.owner_id == owner.id, Item.id.in_(ids), Item.needs_reply.is_(True), Item.status.in_(["new", "read"]))).scalars())
+    data["reply_queue"] = [r for r in data.get("reply_queue", []) if r["item_id"] in waiting]
+    for p in data.get("prep", []):
+        for n in p.get("notes", []):
+            if n.get("item_id") and n["item_id"] not in waiting:
+                n["text"] = n["text"].replace(" (awaiting your reply)", "")
     data["id"] = plan.id
     data["review"] = plan.review
     return data
