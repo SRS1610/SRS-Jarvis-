@@ -60,7 +60,7 @@ function BriefCard({ plan }: { plan: Plan }) {
     <div className="flex flex-col gap-2">
       <ol className="flex flex-col gap-1.5">
         {plan.priorities.map((p) => (
-          <li key={p.plan_item_id} className="flex items-start gap-2.5">
+          <li key={p.rank} className="flex items-start gap-2.5">
             <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-line-strong font-mono text-[0.6875rem] text-accent">{p.rank}</span>
             <span className="min-w-0 flex-1">
               <span className="block text-sm text-fg">{p.title}</span>
@@ -151,10 +151,13 @@ export function CardView({ cards }: { cards: Cards }) {
       ) : null;
     case "note":
       return (
-        <p className="flex items-start gap-2 px-2 text-[0.8125rem] text-fg-2">
-          <NotebookPen size={14} className="mt-0.5 shrink-0 text-fg-3" aria-hidden />
-          {cards.text}
-        </p>
+        <div className="flex flex-col gap-1">
+          <p className="flex items-start gap-2 px-2 text-[0.8125rem] text-fg-2">
+            <NotebookPen size={14} className="mt-0.5 shrink-0 text-fg-3" aria-hidden />
+            {cards.text}
+          </p>
+          <More href="/plan#plan-notes">See your notes</More>
+        </div>
       );
     case "action":
       return <ActionCard action={cards.action} />;

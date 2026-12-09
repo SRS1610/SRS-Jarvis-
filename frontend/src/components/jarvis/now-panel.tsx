@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { ErrorNote, Skeleton } from "@/components/ui/panel";
 import { useNow, useTz } from "@/components/shell/context";
 import { duration, people, time, until } from "@/lib/format";
-import { useActions, useCompletePlanItem, useGeneratePlan, usePlan } from "@/lib/queries";
+import { useActions, useGeneratePlan, usePlan, useTickPriority } from "@/lib/queries";
 import type { Block, Plan } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { ActionCard } from "./action-card";
@@ -157,7 +157,7 @@ export function ScheduleList({ blocks, now, dense }: { blocks: Block[]; now: num
 
 function PlanGlance({ plan, now }: { plan: Plan; now: number }) {
   const tz = useTz();
-  const complete = useCompletePlanItem();
+  const { tick, can, pending } = useTickPriority();
   const upcoming = plan.schedule.filter((b) => new Date(b.end).getTime() > now);
   return (
     <section aria-labelledby="now-plan">
@@ -171,8 +171,14 @@ function PlanGlance({ plan, now }: { plan: Plan; now: number }) {
         {plan.priorities.map((p) => {
           const done = p.status === "done";
           return (
-            <li key={p.plan_item_id} className="flex items-start gap-2.5 rounded-lg border border-line bg-bg-2 px-3 py-2.5">
-              <DoneBox done={done} title={p.title} mark={p.rank} disabled={complete.isPending} onDone={() => complete.mutate({ id: p.plan_item_id })} className="mt-0.5" />
+            <li key={p.rank} className="flex items-start gap-2.5 rounded-lg border border-line bg-bg-2 px-3 py-2.5">
+              {can(p) ? (
+                <DoneBox done={done} title={p.title} mark={p.rank} disabled={pending} onDone={() => tick(p)} className="mt-0.5" />
+              ) : (
+                <span aria-hidden className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border border-line font-mono text-[0.6875rem] text-fg-3">
+                  {p.rank}
+                </span>
+              )}
               <span className="min-w-0 flex-1">
                 <span className={cn("block text-sm font-medium text-fg", done && "line-through opacity-60")}>{p.title}</span>
                 <span className="block text-[0.75rem] text-fg-3">

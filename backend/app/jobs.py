@@ -40,10 +40,6 @@ def _claim(db: Session, owner: Owner, job: str, day: dt.date) -> bool:
         return False
 
 
-def _count(n: int, one: str, many: str) -> str:
-    return f"{n} {one if n == 1 else many}"
-
-
 def working_day(owner: Owner, local: dt.datetime) -> bool:
     """Jarvis only speaks up on its own (brief, check-ins) on the days the owner works."""
     return local.weekday() in (owner.pref("working_days") or [0, 1, 2, 3, 4])
@@ -64,8 +60,8 @@ def morning_brief(db: Session, owner: Owner, now: dt.datetime) -> bool:
     plan = planner.generate_plan(db, owner, now=now, trigger="morning")
     d = plan.data
     notify(db, owner, "brief", "Your morning brief is ready",
-           f"{_count(len(d['priorities']), 'priority', 'priorities')}, {_count(len(d['conflicts']), 'conflict', 'conflicts')}, "
-           f"{_count(len(d['reply_queue']), 'message', 'messages')} to answer.", now=now)
+           f"{planner.count(len(d['priorities']), 'priority', 'priorities')}, {planner.count(len(d['conflicts']), 'conflict', 'conflicts')}, "
+           f"{planner.count(len(d['reply_queue']), 'message', 'messages')} to answer.", now=now)
     db.commit()
     return True
 
@@ -106,7 +102,7 @@ def nightly_learning(db: Session, owner: Owner, now: dt.datetime) -> bool:
         fresh = [f for f in facts if f.status == "suggested"]
         if fresh:
             notify(db, owner, "insights", "I noticed some patterns in how you work",
-                   f"{_count(len(fresh), 'suggestion is', 'suggestions are')} waiting for your review on the Insights page.",
+                   f"{planner.count(len(fresh), 'suggestion is', 'suggestions are')} waiting for your review on the Insights page.",
                    now=now, speak=False)
     db.commit()
     return True

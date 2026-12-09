@@ -3,7 +3,7 @@ import datetime as dt
 
 from sqlalchemy import select
 
-from app import jobs, sync
+from app import jobs, planner, sync
 from app.models import DailyFeature, Item, ItemBody, JobRun, LearnedFact, Notification, Plan, utcnow
 from tests.conftest import TZ
 
@@ -22,7 +22,7 @@ def test_morning_brief_is_ready_by_0730_and_runs_once(db, seeded):
     assert plan.created_at <= local(7, 30)
     (note,) = db.execute(select(Notification)).scalars().all()
     assert note.kind == "brief" and note.speak is True and "3 priorities" in note.body and "(s)" not in note.body
-    assert jobs._count(1, "conflict", "conflicts") == "1 conflict" and jobs._count(0, "message", "messages") == "0 messages"
+    assert planner.count(1, "conflict", "conflicts") == "1 conflict" and planner.count(0, "message", "messages") == "0 messages"
     assert jobs.morning_brief(db, seeded, local(7, 1)) is False and jobs.morning_brief(db, seeded, local(12)) is False
     assert len(db.execute(select(Plan).where(Plan.day == dt.date(2026, 12, 9))).all()) == 1
     assert jobs.morning_brief(db, seeded, local(7, 5, day=10)) is True  # and again the next morning

@@ -7,7 +7,7 @@ import { api, setCsrfToken } from "./api";
 import { useJarvis } from "./jarvis";
 import type {
   ActionsResponse, AuditRow, CalendarResponse, ChatMessage, ConnectionsResponse, Contact, Fact, ItemDetail, ItemsResponse, Me, Metrics,
-  Notification, Owner, PendingAction, PlanResponse, Prefs, Review, ReviewResult, SessionRow, SlipReason, Task, Tier, VoiceConfig,
+  Note, Notification, Owner, PendingAction, PlanResponse, Prefs, Priority, Review, ReviewResult, SessionRow, SlipReason, Task, Tier, VoiceConfig,
 } from "./types";
 
 export const keys = {
@@ -22,6 +22,7 @@ export const keys = {
   metrics: (days: number) => ["metrics", days] as const,
   connections: ["connections"] as const,
   tasks: (status: string) => ["tasks", status] as const,
+  notes: ["notes"] as const,
   notifications: ["notifications"] as const,
   audit: (limit: number) => ["audit", limit] as const,
   sessions: ["sessions"] as const,
@@ -33,7 +34,7 @@ export const keys = {
 
 /** Everything a confirmed action, a sync or a new plan can change. */
 export function refreshWorkspace(qc: QueryClient): void {
-  for (const key of ["items", "item", "calendar", "plan", "review", "actions", "tasks", "notifications", "audit", "connections"]) {
+  for (const key of ["items", "item", "calendar", "plan", "review", "actions", "tasks", "notes", "notifications", "audit", "connections"]) {
     void qc.invalidateQueries({ queryKey: [key] });
   }
 }
@@ -113,6 +114,11 @@ export function useConnections() {
 
 export function useTasks(status: "open" | "done" | "all" = "open") {
   return useQuery({ queryKey: keys.tasks(status), queryFn: () => api<{ tasks: Task[] }>(`/tasks?status=${status}`) });
+}
+
+/** What the owner asked Jarvis to note, newest first. */
+export function useNotes() {
+  return useQuery({ queryKey: keys.notes, queryFn: () => api<{ notes: Note[] }>("/notes") });
 }
 
 /** Notices Jarvis has raised and the owner has not dealt with yet (brief ready, patterns found, a check-in). */
@@ -263,6 +269,68 @@ export function useTriage() {
   });
 }
 
+/** What the owner sets on a task. The planner ranks by the due time and importance, and plans by kind and length. */
+export interface TaskFields {
+  title: string;
+  kind: Task["kind"];
+  est_minutes: number;
+  importance: number;
+  due_at: string | null;
+}
+
+export function useAddTask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: TaskFields) => api<{ task: Task }>("/tasks", { body: v }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["tasks"] }),
+  });
+}
+
+export function useEditTask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, due_at, ...rest }: Partial<TaskFields> & { id: string }) =>
+      api<{ task: Task }>(`/tasks/${id}`, { method: "PATCH", body: { ...rest, ...(due_at === null ? { clear_due: true } : due_at ? { due_at } : {}) } }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["tasks"] }),
+  });
+}
+
+/** Finish a task or take that back. Today's blocks for it follow, so the plan and the review are refreshed too. */
+export function useSetTaskStatus() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: string; status: "open" | "done" }) => api<{ task: Task }>(`/tasks/${v.id}`, { method: "PATCH", body: { status: v.status } }),
+    onSuccess: () => refreshWorkspace(qc),
+  });
+}
+
+export function useDeleteTask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<unknown>(`/tasks/${id}`, { method: "DELETE" }),
+    onSuccess: () => refreshWorkspace(qc),
+  });
+}
+
+export function useNoteToTask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<{ task: Task }>(`/notes/${id}/task`, { method: "POST" }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.notes });
+      void qc.invalidateQueries({ queryKey: ["tasks"] });
+    },
+  });
+}
+
+export function useDeleteNote() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<unknown>(`/notes/${id}`, { method: "DELETE" }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.notes }),
+  });
+}
+
 export function useGeneratePlan() {
   const qc = useQueryClient();
   return useMutation({
@@ -278,6 +346,23 @@ export function useCompletePlanItem() {
       api<unknown>(`/plan/items/${v.id}/complete`, { body: v.actual_minutes ? { actual_minutes: v.actual_minutes } : {} }),
     onSuccess: () => refreshWorkspace(qc),
   });
+}
+
+/**
+ * Tick a priority off. One that is on the schedule closes its block; one that did not fit today
+ * has no block, so its task is finished directly.
+ */
+export function useTickPriority() {
+  const block = useCompletePlanItem();
+  const task = useSetTaskStatus();
+  return {
+    pending: block.isPending || task.isPending,
+    can: (p: Priority) => Boolean(p.plan_item_id || p.task_id),
+    tick: (p: Priority) => {
+      if (p.plan_item_id) block.mutate({ id: p.plan_item_id });
+      else if (p.task_id) task.mutate({ id: p.task_id, status: "done" });
+    },
+  };
 }
 
 export function useSubmitReview() {

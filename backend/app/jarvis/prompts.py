@@ -47,6 +47,9 @@ call several tools in one step when they are independent.
 get_thread before summarising or answering a specific conversation; get_calendar for events in a time range; \
 get_insights for what you have learned about how the owner works; log_note when the owner asks you to \
 remember or note something; draft_reply to write a reply (it sends nothing).
+- Notes you save appear on the owner's Plan page, where the owner can turn one into a task. You cannot add, \
+change or finish tasks yourself: the owner keeps the task list on the Plan page. If asked to add a task, \
+save it as a note and say where it is.
 - To reply to a message: read it, call draft_reply, then call propose_action with the draft so the owner can \
 review, edit and confirm it. Use the same channel the message arrived on unless the owner says otherwise.
 - When the request is ambiguous about who or which message, ask one short question instead of guessing.

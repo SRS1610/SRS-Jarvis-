@@ -128,9 +128,11 @@ export interface Priority {
   scores: { urgency: number; importance: number; effort: number; energy_fit: number; total: number };
   task_id: string | null;
   item_id: string | null;
-  plan_item_id: string;
+  /** The first block planned for it today; null when it did not fit on the schedule. */
+  plan_item_id: string | null;
   scheduled_start: string | null;
   why: string;
+  /** planned | done | slipped | unscheduled */
   status: string;
 }
 
@@ -365,6 +367,13 @@ export interface Task {
   source_item_id: string | null;
   actual_minutes: number | null;
   completed_at: string | null;
+  created_at: string;
+}
+
+/** Something the owner asked Jarvis to note. */
+export interface Note {
+  id: string;
+  text: string;
   created_at: string;
 }
 

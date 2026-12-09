@@ -1,7 +1,7 @@
 "use client";
 
 import { Check } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { cn } from "@/lib/utils";
 
 interface DoneBoxProps {
@@ -13,12 +13,14 @@ interface DoneBoxProps {
   disabled?: boolean;
   onDone: () => void;
   className?: string;
+  ref?: Ref<HTMLButtonElement>;
 }
 
 /** Ticks a planned item off. One way only: what is done stays done for the day's review. */
-export function DoneBox({ done, title, mark, disabled, onDone, className }: DoneBoxProps) {
+export function DoneBox({ done, title, mark, disabled, onDone, className, ref }: DoneBoxProps) {
   return (
     <button
+      ref={ref}
       type="button"
       role="checkbox"
       aria-checked={done}

@@ -44,6 +44,11 @@ export function minuteOfDay(iso: string, tz: string): number {
   return (h ?? 0) * 60 + (m ?? 0);
 }
 
+/** "due today 18:00" or "due Fri 11 Dec". */
+export function dueText(iso: string, tz: string, now: number): string {
+  return dayKey(iso, tz) === dayKey(new Date(now), tz) ? `due today ${time(iso, tz)}` : `due ${day(iso, tz)}`;
+}
+
 /** "45 min", "1 h 20 min", "2 h" */
 export function duration(minutes: number): string {
   const m = Math.max(0, Math.round(minutes));

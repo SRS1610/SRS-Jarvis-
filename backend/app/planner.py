@@ -16,7 +16,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from . import actions, learning
-from .models import CalendarEvent, Item, Owner, Plan, PlanItem, Task, utcnow
+from .models import ActivityEvent, CalendarEvent, Item, Owner, Plan, PlanItem, Task, utcnow
 from .timeutil import at, day_bounds, fmt_local, iso, local_now
 
 BUFFER_SHARE = 0.15
@@ -104,6 +104,11 @@ def _urgency(due: dt.datetime | None, now: dt.datetime, day_end: dt.datetime) ->
 def _round5(d: dt.datetime) -> dt.datetime:
     extra = (5 - d.minute % 5) % 5
     return (d + dt.timedelta(minutes=extra)).replace(second=0, microsecond=0)
+
+
+def count(n: int, one: str, many: str) -> str:
+    """"1 conflict", "3 conflicts"."""
+    return f"{n} {one if n == 1 else many}"
 
 
 def _short(s: str, n: int = 60) -> str:
@@ -498,6 +503,8 @@ def spoken_summary(owner: Owner, d: dict[str, Any], now: dt.datetime) -> str:
     if pr:
         listed = pr[0] if len(pr) == 1 else ", ".join(pr[:-1]) + " and " + pr[-1]
         parts.append(f"Your top {'priority is' if len(pr) == 1 else 'priorities are'}: {listed}.")
+    else:
+        parts.append("Nothing is on your task list yet, so I have no priorities to rank.")
     rq = d["reply_queue"]
     if rq:
         parts.append(f"{len(rq)} message{'s' if len(rq) != 1 else ''} need{'s' if len(rq) == 1 else ''} a reply; "
@@ -524,9 +531,17 @@ def plan_view(db: Session, owner: Owner, plan: Plan) -> dict[str, Any]:
         pi = status.get(s.get("plan_item_id", ""))
         if pi:
             s["status"] = pi.status
-    for p in data.get("priorities", []):
+    # Tasks finished, dropped or deleted since the plan was built: the plan follows the task list.
+    refs = {x["task_id"] for key in ("schedule", "priorities", "deferred") for x in data.get(key, []) if x.get("task_id")}
+    tasks = {t.id: t.status for t in db.execute(select(Task).where(Task.owner_id == owner.id, Task.id.in_(refs))).scalars()} if refs else {}
+    gone = {t for t in refs if tasks.get(t) in (None, "dropped")}
+    data["schedule"] = [s for s in data.get("schedule", [])
+                        if s.get("task_id") not in gone and (not s.get("plan_item_id") or s["plan_item_id"] in status)]
+    data["priorities"] = [p for p in data.get("priorities", []) if p.get("task_id") not in gone]
+    data["deferred"] = [d for d in data.get("deferred", []) if not d.get("task_id") or tasks.get(d["task_id"]) == "open"]
+    for p in data["priorities"]:
         pi = status.get(p.get("plan_item_id") or "")
-        p["status"] = pi.status if pi else "unscheduled"
+        p["status"] = pi.status if pi else "done" if tasks.get(p.get("task_id") or "") == "done" else "unscheduled"
     # Messages answered or archived since the plan was built leave the reply queue.
     noted = {n["item_id"] for p in data.get("prep", []) for n in p.get("notes", []) if n.get("item_id")}
     ids = {r["item_id"] for r in data.get("reply_queue", [])} | noted
@@ -568,6 +583,50 @@ def complete_item(db: Session, owner: Owner, plan_item_id: str, actual_minutes: 
         props["rank"] = pi.priority_rank
     learning.record_event(db, owner, "plan_item_done", props, ts=now)
     return pi
+
+
+def complete_task(db: Session, owner: Owner, task: Task, actual_minutes: int | None = None,
+                  now: dt.datetime | None = None) -> None:
+    """The owner ticked a task off their list: today's blocks for it close with it, and the completion is
+    recorded once."""
+    now = now or utcnow()
+    day = local_now(owner, now).date()
+    block = db.execute(select(PlanItem).where(
+        PlanItem.owner_id == owner.id, PlanItem.day == day, PlanItem.task_id == task.id,
+        PlanItem.status != "done").order_by(PlanItem.start).limit(1)).scalar()
+    if block:
+        complete_item(db, owner, block.id, actual_minutes, now)
+        return
+    task.status, task.completed_at, task.actual_minutes = "done", now, actual_minutes
+    props: dict[str, Any] = {"kind": task.kind, "est_minutes": task.est_minutes}
+    if actual_minutes:
+        props["actual_minutes"] = actual_minutes
+    learning.record_event(db, owner, "plan_item_done", props, ts=now)
+
+
+def reopen_task(db: Session, owner: Owner, task: Task) -> None:
+    """Undo a completion (a slip of the finger, or the work turned out not to be finished): the task is open
+    again, the blocks that closed with it are back on the plan, and the recorded completion is withdrawn so
+    nothing is learned from it."""
+    stamp = task.completed_at
+    task.status, task.completed_at, task.actual_minutes = "open", None, None
+    if stamp is None:
+        return
+    for pi in db.execute(select(PlanItem).where(
+            PlanItem.owner_id == owner.id, PlanItem.task_id == task.id, PlanItem.status == "done",
+            PlanItem.completed_at == stamp)).scalars():
+        pi.status, pi.completed_at, pi.actual_minutes = "planned", None, None
+    db.execute(delete(ActivityEvent).where(
+        ActivityEvent.owner_id == owner.id, ActivityEvent.kind == "plan_item_done", ActivityEvent.ts == stamp))
+    db.flush()
+
+
+def unplan_task(db: Session, owner: Owner, task_id: str) -> None:
+    """A task was dropped or deleted: the blocks still planned for it leave the plan. Finished ones stay as
+    a record of the work done."""
+    db.execute(delete(PlanItem).where(PlanItem.owner_id == owner.id, PlanItem.task_id == task_id,
+                                      PlanItem.status != "done"))
+    db.flush()
 
 
 def review(db: Session, owner: Owner, day: dt.date) -> dict[str, Any]:

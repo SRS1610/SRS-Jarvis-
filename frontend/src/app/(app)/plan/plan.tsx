@@ -5,9 +5,9 @@
 // end-of-day review. Ticking something off is the only change made here directly. Anything that
 // touches the calendar or sends a message stays a proposal to confirm.
 
-import { ArrowRight, CalendarClock, Check, Lightbulb, MapPin, PenLine, RefreshCw, TriangleAlert, Users, Volume2 } from "lucide-react";
+import { ArrowRight, CalendarClock, Check, Lightbulb, MapPin, PenLine, Plus, RefreshCw, TriangleAlert, Users, Volume2 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ActionCard } from "@/components/jarvis/action-card";
 import { DoneBox } from "@/components/jarvis/done-box";
 import { KIND_BAR, KIND_LABEL } from "@/components/jarvis/kinds";
@@ -20,11 +20,12 @@ import { Select } from "@/components/ui/field";
 import { Empty, ErrorNote, Panel, Skeleton } from "@/components/ui/panel";
 import { MeterList, StatRow, StatTile } from "@/components/viz/figures";
 import { ApiError } from "@/lib/api";
-import { dayKey, day as dayLabel, duration, longDay, people, time } from "@/lib/format";
+import { dueText, duration, longDay, people, time } from "@/lib/format";
 import { useJarvis } from "@/lib/jarvis";
-import { useActions, useCompletePlanItem, useFacts, useGeneratePlan, usePlan, useReview, useSubmitReview } from "@/lib/queries";
+import { useActions, useCompletePlanItem, useFacts, useGeneratePlan, useNotes, usePlan, useReview, useSubmitReview, useTickPriority } from "@/lib/queries";
 import type { Block, Plan, Review, ReviewEntry, SlipReason } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { Notes, Tasks, type TasksHandle } from "./tasks";
 
 const TRIGGER: Record<string, string> = { morning: "as your morning brief", on_demand: "on request", replan: "after a re-plan" };
 
@@ -44,12 +45,6 @@ const REASONS: Record<SlipReason, string> = {
   deprioritized: "I chose to drop it",
   other: "Something else",
 };
-
-/** "due today 18:00" or "due Fri 11 Dec". */
-function dueText(iso: string, tz: string, now: number): string {
-  const today = dayKey(new Date(now), tz);
-  return dayKey(iso, tz) === today ? `due today ${time(iso, tz)}` : `due ${dayLabel(iso, tz)}`;
-}
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -103,9 +98,9 @@ function draftRequest(name: string, subject: string): string {
 
 // ---- priorities ---------------------------------------------------------------------------------
 
-function Priorities({ plan, now }: { plan: Plan; now: number }) {
+function Priorities({ plan, now, onAdd }: { plan: Plan; now: number; onAdd: () => void }) {
   const tz = useTz();
-  const complete = useCompletePlanItem();
+  const { tick, can, pending } = useTickPriority();
   return (
     <Panel title="Top priorities" aside={<span className="text-xs text-fg-3">Ranked by Jarvis, decided by you</span>}>
       {plan.priorities.length ? (
@@ -113,9 +108,15 @@ function Priorities({ plan, now }: { plan: Plan; now: number }) {
           {plan.priorities.map((p) => {
             const done = p.status === "done";
             return (
-              <li key={p.plan_item_id} className="rounded-lg border border-line bg-bg-2/60 p-3.5">
+              <li key={p.rank} className="rounded-lg border border-line bg-bg-2/60 p-3.5">
                 <div className="flex items-start gap-3">
-                  <DoneBox done={done} title={p.title} mark={p.rank} disabled={complete.isPending} onDone={() => complete.mutate({ id: p.plan_item_id })} className="mt-0.5" />
+                  {can(p) ? (
+                    <DoneBox done={done} title={p.title} mark={p.rank} disabled={pending} onDone={() => tick(p)} className="mt-0.5" />
+                  ) : (
+                    <span aria-hidden className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border border-line font-mono text-[0.6875rem] text-fg-3">
+                      {p.rank}
+                    </span>
+                  )}
                   <div className="min-w-0 flex-1">
                     <h3 className={cn("text-sm font-semibold text-fg", done && "line-through opacity-60")}>{p.title}</h3>
                     <p className="mt-0.5 text-[0.8125rem] text-fg-2">{p.why}</p>
@@ -137,7 +138,14 @@ function Priorities({ plan, now }: { plan: Plan; now: number }) {
           })}
         </ol>
       ) : (
-        <p className="text-sm text-fg-3">No open tasks to rank today.</p>
+        <div className="text-sm text-fg-2">
+          <p className="font-medium text-fg">Nothing to rank yet.</p>
+          <p className="mt-1">Jarvis picks the top three from your task list and from messages that carry a deadline. Add what you need to get done, then re-plan.</p>
+          <Button size="sm" className="mt-3" onClick={onAdd}>
+            <Plus size={14} aria-hidden />
+            Add a task
+          </Button>
+        </div>
       )}
     </Panel>
   );
@@ -574,7 +582,10 @@ export function PlanScreen() {
   const generate = useGeneratePlan();
   const toast = useJarvis((s) => s.toast);
   const { ask, busy } = useAsk();
+  const tasks = useRef<TasksHandle>(null);
+  const hasNotes = Boolean(useNotes().data?.notes.length);
   const data = plan.data?.plan;
+  const addTask = () => tasks.current?.add();
 
   const replan = () =>
     generate.mutate(undefined, {
@@ -593,6 +604,10 @@ export function PlanScreen() {
       actions={
         data ? (
           <>
+            <Button size="sm" onClick={addTask}>
+              <Plus size={15} aria-hidden />
+              Add a task
+            </Button>
             <Button size="sm" disabled={busy} onClick={() => ask("Brief me")}>
               <Volume2 size={15} aria-hidden />
               Brief me
@@ -619,7 +634,7 @@ export function PlanScreen() {
           <Figures plan={data} />
           <div className="grid items-start gap-4 @2xl:grid-cols-2">
             <div className="flex min-w-0 flex-col gap-4">
-              <Priorities plan={data} now={now} />
+              <Priorities plan={data} now={now} onAdd={addTask} />
               <Clashes plan={data} />
             </div>
             <div className="flex min-w-0 flex-col gap-4">
@@ -630,6 +645,10 @@ export function PlanScreen() {
           <div className="grid items-start gap-4 @2xl:grid-cols-2">
             <ReplyQueue plan={data} now={now} />
             <MeetingPrep plan={data} />
+          </div>
+          <div className="grid items-start gap-4 @2xl:grid-cols-2">
+            <Tasks ref={tasks} plan={data} onReplan={replan} replanning={generate.isPending} className={cn(!hasNotes && "@2xl:col-span-2")} />
+            <Notes />
           </div>
           <DayReview now={now} />
           <Basis plan={data} />

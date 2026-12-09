@@ -14,6 +14,7 @@ from app import actions, security
 from app.config import get_settings
 from app.connectors.base import secrets_of, store_secrets
 from app.models import (
+    ActivityEvent,
     AuditLog,
     AuthSession,
     CalendarEvent,
@@ -83,8 +84,11 @@ def test_demo_login_exists_only_in_demo_mode(anon, db, monkeypatch):
     r = anon.post("/auth/demo")
     assert r.status_code == 200 and r.json()["owner"]["name"] == "Alex Rivera"
     anon.csrf = r.json()["csrf_token"]
+    assert len(anon.get("/tasks").json()["tasks"]) == 6  # the synthetic owner arrives with a task list
     assert anon.post("/demo/seed").json()["seeded"]["items"] == 19
     assert len(anon.get("/insights/facts").json()["facts"]) >= 3
+    assert anon.post("/demo/reset").json() == {"reset": True}
+    assert len(anon.get("/tasks").json()["tasks"]) == 6 and anon.get("/items").json()["items"] == []
 
 
 def test_csrf_and_origin_are_enforced_on_every_unsafe_request(api, db, owner):
@@ -314,6 +318,62 @@ def test_today_inbox_calendar_and_plan_endpoints(api, db, seeded):
     t = api.post("/tasks", json={"title": "Call the bank", "estimate_minutes": 15, "kind": "admin"}).json()["task"]
     assert api.patch(f"/tasks/{t['id']}", json={"status": "done"}).json()["task"]["status"] == "done"
     assert db.get(Task, t["id"]).completed_at is not None
+
+
+def test_task_list_drives_the_plan(api, db, seeded):
+    """Ticking a task off closes today's blocks for it, reopening undoes exactly that, and a deleted task
+    leaves the plan without waiting for a re-plan."""
+    plan = api.get("/plan/today").json()["plan"]
+    deck = next(t for t in api.get("/tasks").json()["tasks"] if "board deck" in t["title"])
+    blocks = [s for s in plan["schedule"] if s.get("task_id") == deck["id"]]
+    assert len(blocks) == 2
+    events = lambda: db.execute(select(ActivityEvent).where(ActivityEvent.kind == "plan_item_done")).scalars().all()  # noqa: E731
+    before = len(events())
+
+    done = api.patch(f"/tasks/{deck['id']}", json={"status": "done", "actual_minutes": 140}).json()["task"]
+    assert done["status"] == "done" and done["completed_at"] and done["actual_minutes"] == 140
+    view = api.get("/plan/today").json()["plan"]
+    assert [s["status"] for s in view["schedule"] if s.get("task_id") == deck["id"]] == ["done", "done"]
+    assert next(p for p in view["priorities"] if p["task_id"] == deck["id"])["status"] == "done"
+    db.expire_all()
+    assert len(events()) == before + 1 and events()[-1].props["actual_minutes"] == 140
+    assert api.get("/tasks", params={"status": "done"}).json()["tasks"][0]["id"] == deck["id"]
+
+    again = api.patch(f"/tasks/{deck['id']}", json={"status": "open"}).json()["task"]
+    assert again["status"] == "open" and again["completed_at"] is None and again["actual_minutes"] is None
+    view = api.get("/plan/today").json()["plan"]
+    assert [s["status"] for s in view["schedule"] if s.get("task_id") == deck["id"]] == ["planned", "planned"]
+    db.expire_all()
+    assert len(events()) == before  # nothing is learned from a completion that was taken back
+
+    assert api.delete(f"/tasks/{deck['id']}").json() == {"ok": True}
+    view = api.get("/plan/today").json()["plan"]
+    assert not [s for s in view["schedule"] if s.get("task_id") == deck["id"]]
+    assert not [p for p in view["priorities"] if p["task_id"] == deck["id"]]
+    assert all(e["title"] != deck["title"] for e in api.get("/plan/review").json()["review"]["slipped"])
+
+    # A task that is not on today's schedule can still be finished and taken back.
+    extra = api.post("/tasks", json={"title": "Call the bank", "est_minutes": 15, "due_at": "2026-12-11T09:00:00+08:00"}).json()["task"]
+    assert extra["kind"] == "admin" and extra["importance"] == 3 and extra["due_at"].startswith("2026-12-11T01:00")
+    assert api.patch(f"/tasks/{extra['id']}", json={"status": "done"}).json()["task"]["status"] == "done"
+    assert api.patch(f"/tasks/{extra['id']}", json={"status": "open", "importance": 5, "clear_due": True}).json()["task"] == {
+        **extra, "importance": 5, "due_at": None}
+    assert api.patch(f"/tasks/{extra['id']}", json={"status": "dropped"}).json()["task"]["status"] == "dropped"
+    assert extra["id"] not in [t["id"] for t in api.get("/tasks").json()["tasks"]]
+    assert api.patch("/tasks/nope", json={"title": "x"}).status_code == 404
+    assert api.post("/tasks", json={"title": "  "}).status_code == 422
+
+
+def test_a_note_becomes_a_task(api, db, seeded):
+    r = api.post("/chat/stream", json={"text": "Note that the venue deposit is due on Friday"})
+    assert r.status_code == 200 and "Plan page" in r.text
+    notes = api.get("/notes").json()["notes"]
+    assert [n["text"] for n in notes] == ["the venue deposit is due on Friday"]
+    made = api.post(f"/notes/{notes[0]['id']}/task")
+    assert made.status_code == 201 and made.json()["task"]["title"] == "The venue deposit is due on Friday"
+    assert api.get("/notes").json()["notes"] == []
+    assert made.json()["task"]["id"] in [t["id"] for t in api.get("/tasks").json()["tasks"]]
+    assert api.post(f"/notes/{notes[0]['id']}/task").status_code == 404
 
 
 def test_chat_stream_actions_confirm_flow_and_transcript(api, db, seeded):

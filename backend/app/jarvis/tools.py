@@ -259,9 +259,9 @@ def _get_today_brief(ctx: ToolContext, a: NoArgs) -> ToolOutput:
         "first_action": view["first_action"]["label"], "stats": view["stats"],
     }
     ctx.external_exposure = True
-    n = len(view["priorities"])
-    return ToolOutput(data, f"Today's plan: {n} priorities, {len(view['conflicts'])} conflicts, {len(view['reply_queue'])} to reply",
-                      {"type": "brief", "plan": view})
+    summary = (f"Today's plan: {planner.count(len(view['priorities']), 'priority', 'priorities')}, "
+               f"{planner.count(len(view['conflicts']), 'conflict', 'conflicts')}, {len(view['reply_queue'])} to reply")
+    return ToolOutput(data, summary, {"type": "brief", "plan": view})
 
 
 _OP = re.compile(r"\b(is|from|tier):(\S+)", re.I)
@@ -405,7 +405,7 @@ def _log_note(ctx: ToolContext, a: LogNoteArgs) -> ToolOutput:
     note = Note(owner_id=ctx.owner.id, text=a.text.strip(), created_at=ctx.now)
     ctx.db.add(note)
     ctx.db.flush()
-    return ToolOutput({"note_id": note.id, "saved": True}, "Saved a note", {"type": "note", "id": note.id, "text": note.text})
+    return ToolOutput({"note_id": note.id, "saved": True}, "Kept on your Plan page", {"type": "note", "id": note.id, "text": note.text})
 
 
 def _propose_action(ctx: ToolContext, a: ProposeActionArgs) -> ToolOutput:

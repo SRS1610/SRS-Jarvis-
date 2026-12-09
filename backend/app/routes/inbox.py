@@ -5,11 +5,11 @@ import datetime as dt
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import learning, security
+from .. import learning, planner, security
 from ..actions import action_dict
 from ..db import get_db
 from ..items import event_dict, item_dict, read_body
@@ -174,6 +174,15 @@ def task_dict(t: Task) -> dict[str, Any]:
             "actual_minutes": t.actual_minutes, "completed_at": iso(t.completed_at), "created_at": iso(t.created_at)}
 
 
+def _title(value: str | None) -> str | None:
+    if value is None:
+        return None
+    value = " ".join(value.split())
+    if not value:
+        raise ValueError("A task needs a title.")
+    return value
+
+
 class TaskIn(BaseModel):
     title: str = Field(min_length=1, max_length=500)
     kind: Literal["deep", "admin", "comms"] = "admin"
@@ -181,6 +190,8 @@ class TaskIn(BaseModel):
     importance: int = Field(default=3, ge=1, le=5)
     due_at: str | None = None
     source_item_id: str | None = None
+
+    _clean_title = field_validator("title")(_title)
 
 
 class TaskPatch(BaseModel):
@@ -192,6 +203,8 @@ class TaskPatch(BaseModel):
     clear_due: bool = False
     status: Literal["open", "done", "dropped"] | None = None
     actual_minutes: int | None = Field(default=None, ge=1, le=1440)
+
+    _clean_title = field_validator("title")(_title)
 
 
 def _due(value: str | None) -> dt.datetime | None:
@@ -209,13 +222,16 @@ def tasks(status: Literal["open", "done", "all"] = "open", owner: Owner = Depend
     stmt = select(Task).where(Task.owner_id == owner.id)
     if status != "all":
         stmt = stmt.where(Task.status == status)
-    rows = db.execute(stmt.order_by(Task.due_at.is_(None), Task.due_at, Task.importance.desc()).limit(300)).scalars()
+    if status == "done":  # the most recently finished first
+        rows = db.execute(stmt.order_by(Task.completed_at.desc()).limit(50)).scalars()
+    else:
+        rows = db.execute(stmt.order_by(Task.due_at.is_(None), Task.due_at, Task.importance.desc()).limit(300)).scalars()
     return {"tasks": [task_dict(t) for t in rows]}
 
 
 @router.post("/tasks", status_code=201)
 def create_task(body: TaskIn, owner: Owner = Depends(security.require_owner), db: Session = Depends(get_db)) -> dict[str, Any]:
-    t = Task(owner_id=owner.id, title=body.title.strip(), kind=body.kind, est_minutes=body.est_minutes, importance=body.importance,
+    t = Task(owner_id=owner.id, title=body.title, kind=body.kind, est_minutes=body.est_minutes, importance=body.importance,
              due_at=_due(body.due_at), source_item_id=body.source_item_id, created_at=utcnow())
     db.add(t)
     db.commit()
@@ -236,13 +252,13 @@ def patch_task(task_id: str, body: TaskPatch, owner: Owner = Depends(security.re
     if body.clear_due:
         t.due_at = None
     if body.status is not None and body.status != t.status:
-        t.status = body.status
-        t.completed_at = utcnow() if body.status == "done" else None
         if body.status == "done":
-            props: dict[str, Any] = {"kind": t.kind, "est_minutes": t.est_minutes}
-            if t.actual_minutes:
-                props["actual_minutes"] = t.actual_minutes
-            learning.record_event(db, owner, "plan_item_done", props)
+            planner.complete_task(db, owner, t, t.actual_minutes)
+        elif body.status == "open":
+            planner.reopen_task(db, owner, t)
+        else:
+            t.status, t.completed_at = "dropped", None
+            planner.unplan_task(db, owner, t.id)
     db.commit()
     return {"task": task_dict(t)}
 
@@ -252,6 +268,7 @@ def delete_task(task_id: str, owner: Owner = Depends(security.require_owner), db
     t = db.get(Task, task_id)
     if t is None or t.owner_id != owner.id:
         raise HTTPException(404, "Task not found")
+    planner.unplan_task(db, owner, t.id)
     db.delete(t)
     db.commit()
     return {"ok": True}
@@ -261,6 +278,22 @@ def delete_task(task_id: str, owner: Owner = Depends(security.require_owner), db
 def notes(owner: Owner = Depends(security.require_owner), db: Session = Depends(get_db)) -> dict[str, Any]:
     rows = db.execute(select(Note).where(Note.owner_id == owner.id).order_by(Note.created_at.desc()).limit(100)).scalars()
     return {"notes": [{"id": n.id, "text": n.text, "created_at": iso(n.created_at)} for n in rows]}
+
+
+@router.post("/notes/{note_id}/task", status_code=201)
+def note_to_task(note_id: str, owner: Owner = Depends(security.require_owner), db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Turn a note into a task. The note has become the task, so it leaves the notes."""
+    n = db.get(Note, note_id)
+    if n is None or n.owner_id != owner.id:
+        raise HTTPException(404, "Note not found")
+    title = " ".join(n.text.split())[:500]
+    if not title:
+        raise HTTPException(422, "This note is empty.")
+    t = Task(owner_id=owner.id, title=title[:1].upper() + title[1:], created_at=utcnow())
+    db.add(t)
+    db.delete(n)
+    db.commit()
+    return {"task": task_dict(t)}
 
 
 @router.delete("/notes/{note_id}")
