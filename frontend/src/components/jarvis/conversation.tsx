@@ -62,7 +62,8 @@ function ToolRow({ call }: { call: ToolCall }) {
   );
 }
 
-function TurnView({ turn }: { turn: Turn }) {
+/** One turn: the owner's words, or what Jarvis did (each tool call), found and said. */
+export function TurnView({ turn }: { turn: Turn }) {
   if (turn.role === "user") {
     return (
       <div className="flex flex-col items-end gap-1">

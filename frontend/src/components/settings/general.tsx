@@ -33,13 +33,14 @@ function deviceZone(): string {
   }
 }
 
-export function Profile() {
+/** Name and time zone. */
+export function ProfileFields() {
   const { owner } = useSession();
   const { save } = useSave();
   const zones = useMemo(() => timeZones(owner.timezone), [owner.timezone]);
   const here = deviceZone();
   return (
-    <Panel id="profile" title="You">
+    <div>
       <div className="grid gap-4 @2xl:grid-cols-2">
         <TextSetting
           label="Name"
@@ -70,6 +71,15 @@ export function Profile() {
           </Button>
         </p>
       ) : null}
+    </div>
+  );
+}
+
+export function Profile() {
+  const { owner } = useSession();
+  return (
+    <Panel id="profile" title="You">
+      <ProfileFields />
       <p className="mt-4 border-t border-line pt-3 text-[0.8125rem] text-fg-3">
         Signed in as <span className="text-fg-2">{owner.email}</span>. This workspace has one owner and no other accounts.
       </p>
@@ -115,12 +125,13 @@ function WorkingDays({ value, onChange }: { value: number[]; onChange: (days: nu
   );
 }
 
-export function Schedule() {
+/** Working hours and days, the brief time, the focus preference and quiet hours. */
+export function ScheduleFields() {
   const { owner } = useSession();
   const { save } = useSave();
   const p = owner.prefs;
   return (
-    <Panel id="schedule" title="Your working day" bodyClassName="flex flex-col gap-5 p-4">
+    <div className="flex flex-col gap-5">
       <div className="grid gap-x-4 gap-y-5 @2xl:grid-cols-2">
         <HoursSetting
           legend="Working hours"
@@ -159,6 +170,14 @@ export function Schedule() {
           hint="Jarvis does not speak up on its own in these hours. Notices still arrive, as text."
         />
       </div>
+    </div>
+  );
+}
+
+export function Schedule() {
+  return (
+    <Panel id="schedule" title="Your working day">
+      <ScheduleFields />
     </Panel>
   );
 }

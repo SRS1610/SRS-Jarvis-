@@ -2,10 +2,10 @@
 
 import { useSession } from "@/components/shell/context";
 import { Page } from "@/components/shell/page";
-import { SaveProvider, SaveStatus } from "./controls";
+import { SaveProvider, SaveStatus } from "@/components/settings/controls";
 import { AuditLog, Data, DemoTools, Devices, Keyboard } from "./data";
-import { CheckInTimes, Priorities, Profile, Schedule } from "./general";
-import { Look, Voice } from "./voice-look";
+import { CheckInTimes, Priorities, Profile, Schedule } from "@/components/settings/general";
+import { Look, Voice } from "@/components/settings/voice-look";
 
 const SECTIONS = [
   { id: "profile", label: "You" },
@@ -26,8 +26,8 @@ export function Settings() {
   return (
     <SaveProvider>
       <Page title="Settings" description="How Jarvis works for you." actions={<SaveStatus />}>
-        <div className="grid items-start gap-4 @3xl:grid-cols-[10.5rem_minmax(0,1fr)]">
-          <nav aria-label="Settings sections" className="@3xl:sticky @3xl:top-5">
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 @3xl:grid-cols-[10.5rem_minmax(0,1fr)]">
+          <nav aria-label="Settings sections" className="min-w-0 @3xl:sticky @3xl:top-5">
             <ul className="flex gap-1 overflow-x-auto pb-1 [scrollbar-width:none] @3xl:flex-col @3xl:overflow-visible @3xl:pb-0">
               {sections.map((s) => (
                 <li key={s.id} className="shrink-0">

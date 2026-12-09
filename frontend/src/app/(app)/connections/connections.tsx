@@ -3,230 +3,24 @@
 // Where the owner decides what Jarvis may reach. Every connection is opt-in, lists exactly what
 // it allows, and can be revoked: tokens are destroyed at once and synced data within 24 hours.
 
-import { Check, CircleAlert, Copy, Mail, MessageCircle, MessageSquareText, Plug, RefreshCw, ShieldCheck, Unplug } from "lucide-react";
+import { Check, CircleAlert, Mail, MessageCircle, MessageSquareText, RefreshCw, ShieldCheck, Unplug } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { acts, ConnectGoogle, ConnectTwilio, ConnectWhatsApp, CopyLine, MISSING, OAUTH_ERRORS, Problem, useConnect } from "@/components/jarvis/connect";
 import { useNow, useTz } from "@/components/shell/context";
 import { Page } from "@/components/shell/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
-import { Field, Input } from "@/components/ui/field";
 import { ErrorNote, Skeleton } from "@/components/ui/panel";
 import { api, ApiError } from "@/lib/api";
 import { ago, dateTime } from "@/lib/format";
 import { useJarvis } from "@/lib/jarvis";
 import { useConnections, useSimple } from "@/lib/queries";
-import { leave } from "@/lib/session";
 import type { Connection, Provider } from "@/lib/types";
 
 const ICONS = { google: Mail, whatsapp: MessageCircle, twilio_sms: MessageSquareText } as const;
-
-const OAUTH_ERRORS: Record<string, string> = {
-  denied: "Google was not connected: the permission request was declined.",
-  oauth_state: "Google was not connected: the sign-in attempt expired or did not match. Please try again.",
-  oauth_exchange: "Google was not connected: Google did not accept the sign-in. Please try again.",
-};
-
-const MISSING: Record<Provider["provider"], string> = {
-  google: "The server has no Google OAuth client yet (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET).",
-  whatsapp: "The server has no WhatsApp app secret and verify token yet (WHATSAPP_APP_SECRET and WHATSAPP_VERIFY_TOKEN).",
-  twilio_sms: "The server is not set up for SMS yet.",
-};
-
-/** Permissions that let Jarvis act, not only read. They are only ever used for a confirmed action. */
-const acts = (scope: string) => /send|events|messaging/.test(scope);
-
-interface ConnectResult {
-  connected?: boolean;
-  url?: string;
-}
-
-function CopyLine({ label, value }: { label: string; value: string }) {
-  const toast = useJarvis((s) => s.toast);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      toast("Copied.", "ok");
-    } catch {
-      toast("Copying is blocked in this browser. Select the address and copy it by hand.", "warn");
-    }
-  };
-  return (
-    <div>
-      <p className="text-[0.8125rem] text-fg-2">{label}</p>
-      <div className="mt-1 flex items-center gap-2">
-        <code className="min-w-0 flex-1 truncate rounded-md border border-line bg-bg-2 px-2.5 py-1.5 font-mono text-xs text-fg-2">{value}</code>
-        <Button size="icon-sm" variant="ghost" aria-label={`Copy the ${label.toLowerCase()}`} onClick={() => void copy()}>
-          <Copy size={14} aria-hidden />
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-// ---- connect forms ------------------------------------------------------------------------------
-
-function useConnect(done: string) {
-  const toast = useJarvis((s) => s.toast);
-  const [problem, setProblem] = useState<string | null>(null);
-  const run = useSimple((v: { path: string; body: Record<string, unknown> }) => api<ConnectResult>(v.path, { body: v.body }));
-  const connect = (path: string, body: Record<string, unknown>, after?: () => void) => {
-    setProblem(null);
-    run.mutate(
-      { path, body },
-      {
-        onSuccess: (res) => {
-          const out = res as ConnectResult;
-          // Google hands back its own consent page to visit; everything else is connected right away.
-          if (out.url) leave(out.url);
-          else {
-            toast(done, "ok");
-            after?.();
-          }
-        },
-        onError: (e) => setProblem(e instanceof ApiError ? e.message : "That did not work. Nothing was stored."),
-      },
-    );
-  };
-  return { connect, problem, pending: run.isPending };
-}
-
-function Problem({ text }: { text: string | null }) {
-  return text ? (
-    <p role="alert" className="flex items-start gap-2 text-[0.8125rem] text-danger">
-      <CircleAlert size={15} className="mt-0.5 shrink-0" aria-hidden />
-      {text}
-    </p>
-  ) : null;
-}
-
-function ConnectGoogle({ ready, returnTo }: { ready: boolean; returnTo: string }) {
-  const { connect, problem, pending } = useConnect("Google is connected. The first sync has started.");
-  return (
-    <div className="flex flex-col gap-3">
-      <p className="text-[0.8125rem] text-fg-2">
-        Starts read-only: Jarvis can read your Gmail and your calendar, nothing more. Sending email and changing events are separate permissions you can add afterwards.
-      </p>
-      <Problem text={problem} />
-      <div>
-        <Button variant="primary" disabled={!ready || pending} onClick={() => connect("/connections/google/start", { upgrade: [], return_to: returnTo })}>
-          <Plug size={16} aria-hidden />
-          {pending ? "Opening Google…" : "Connect Google"}
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-function ConnectWhatsApp({ ready, demo, webhook }: { ready: boolean; demo: boolean; webhook: string }) {
-  const { connect, problem, pending } = useConnect("WhatsApp Business is connected.");
-  const [form, setForm] = useState({ access_token: "", phone_number_id: "", display_number: "", templates: "" });
-  const set = (name: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [name]: e.target.value }));
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    connect(
-      "/connections/whatsapp",
-      {
-        access_token: form.access_token.trim(),
-        phone_number_id: form.phone_number_id.trim(),
-        display_number: form.display_number.trim(),
-        approved_templates: form.templates.split(",").map((t) => t.trim()).filter(Boolean),
-      },
-      () => setForm({ access_token: "", phone_number_id: "", display_number: "", templates: "" }),
-    );
-  };
-  if (demo) {
-    return (
-      <div className="flex flex-col gap-3">
-        <p className="text-[0.8125rem] text-fg-2">Demo mode connects a simulated business number with sample conversations. No credentials are needed and nothing is sent.</p>
-        <Problem text={problem} />
-        <div>
-          <Button variant="primary" disabled={pending} onClick={() => connect("/connections/whatsapp", {})}>
-            <Plug size={16} aria-hidden />
-            Connect the demo number
-          </Button>
-        </div>
-      </div>
-    );
-  }
-  return (
-    <form onSubmit={submit} className="flex flex-col gap-3" autoComplete="off">
-      <p className="text-[0.8125rem] text-fg-2">Use the credentials of your WhatsApp Business Cloud API app. They are checked with WhatsApp, stored encrypted and never shown again.</p>
-      <div className="grid gap-3 @xl:grid-cols-2">
-        <Field label="Phone number ID" hint="The numeric ID from the WhatsApp section of your Meta app.">
-          {(ids) => <Input {...ids} required inputMode="numeric" pattern="[0-9]+" value={form.phone_number_id} onChange={set("phone_number_id")} />}
-        </Field>
-        <Field label="Display number (optional)" hint="Shown on this page so you can recognise the account.">
-          {(ids) => <Input {...ids} type="tel" value={form.display_number} onChange={set("display_number")} />}
-        </Field>
-      </div>
-      <Field label="Access token" hint="A permanent system-user token with the whatsapp_business_messaging permission.">
-        {(ids) => <Input {...ids} required type="password" autoComplete="off" value={form.access_token} onChange={set("access_token")} />}
-      </Field>
-      <Field label="Approved template names (optional)" hint="Comma-separated. Needed to message someone who has not written to you in the last 24 hours.">
-        {(ids) => <Input {...ids} value={form.templates} onChange={set("templates")} />}
-      </Field>
-      <CopyLine label="Webhook address to register with Meta" value={webhook} />
-      <Problem text={problem} />
-      <div>
-        <Button type="submit" variant="primary" disabled={!ready || pending}>
-          <Plug size={16} aria-hidden />
-          {pending ? "Checking with WhatsApp…" : "Connect WhatsApp Business"}
-        </Button>
-      </div>
-    </form>
-  );
-}
-
-function ConnectTwilio({ demo, webhook }: { demo: boolean; webhook: string }) {
-  const { connect, problem, pending } = useConnect("SMS is connected.");
-  const [form, setForm] = useState({ account_sid: "", auth_token: "", from_number: "" });
-  const set = (name: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [name]: e.target.value }));
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    connect("/connections/twilio", { account_sid: form.account_sid.trim(), auth_token: form.auth_token.trim(), from_number: form.from_number.trim() }, () =>
-      setForm({ account_sid: "", auth_token: "", from_number: "" }),
-    );
-  };
-  if (demo) {
-    return (
-      <div className="flex flex-col gap-3">
-        <p className="text-[0.8125rem] text-fg-2">Demo mode connects a simulated number with sample texts. No credentials are needed and nothing is sent.</p>
-        <Problem text={problem} />
-        <div>
-          <Button variant="primary" disabled={pending} onClick={() => connect("/connections/twilio", {})}>
-            <Plug size={16} aria-hidden />
-            Connect the demo number
-          </Button>
-        </div>
-      </div>
-    );
-  }
-  return (
-    <form onSubmit={submit} className="flex flex-col gap-3" autoComplete="off">
-      <p className="text-[0.8125rem] text-fg-2">Use your Twilio account. The credentials are checked with Twilio, stored encrypted and never shown again.</p>
-      <div className="grid gap-3 @xl:grid-cols-2">
-        <Field label="Account SID" hint="Starts with AC.">
-          {(ids) => <Input {...ids} required pattern="AC[0-9a-fA-F]+" value={form.account_sid} onChange={set("account_sid")} />}
-        </Field>
-        <Field label="Sending number" hint="In international form, for example +15551234567.">
-          {(ids) => <Input {...ids} required type="tel" pattern="\+[1-9][0-9]{6,14}" value={form.from_number} onChange={set("from_number")} />}
-        </Field>
-      </div>
-      <Field label="Auth token">{(ids) => <Input {...ids} required type="password" autoComplete="off" value={form.auth_token} onChange={set("auth_token")} />}</Field>
-      <CopyLine label="Webhook address for incoming texts" value={webhook} />
-      <Problem text={problem} />
-      <div>
-        <Button type="submit" variant="primary" disabled={pending}>
-          <Plug size={16} aria-hidden />
-          {pending ? "Checking with Twilio…" : "Connect SMS"}
-        </Button>
-      </div>
-    </form>
-  );
-}
 
 // ---- a connected account ------------------------------------------------------------------------
 

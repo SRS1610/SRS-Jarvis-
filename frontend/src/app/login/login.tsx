@@ -44,13 +44,16 @@ export function Login() {
     }
   };
 
-  /** Demo mode: sign in as the made-up owner; `full` also connects the made-up accounts. */
+  /**
+   * Demo mode: sign in as the made-up owner. `full` also connects the made-up accounts; the
+   * tour instead starts from a clean workspace, so first-run setup is always the real thing.
+   */
   const enterDemo = async (full: boolean) => {
     setBusy(full ? "demo" : "tour");
     setError(null);
     try {
       await api("/auth/demo", { method: "POST" });
-      if (full) await api("/demo/seed", { method: "POST" });
+      await api(full ? "/demo/seed" : "/demo/reset", { method: "POST" });
       client.clear();
       router.replace(full ? "/" : "/onboarding");
     } catch (err) {

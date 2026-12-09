@@ -6,8 +6,11 @@ import { useJarvis } from "@/lib/jarvis";
 const TYPING = /^(INPUT|TEXTAREA|SELECT)$/;
 const ACTIVATES_ON_SPACE = "button, a, summary, [role='button'], [role='tab'], [role='switch'], [role='checkbox'], [role='option']";
 
-/** Space = push-to-talk, / = command bar, Esc = stop. They never fire while you are typing. */
-export function Shortcuts() {
+/**
+ * Space = push-to-talk, / = command bar, Esc = stop. They never fire while you are typing.
+ * With `stopOnly`, Esc is the only shortcut (first-run setup has no dock to talk through).
+ */
+export function Shortcuts({ stopOnly = false }: { stopOnly?: boolean }) {
   useEffect(() => {
     let talking = false;
     const typing = (el: EventTarget | null) => el instanceof HTMLElement && (TYPING.test(el.tagName) || el.isContentEditable);
@@ -23,7 +26,7 @@ export function Shortcuts() {
         if (s.speaking || s.busy) s.stop();
         return;
       }
-      if (typing(e.target) || inDialog()) return;
+      if (stopOnly || typing(e.target) || inDialog()) return;
       if (e.key === "/") {
         e.preventDefault();
         s.setCommandOpen(true);
@@ -54,6 +57,6 @@ export function Shortcuts() {
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", blur);
     };
-  }, []);
+  }, [stopOnly]);
   return null;
 }

@@ -75,7 +75,16 @@ def test_brief_turn_shows_plan_card_and_a_suggestion(db, seeded, now):
     events = run(db, seeded, "Brief me", now=now)
     (result,) = of(events, "tool_result")
     assert result["name"] == "get_today_brief" and len(result["cards"]["plan"]["priorities"]) == 3
-    assert "I suggest" in events[-1]["text"]
+    assert "I suggest" in events[-1]["text"] and "I am Jarvis" not in events[-1]["text"]
+
+
+def test_first_session_introduction_comes_with_the_brief(db, seeded, now):
+    events = run(db, seeded, "Introduce yourself, then give me my first brief.", now=now)
+    (result,) = of(events, "tool_result")
+    assert result["name"] == "get_today_brief"
+    said = events[-1]["text"]
+    assert said.startswith("Good ") and "I am Jarvis, your chief of staff." in said and "until you confirm it" in said
+    assert "I suggest" in said and said.index("I am Jarvis") < said.index("I suggest")  # the brief follows the introduction
 
 
 def test_draft_then_propose_creates_a_pending_action_and_sends_nothing(db, seeded, now, monkeypatch):

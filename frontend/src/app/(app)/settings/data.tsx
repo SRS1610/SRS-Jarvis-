@@ -17,7 +17,7 @@ import { useJarvis } from "@/lib/jarvis";
 import { keys, useAudit, useSessions, useSimple } from "@/lib/queries";
 import { leave, signOut } from "@/lib/session";
 import type { AuditRow } from "@/lib/types";
-import { TextSetting, useSave } from "./controls";
+import { TextSetting, useSave } from "@/components/settings/controls";
 
 // ---- privacy and data -----------------------------------------------------------------------------
 

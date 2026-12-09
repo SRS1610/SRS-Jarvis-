@@ -19,6 +19,10 @@ from .llm import Event, ToolUse, TurnResult
 _NOW = re.compile(r"Current local time: \w+ (\d{2} \w+ \d{4}), (\d{2}:\d{2})")
 
 
+INTRODUCTION = ("I am Jarvis, your chief of staff. I read your messages and calendar, plan your day and draft replies. "
+                "Nothing is sent or changed until you confirm it. Here is your first brief.")
+
+
 def _use(name: str, **args: Any) -> ToolUse:
     return ToolUse(f"toolu_demo_{uuid.uuid4().hex[:12]}", name, args)
 
@@ -97,7 +101,7 @@ class ScriptedProvider:
         if m and "log_note" not in done:
             return "", [_use("log_note", text=m.group(1).strip())]
         if "log_note" in done:
-            return "[emotion:neutral] I saved that note. You can find it under Today.", []
+            return "[emotion:neutral] I saved that note. It is on your Plan page, where you can turn it into a task.", []
 
         # --- draft / reply to someone
         # The inbox asks with the subject in quotes ("... about “<subject>”"); the request itself is the rest.
@@ -190,7 +194,12 @@ class ScriptedProvider:
                 return "", [_use("get_today_brief")]
             d = done["get_today_brief"][2]
             emo = "concerned" if d.get("conflicts") else "warm"
-            return f"[emotion:{emo}] {d['spoken_summary']}", []
+            speech = d["spoken_summary"]
+            if re.search(r"\bintroduce yourself\b", q):  # the first session: who Jarvis is, right after the greeting
+                hello, _, rest = speech.partition(". ")
+                speech = f"{hello}. {INTRODUCTION} {rest}" if rest else f"{INTRODUCTION} {speech}"
+                emo = "warm"
+            return f"[emotion:{emo}] {speech}", []
 
         if re.search(r"\b(hello|hi|hey|good (morning|afternoon|evening))\b", q):
             return ("[emotion:warm] Hello. I am Jarvis, your chief of staff. Ask me to brief you, "

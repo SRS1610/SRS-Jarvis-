@@ -84,6 +84,7 @@ def demo_login(request: Request, response: Response, db: Session = Depends(get_d
         raise HTTPException(404, "Not found")
     security.check_origin(request)
     owner = security.ensure_owner(db)
+    demo.seed_tasks(db, owner, utcnow())
     demo.seed_history(db, owner)
     token, sess = security.create_session(db, owner, request.headers.get("user-agent", ""))
     db.commit()
