@@ -217,9 +217,14 @@ class RateLimiter:
 limiter = RateLimiter()
 
 
+# Reading the session and signing out guess nothing, and the app calls them on every page:
+# they share the ordinary budget. Everything else under /auth/ is a sign-in attempt.
+AUTH_ORDINARY = ("/auth/me", "/auth/logout", "/auth/sessions")
+
+
 def bucket_for(path: str) -> tuple[str, int]:
     s = get_settings()
-    if path.startswith("/auth/"):
+    if path.startswith("/auth/") and not path.startswith(AUTH_ORDINARY):
         return "auth", 20
     if path.startswith("/webhooks/"):
         return "webhook", 600

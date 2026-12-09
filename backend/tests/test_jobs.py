@@ -21,7 +21,8 @@ def test_morning_brief_is_ready_by_0730_and_runs_once(db, seeded):
     assert plan.trigger == "morning" and len(plan.data["priorities"]) == 3 and plan.data["conflicts"]
     assert plan.created_at <= local(7, 30)
     (note,) = db.execute(select(Notification)).scalars().all()
-    assert note.kind == "brief" and note.speak is True and "3 priorities" in note.body
+    assert note.kind == "brief" and note.speak is True and "3 priorities" in note.body and "(s)" not in note.body
+    assert jobs._count(1, "conflict", "conflicts") == "1 conflict" and jobs._count(0, "message", "messages") == "0 messages"
     assert jobs.morning_brief(db, seeded, local(7, 1)) is False and jobs.morning_brief(db, seeded, local(12)) is False
     assert len(db.execute(select(Plan).where(Plan.day == dt.date(2026, 12, 9))).all()) == 1
     assert jobs.morning_brief(db, seeded, local(7, 5, day=10)) is True  # and again the next morning
@@ -82,7 +83,7 @@ def test_nightly_learning_computes_features_and_weekly_facts_once(db, seeded):
     facts = db.execute(select(LearnedFact)).scalars().all()
     assert len(facts) >= 3 and {f.status for f in facts} == {"suggested"}
     note = db.execute(select(Notification).where(Notification.kind == "insights")).scalar_one()
-    assert note.speak is False and "waiting for your review" in note.body
+    assert note.speak is False and f"{len(facts)} suggestions are waiting for your review" in note.body
     assert jobs.nightly_learning(db, seeded, local(0, 30)) is False
     assert jobs.nightly_learning(db, seeded, local(0, 20, day=10)) is True  # next night: features again, facts not until Monday
     assert len(db.execute(select(Notification).where(Notification.kind == "insights")).all()) == 1

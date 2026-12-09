@@ -119,6 +119,13 @@ def test_rate_limit_returns_429(anon, owner):
     assert anon.get("/health").status_code == 200  # other buckets are unaffected
 
 
+def test_reading_the_session_does_not_use_up_sign_in_attempts(api, anon, owner):
+    assert {api.get("/auth/me").status_code for _ in range(30)} == {200}
+    assert {api.get("/auth/sessions").status_code for _ in range(30)} == {200}
+    assert anon.post("/auth/magic-link", json={"email": "nobody@example.com"}).status_code == 200
+    assert security.bucket_for("/auth/verify")[0] == "auth" and security.bucket_for("/auth/anything-new")[0] == "auth"
+
+
 # --------------------------------------------------------------------------- settings
 def test_settings_are_validated_and_persisted(api, db, owner):
     ok = api.patch("/settings", json={"timezone": "Europe/Madrid", "prefs": {
