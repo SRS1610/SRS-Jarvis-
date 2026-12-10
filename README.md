@@ -301,6 +301,11 @@ when and why, and lets the owner fix a quality instead (D26). The image is
 `frontend/public/avatar/jarvis-portrait.webp` (and a smaller `-sm` copy); see D23 in DECISIONS.md
 before replacing it or running Jarvis for anyone else.
 
+**Your own face.** Settings → Jarvis's face takes a photo of you, has you mark your eyes and mouth,
+and draws you into the portrait's scene in its hologram style; the living portrait then blinks and
+speaks with your face. The photo stays in your browser: only the finished picture is saved, encrypted,
+on your Jarvis server, and you can switch back or delete it there (D47).
+
 ## Adding a connector
 
 A connector turns one provider's data into the two shapes the rest of Jarvis understands,

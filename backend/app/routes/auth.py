@@ -178,6 +178,7 @@ class PrefsPatch(BaseModel):
     retention_days: int | None = Field(default=None, ge=1, le=365)
     onboarding_step: int | None = Field(default=None, ge=0, le=5)
     onboarded: bool | None = None
+    face: Literal["builtin", "photo"] | None = None  # "photo" only once a picture has been saved (PUT /settings/face)
 
     @field_validator("working_days")
     @classmethod
@@ -252,6 +253,8 @@ def patch_settings(body: SettingsPatch, owner: Owner = Depends(security.require_
         changed = body.prefs.model_dump(exclude_none=True)
         if body.prefs.weather is not None:  # saved whole: no place means no coordinates either
             changed["weather"] = body.prefs.weather.model_dump()
+        if changed.get("face") == "photo" and not (owner.prefs or {}).get("face_version"):
+            raise HTTPException(409, "There is no picture of you yet. Add one first.")
         kept = int(owner.pref("retention_days") or get_settings().retention_days)
         owner.prefs = {**(owner.prefs or {}), **changed}
         audit.record(db, owner.id, "owner", "data", "settings_changed", {"keys": sorted(changed)})
@@ -309,6 +312,7 @@ def export(owner: Owner = Depends(security.require_owner), db: Session = Depends
         "daily_features": [_plain(f) for f in _rows(db, m.DailyFeature, owner)],
         "focus_sessions": [_plain(f) for f in _rows(db, m.FocusSession, owner)],
         "notes": [_plain(n) for n in _rows(db, m.Note, owner)],
+        "files": [_plain(f, skip=("ciphertext",)) for f in _rows(db, m.OwnerFile, owner)],
         "conversations": [_plain(c) for c in _rows(db, m.ChatMessage, owner)],
         "notifications": [_plain(n) for n in _rows(db, m.Notification, owner)],
         "audit_log": [_plain(a) for a in _rows(db, m.AuditLog, owner)],
@@ -339,7 +343,7 @@ def delete_account(body: DeleteIn, response: Response, owner: Owner = Depends(se
     for model in (models.ItemBody, models.Item, models.CalendarEvent, models.PlanItem, models.Plan, models.Task, models.PendingAction,
                   models.ActivityEvent, models.DailyFeature, models.LearnedFact, models.FocusSession, models.Notification, models.Note,
                   models.ChatMessage, models.Conversation, models.JobRun, models.AuditLog, models.Contact, models.Connection,
-                  models.MagicLink, models.AuthSession):
+                  models.MagicLink, models.AuthSession, models.OwnerFile):
         db.execute(delete(model).where(model.owner_id == owner_id))
     db.execute(delete(Owner).where(Owner.id == owner_id))
     db.commit()

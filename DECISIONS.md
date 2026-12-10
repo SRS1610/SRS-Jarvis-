@@ -456,6 +456,29 @@ page, and after a first round of fixes still 0.04 on Today and 0.03 on Inbox, fr
 portrait and the late proposal, and then 0.004 on Insights, from the page scrollbar. It now
 measures 0 on the sign-in page and on all seven screens.
 
+**D47. Jarvis can wear the owner's face, drawn into the built-in portrait's scene.** The owner sent a
+photo of themselves and asked for it to be rendered like the Jarvis portrait. Settings → Jarvis's
+face does that:
+
+- **The photo never leaves the owner's device.** The owner marks both eyes and the middle of the
+  mouth; the browser maps the photo so those three points land exactly on the portrait's own
+  (`lib/avatar/face.ts`), draws it in the portrait's blue hologram palette with glowing outlines and
+  scan lines, and blends it into the portrait's scene (panels, badge, halo and chest emblem stay).
+  Only that finished picture is uploaded. It is not sent to any image service.
+- **Stored sealed, shown to the owner alone.** `PUT /settings/face` accepts only PNG or WebP in the
+  portrait's shape, seals it with the vault, and `GET /settings/face` serves it to the signed-in
+  owner with a private cache header. It goes with account deletion and is listed (without its bytes)
+  in the export. `face` in the preferences switches between the owner's face and the built-in one.
+- **The animation needs no new measurements.** Because the eyes and mouth are moved onto the
+  portrait's landmarks, the living portrait's blinking, gaze and lip sync work on the new picture
+  unchanged, and the simple portrait uses the same file.
+- **Separating the person from the photo's background is a heuristic**, not a segmentation model: a
+  head-and-shoulders outline (its size adjustable), the face always kept, and elsewhere colours close
+  to the photo's border colour treated as background. It works best on a clear, upright
+  head-and-shoulders photo against a plain or blurred background; a busy background in the same
+  colours as hair or clothes can leave a halo. A model would do better, but would mean shipping or
+  downloading one, which the owner did not ask for.
+
 ## 7. Demo, packaging and tests
 
 **D39. DEMO mode runs the real application.** Only three things differ: the data is made up, the

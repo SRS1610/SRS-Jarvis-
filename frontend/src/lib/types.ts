@@ -36,6 +36,10 @@ export interface Prefs {
   confirmed_channels: string[];
   onboarding_step: number;
   onboarded: boolean;
+  /** Jarvis's face: the built-in portrait, or the owner's own picture drawn in its style. */
+  face?: "builtin" | "photo";
+  /** Set by the server when a picture is saved; part of its address, so a new one is never served stale. */
+  face_version?: string;
   retention_days?: number;
   weather?: WeatherPlace;
 }

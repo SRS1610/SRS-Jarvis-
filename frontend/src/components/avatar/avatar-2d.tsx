@@ -5,12 +5,13 @@
 // style the owner can pick.
 
 import { useMemo, useRef, useState } from "react";
+import { faceSources } from "@/lib/avatar/face";
 import { AvatarDriver, type AvatarInput } from "@/lib/avatar/driver";
 import { PORTRAIT_SIZE, portraitFrame, type FrameMode } from "@/lib/avatar/portrait-shader";
+import { useMe } from "@/lib/queries";
 import { useFrameLoop } from "./use-avatar-input";
 import { useSize } from "./use-size";
 
-const SRC = "/avatar/jarvis-portrait-sm.webp";
 
 interface Props {
   frame: FrameMode;
@@ -27,6 +28,7 @@ export function Avatar2D({ frame, read, live, dim }: Props) {
   const ring = useRef<HTMLDivElement>(null);
   const tint = useRef<HTMLDivElement>(null);
   const driver = useMemo(() => new AvatarDriver(7), []);
+  const src = faceSources(useMe().data?.owner?.prefs).small;
   const [loaded, setLoaded] = useState(false);
   // Between pages the avatar is parked in a box of one pixel. The picture is drawn once it has a
   // real place, so it is never seen (or measured) travelling from there to the stage.
@@ -67,7 +69,7 @@ export function Avatar2D({ frame, read, live, dim }: Props) {
   const wide = size.width > width + 2 && loaded;
   const copy = (mirrored: boolean) => (
     // eslint-disable-next-line @next/next/no-img-element -- the same local asset again
-    <img src={SRC} alt="" draggable={false} style={{ width, height, maxWidth: "none", flex: "none", transform: mirrored ? "scaleX(-1)" : undefined }} />
+    <img src={src} alt="" draggable={false} style={{ width, height, maxWidth: "none", flex: "none", transform: mirrored ? "scaleX(-1)" : undefined }} />
   );
   const surround = wide ? (
     <div
@@ -97,7 +99,7 @@ export function Avatar2D({ frame, read, live, dim }: Props) {
           {/* eslint-disable-next-line @next/next/no-img-element -- a fixed local asset, positioned by hand to match the canvas */}
           <img
             ref={figure}
-            src={SRC}
+            src={src}
             alt=""
             decoding="async"
             fetchPriority="high"

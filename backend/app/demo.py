@@ -322,9 +322,18 @@ def seed_all(db: Session, owner: Owner, now: dt.datetime | None = None) -> dict[
 
 def wipe(db: Session, owner: Owner) -> None:
     """Remove all synthetic data for a clean restart of the demo (DEMO mode only)."""
-    from .models import AuditLog, ChatMessage, Conversation, JobRun, Note, Notification, PendingAction
+    from .models import (
+        AuditLog,
+        ChatMessage,
+        Conversation,
+        JobRun,
+        Note,
+        Notification,
+        OwnerFile,
+        PendingAction,
+    )
 
     for model in (ItemBody, Item, CalendarEvent, PlanItem, Plan, Task, PendingAction, ActivityEvent, DailyFeature, LearnedFact,
-                  FocusSession, Notification, Note, ChatMessage, Conversation, JobRun, AuditLog, Contact, Connection):
+                  FocusSession, Notification, Note, ChatMessage, Conversation, JobRun, AuditLog, Contact, Connection, OwnerFile):
         db.execute(delete(model).where(model.owner_id == owner.id))
     db.flush()

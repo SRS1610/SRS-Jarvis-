@@ -7,11 +7,11 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { NoColorSpace, type ShaderMaterial, type Texture, Vector2, Vector3, Vector4 } from "three";
 import { AvatarDriver, applyPose, type AvatarInput, type PoseUniforms } from "@/lib/avatar/driver";
+import { faceSources } from "@/lib/avatar/face";
 import { PORTRAIT_FRAGMENT, PORTRAIT_VERTEX, portraitFrame, type FrameMode } from "@/lib/avatar/portrait-shader";
+import { useMe } from "@/lib/queries";
 import { detectTier, FRESH, pace, targetFps, TIER_DPR, type Tier, useQualityChoice } from "./quality";
 
-const FULL = "/avatar/jarvis-portrait.webp";
-const SMALL = "/avatar/jarvis-portrait-sm.webp";
 /** The picture is never drawn coarser than this many pixels per CSS pixel. */
 const MIN_DPR = 0.75;
 
@@ -136,6 +136,7 @@ export default function PortraitCanvas({ frame, read, active, onReady, onLost, o
   const choice = useQualityChoice();
   const auto = choice === "auto";
   const tier = auto ? detected : choice;
+  const face = faceSources(useMe().data?.owner?.prefs);
 
   // React Three Fiber hands the graphics context back when the canvas goes away, and the browser
   // reports that as a lost context too. Only a loss while the portrait is on screen is a failure.
@@ -227,7 +228,7 @@ export default function PortraitCanvas({ frame, read, active, onReady, onLost, o
     >
       <Ticker fps={fps} active={active} />
       <Suspense fallback={null}>
-        <Portrait url={tier === "low" ? SMALL : FULL} frame={frame} read={read} onFrame={onFrame} />
+        <Portrait url={tier === "low" ? face.small : face.full} frame={frame} read={read} onFrame={onFrame} />
       </Suspense>
     </Canvas>
   );

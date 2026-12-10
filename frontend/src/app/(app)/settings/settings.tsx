@@ -7,6 +7,7 @@ import { AuditLog, Data, DemoTools, Devices, Keyboard } from "./data";
 import { CheckInTimes, Priorities, Profile, Schedule } from "@/components/settings/general";
 import { Look, Voice } from "@/components/settings/voice-look";
 import { Email } from "@/components/settings/email";
+import { Face } from "@/components/settings/face";
 import { Weather } from "@/components/settings/weather";
 
 const SECTIONS = [
@@ -16,6 +17,7 @@ const SECTIONS = [
   { id: "weather", label: "Weather" },
   { id: "voice", label: "Voice" },
   { id: "look", label: "Look" },
+  { id: "face", label: "Jarvis's face" },
   { id: "checkins", label: "Check-ins" },
   { id: "email", label: "Email" },
   { id: "data", label: "Privacy and data" },
@@ -53,6 +55,7 @@ export function Settings() {
             <Weather />
             <Voice />
             <Look />
+            <Face />
             <CheckInTimes />
             <Email />
             <Data />

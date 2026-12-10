@@ -114,6 +114,7 @@ DEFAULT_PREFS: dict[str, Any] = {
     "confirmed_channels": [],
     "onboarding_step": 0,
     "onboarded": False,
+    "face": "builtin",  # builtin | photo
 }
 
 
@@ -425,3 +426,18 @@ class JobRun(Base):
     job: Mapped[str] = mapped_column(String(32))
     day: Mapped[dt.date] = mapped_column(Date)
     ran_at: Mapped[dt.datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class OwnerFile(Base):
+    """A file the owner gave Jarvis, sealed with the vault. Today one kind: "face", the owner's own picture
+    drawn in Jarvis's style (made in the browser; the original photo never reaches the server)."""
+
+    __tablename__ = "owner_file"
+    __table_args__ = (UniqueConstraint("owner_id", "kind"),)
+    id: Mapped[str] = _pk()
+    owner_id: Mapped[str] = _owner()
+    kind: Mapped[str] = mapped_column(String(24))
+    content_type: Mapped[str] = mapped_column(String(40))
+    size: Mapped[int] = mapped_column(default=0)
+    ciphertext: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[dt.datetime] = mapped_column(UTCDateTime, default=utcnow)
