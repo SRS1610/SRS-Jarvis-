@@ -1,0 +1,100 @@
+# Jarvis, self-hosted: web app, API, worker, scheduler, PostgreSQL 16 + pgvector, Redis.
+#
+#   cp .env.example .env      # then fill in MASTER_KEY, POSTGRES_PASSWORD and the URLs
+#   docker compose up --build
+#
+# Only the web app is published. It serves the interface and passes /api/* to the API, so one
+# origin (and one TLS certificate on your reverse proxy) covers the browser, the Google OAuth
+# redirect and the WhatsApp and Twilio webhooks. In .env:
+#
+#   FRONTEND_URL=https://jarvis.example.com
+#   BASE_URL=https://jarvis.example.com/api
+#
+# For a look around on one machine, the defaults (http://localhost:3000, DEMO_MODE=true) work
+# as they are.
+
+name: jarvis
+
+x-api: &api
+  build: ./backend
+  restart: unless-stopped
+  env_file: .env
+  environment:
+    # The API, the worker and the scheduler must share one key, so it has to be set (see .env.example).
+    MASTER_KEY: ${MASTER_KEY:?Set MASTER_KEY in .env}
+    DATABASE_URL: postgresql://jarvis:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/jarvis
+    REDIS_URL: redis://redis:6379/0
+    FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+    BASE_URL: ${BASE_URL:-http://localhost:3000/api}
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  web:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_WS_URL: ${NEXT_PUBLIC_API_WS_URL:-}
+    restart: unless-stopped
+    environment:
+      API_URL: http://api:8000
+    ports:
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  api:
+    <<: *api
+
+  # Runs the jobs: sync, the morning brief, learning, retention, revocation clean-up.
+  worker:
+    <<: *api
+    command: ["python", "-m", "app.worker", "worker"]
+    healthcheck:
+      disable: true
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # Puts the once-a-minute tick on the queue. Jobs claim their slot, so a restart never runs one twice.
+  scheduler:
+    <<: *api
+    command: ["python", "-m", "app.worker", "scheduler"]
+    healthcheck:
+      disable: true
+    depends_on:
+      api:
+        condition: service_healthy
+
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: jarvis
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: jarvis
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jarvis -d jarvis"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # A queue only: nothing in it needs to survive a restart (jobs are re-enqueued by the scheduler).
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  db:
