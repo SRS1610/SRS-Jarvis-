@@ -169,7 +169,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="grid h-dvh grid-cols-[auto_minmax(0,1fr)_24rem] 2xl:grid-cols-[auto_minmax(0,1fr)_27rem]">
           <Rail />
           <div className="flex min-h-0 min-w-0 flex-col">
-            <main id="main" tabIndex={-1} className={cn("min-h-0 flex-1", today ? "flex flex-col p-4 pb-3" : "overflow-y-auto")}>
+            <main id="main" tabIndex={-1} className={cn("relative min-h-0 flex-1", today ? "flex flex-col p-4 pb-3" : "overflow-y-auto")}>
               {children}
             </main>
             <Dock />
@@ -183,7 +183,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="flex h-dvh flex-col">
           <MobileBar title={pageTitle(pathname)} />
           <div className="relative flex min-h-0 flex-1 flex-col">
-            <main id="main" tabIndex={-1} className={cn("min-h-0 flex-1", today ? "flex flex-col" : "overflow-y-auto")}>
+            <main id="main" tabIndex={-1} className={cn("relative min-h-0 flex-1", today ? "flex flex-col" : "overflow-y-auto")}>
               {children}
             </main>
             {today ? null : <FloatingJarvis />}

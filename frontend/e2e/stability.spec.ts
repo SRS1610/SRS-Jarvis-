@@ -49,6 +49,19 @@ async function shifts(page: Page): Promise<{ total: number; report: string }> {
   return { total, report: moved.map((m) => `${m.value.toFixed(4)}: ${m.what.join(", ")}`).join("\n") || "nothing moved" };
 }
 
+/**
+ * The app scrolls inside its columns; the page itself never does. A page scrollbar takes width from
+ * the window and pushes the drawer sideways. Text meant only for screen readers is positioned, and
+ * escaped a column that was not a positioning context: it made Insights 2,307 pixels tall.
+ */
+async function pageOverflow(page: Page): Promise<string | null> {
+  return page.evaluate(() => {
+    const doc = document.scrollingElement ?? document.documentElement;
+    const over = doc.scrollHeight > doc.clientHeight + 1 || doc.scrollWidth > doc.clientWidth + 1;
+    return over ? `the page is ${doc.scrollWidth}x${doc.scrollHeight} in a ${doc.clientWidth}x${doc.clientHeight} window` : null;
+  });
+}
+
 for (const [size, viewport] of [
   ["a desktop window", { width: 1440, height: 900 }],
   ["a phone-sized window", { width: 390, height: 844 }],
@@ -63,6 +76,7 @@ for (const [size, viewport] of [
         await expect(screen.ready(page)).toBeVisible();
         const { total, report } = await shifts(page);
         expect(total, report).toBeLessThan(LIMIT);
+        expect(await pageOverflow(page)).toBeNull();
       });
     }
 

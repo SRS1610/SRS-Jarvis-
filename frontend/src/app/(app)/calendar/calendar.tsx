@@ -488,7 +488,7 @@ export function Calendar() {
             ))}
           </div>
         ) : (
-          <div className="min-h-0 flex-1 overflow-auto rounded-[inherit] max-lg:pb-20">
+          <div className="relative min-h-0 flex-1 overflow-auto rounded-[inherit] max-lg:pb-20">
             <Grid days={days} today={today} selected={selected} events={events} blocks={blocks} now={now} from={from} to={to} onOpen={setOpen} dayHref={(key) => href({ day: key === today ? null : key, view: "day" })} />
           </div>
         )}

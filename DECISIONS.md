@@ -257,8 +257,9 @@ windows of 1.5 seconds; the first window, which holds the start-up, is not judge
   simple portrait at once and the WebGL code is never fetched. Measured in this project's sandbox,
   which is such a machine: the living portrait reached 9 to 10 frames a second at its lowest
   resolution and kept the page's main thread busy about nine tenths of the time (Lighthouse total
-  blocking time 14.7 s on Today, 17.8 s on the sign-in page); with the simple portrait the same
-  pages had no long task at all.
+  blocking time 14.7 s on Today, 17.8 s on the sign-in page). With the simple portrait the same
+  pages blocked for 30 ms and 0 ms while loading, and once loaded had no long task in eight
+  seconds of watching.
 - Settings shows the measured rate, or says in a sentence why the simple portrait is in use, and
   lets the owner fix a tier. A fixed tier is the owner's decision: it is used as it is, without
   adaptation and without the hand-over, also on a machine with no graphics chip. The choice is
@@ -381,11 +382,16 @@ what cannot be sized in advance arrives in one piece.
   note under the connections) appears with the list.
 - Between pages the avatar is parked in a box of one pixel. The simple portrait is drawn only once
   it has a real place, so it is never drawn (or measured) travelling from there to the stage.
+- The app scrolls inside its columns; the page itself never scrolls. Every scrolling column is a
+  positioning context, so text that is there only for screen readers (positioned out of sight)
+  cannot hang below it. It did on Insights: the page became 2,307 pixels tall, and where scrollbars
+  take room (Windows, and Lighthouse's browser) the page scrollbar pushed the drawer sideways.
 
 Found with Lighthouse and the browser's layout-shift entries, which name the elements that moved.
 Lighthouse first measured shifts of 0.22 on Connections, 0.09 on Insights and 0.02 on the sign-in
 page, and after a first round of fixes still 0.04 on Today and 0.03 on Inbox, from the parked
-portrait and the late proposal.
+portrait and the late proposal, and then 0.004 on Insights, from the page scrollbar. It now
+measures 0 on the sign-in page and on all seven screens.
 
 ## 7. Demo, packaging and tests
 
@@ -437,8 +443,9 @@ own copy of the context. Spans around a stream are now started and ended without
   quality first, as an owner can in Settings, and so run with the living portrait; one test slows
   the browser's frames down to check the measured hand-over.
 - Layout stability (D42): every screen is opened with each data request held back 0.4 seconds, in
-  a desktop window and in a phone-sized one, and the browser's layout-shift entries must add up to
-  practically nothing. A failure names the elements that moved.
+  a desktop window and in a phone-sized one. The browser's layout-shift entries must add up to
+  practically nothing (a failure names the elements that moved), and the page itself must not be
+  taller or wider than the window.
 - The Playwright version is pinned exactly, so the browser a machine already has keeps matching.
 - Test runs are configured by their environment alone. The API does not read a `.env` under
   `ENV=test` or when `JARVIS_NO_ENV_FILE` is set, and the end-to-end run blanks every provider key

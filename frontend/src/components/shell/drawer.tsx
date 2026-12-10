@@ -65,7 +65,7 @@ export function DrawerTabs({ idBase, className }: { idBase: string; className?: 
           touch.current = null;
         }}
       >
-        <TabPanel idBase={idBase} id="now" active={tab === "now"} className={cn("min-h-0 flex-1 overflow-y-auto", slide)}>
+        <TabPanel idBase={idBase} id="now" active={tab === "now"} className={cn("relative min-h-0 flex-1 overflow-y-auto", slide)}>
           <NowPanel />
         </TabPanel>
         <TabPanel idBase={idBase} id="conversation" active={tab === "conversation"} className={cn("flex min-h-0 flex-1 flex-col", slide)}>

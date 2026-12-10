@@ -143,7 +143,7 @@ export function TrendChart(props: TrendChartProps) {
           No days observed yet. This fills in as you use your plan.
         </p>
       ) : table ? (
-        <div className={cn("mx-4 mb-4 mt-2 max-h-56 overflow-y-auto rounded-md border border-line", stale && "opacity-60")} tabIndex={0} role="region" aria-label={`${title} by day`}>
+        <div className={cn("relative mx-4 mb-4 mt-2 max-h-56 overflow-y-auto rounded-md border border-line", stale && "opacity-60")} tabIndex={0} role="region" aria-label={`${title} by day`}>
           <table className="w-full text-sm">
             <thead className="sticky top-0 bg-panel-2 text-left text-xs text-fg-2">
               <tr>

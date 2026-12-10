@@ -123,7 +123,7 @@ function Palette({ close }: { close: () => void }) {
           className="h-14 min-w-0 flex-1 bg-transparent text-base text-fg outline-none placeholder:text-fg-3"
         />
       </div>
-      <ul id={`${id}-list`} role="listbox" aria-label="Commands" className="max-h-[50vh] overflow-y-auto p-2">
+      <ul id={`${id}-list`} role="listbox" aria-label="Commands" className="relative max-h-[50vh] overflow-y-auto p-2">
         {options.map((c, i) => {
           const first = i === 0 || options[i - 1]?.group !== c.group;
           return (

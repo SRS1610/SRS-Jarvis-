@@ -276,7 +276,8 @@ If the connector needs a new column, change the model and run
 ## Tests and checks
 
 ```bash
-# API: 122 tests on SQLite; CI also runs them on PostgreSQL 16 + pgvector through the migrations
+# API: 124 tests. On SQLite 2 are skipped (they need PostgreSQL); CI runs all of them on
+# PostgreSQL 16 + pgvector through the migrations (set TEST_DATABASE_URL to do the same)
 cd backend
 ruff check . && mypy app && pytest
 
@@ -291,8 +292,9 @@ PYTHON=../backend/.venv/bin/python npm run e2e
 The end-to-end tests start the real API in demo mode with a temporary database and the offline
 model, build the web app for production, and drive it in Chromium: sign-in, the conversation, every
 confirmation path, inbox, plan, insights, connections, settings, onboarding, voice (with stand-in
-speech engines), the avatar, a phone layout, and WCAG 2.2 A and AA checks with axe on every
-screen in both themes. They contact nothing outside the machine and need no key. Neither test
+speech engines), the avatar, a phone layout, WCAG 2.2 A and AA checks with axe on every screen in
+both themes, and that no screen moves while its data loads (in a desktop window and a phone-sized
+one). They contact nothing outside the machine and need no key. Neither test
 suite reads your `.env`, so real keys in it are never used by a test. The test browser draws with
 a software renderer on every machine, so a run does not depend on the graphics chip it happens to
 have (D41 in DECISIONS.md says what that means for the avatar tests).
@@ -342,13 +344,36 @@ CI (`.github/workflows/ci.yml`) runs all of the above plus `pip-audit` and `npm 
 
 ## What has and has not been verified
 
-Verified in this repository's tests: everything listed under [Tests and checks](#tests-and-checks),
-in demo mode.
+Verified while building, in demo mode:
 
-Not verified, because no provider accounts were available while building: live calls to Google,
-Meta, Twilio, Anthropic, ElevenLabs, OpenAI and Deepgram. Those paths are written against the
-providers' documented APIs and tested with recorded payloads and fakes. Expect to adjust details
-on first contact with real accounts.
+- Every check under [Tests and checks](#tests-and-checks) passes: the API's 124 tests on
+  PostgreSQL 16 with pgvector (122 of them also on SQLite), `ruff`, `mypy` and `pip-audit`; the web
+  app's 78 unit tests, type check and lint; and the 122 end-to-end tests (111 in a desktop window,
+  11 on an emulated phone).
+- The whole stack under Docker Compose: six containers, PostgreSQL 16 with pgvector, the Alembic
+  migrations, the worker and the scheduler, built from this repository's files. The build machine
+  needed two additions of its own that are not in the repository: its network proxy's certificate
+  inside the images, and a mirror for the base images.
+- Lighthouse 12 with its desktop settings, on that stack: accessibility 100 and best practices 100
+  on the sign-in page and on all seven screens, performance 98 or 99, total blocking time at most
+  60 ms, and no layout shift (0) on any of them. That machine has no graphics chip, so these are
+  the figures with the simple portrait, which such a machine is given (D26).
+- Many requests at once for the same day's plan and learning, on that stack's PostgreSQL: 24
+  simultaneous requests all answered, and 60 demo resets during the minute scheduler's run all
+  succeeded, with no error in the API's or the worker's log (D5).
 
-The avatar's frame rate on real hardware has not been measured: the tests run on a software
-renderer. The avatar reports its own frame rate and lowers its quality when it falls behind.
+Not verified:
+
+- Live calls to Google, Meta, Twilio, Anthropic, ElevenLabs, OpenAI and Deepgram: no provider
+  accounts were available while building. Those paths are written against the providers'
+  documented APIs and tested with recorded payloads and fakes. Expect to adjust details on first
+  contact with real accounts.
+- The living portrait's frame rate on a real graphics chip. Every machine used here drew in
+  software, where the living portrait reached 9 to 10 frames a second; that is why such machines
+  get the simple portrait. On a real chip the avatar measures itself and draws fewer pixels, or
+  hands over to the simple portrait, when it falls behind. How a mid-range laptop fares has not
+  been measured.
+- Real voices and a real microphone: the tests use stand-in speech engines, because a headless
+  browser has neither.
+- Screen readers: every screen passes axe's WCAG 2.2 A and AA rules and was built with screen
+  readers in mind, but none has been tried with NVDA, JAWS, VoiceOver or TalkBack.

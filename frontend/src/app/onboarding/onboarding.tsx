@@ -415,7 +415,7 @@ function Flow({ onFinish }: { onFinish: () => void }) {
           </div>
         </header>
 
-        <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
+        <div ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto">
           <main id="main" tabIndex={-1} className="@container mx-auto flex max-w-2xl flex-col gap-5 px-4 py-6 sm:px-8 lg:px-10 lg:py-8">
             <div>
               <p className="label">

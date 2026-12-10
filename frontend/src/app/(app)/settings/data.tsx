@@ -328,7 +328,7 @@ export function AuditLog() {
         </div>
       ) : shown.length ? (
         // On a narrow screen the table scrolls sideways; it holds nothing focusable, so the scroller itself takes focus.
-        <div className="mt-3 overflow-x-auto" tabIndex={0} role="region" aria-label="Audit log records">
+        <div className="relative mt-3 overflow-x-auto" tabIndex={0} role="region" aria-label="Audit log records">
           <table className="w-full min-w-[34rem] border-collapse text-left text-[0.8125rem]">
             <caption className="sr-only">Audit log, most recent first</caption>
             <thead>

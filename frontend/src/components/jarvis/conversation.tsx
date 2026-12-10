@@ -134,7 +134,7 @@ export function Conversation({ className }: { className?: string }) {
         aria-live={muted ? "polite" : "off"}
         aria-label="Conversation with Jarvis"
         tabIndex={0}
-        className="min-h-0 flex-1 overflow-y-auto px-4 py-4"
+        className="relative min-h-0 flex-1 overflow-y-auto px-4 py-4"
       >
         {turns.length ? (
           <div className="flex flex-col gap-5">

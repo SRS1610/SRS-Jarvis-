@@ -61,7 +61,7 @@ export function DialogContent({ title, description, children, className, sheet, 
             {description ? <D.Description className="mt-1 text-sm text-fg-2">{description}</D.Description> : null}
           </div>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-4">{children}</div>
+        <div className="relative min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-4">{children}</div>
         <D.Close
           aria-label="Close"
           className="absolute right-3 top-3 inline-flex h-8 w-8 items-center justify-center rounded-md text-fg-2 hover:bg-accent-soft hover:text-fg"
