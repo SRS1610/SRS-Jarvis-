@@ -15,6 +15,7 @@ import { CardView } from "./cards";
 /** How each tool reads in the timeline: while it runs, and once it has finished. */
 const TOOLS: Record<string, [running: string, done: string]> = {
   get_today_brief: ["Reading today's plan", "Read today's plan"],
+  plan_day: ["Building a new plan for today", "Built a new plan for today"],
   search_inbox: ["Searching your inbox", "Searched your inbox"],
   get_thread: ["Reading the conversation", "Read the conversation"],
   get_calendar: ["Checking your calendar", "Checked your calendar"],

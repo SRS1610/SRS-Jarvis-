@@ -99,8 +99,10 @@ card numbers (Luhn-checked), national-ID shapes, passwords and one-time codes. T
 unless the model asks for one thread, and earlier tool results are never replayed in later turns, so
 third-party content does not accumulate in context.
 
-**D10. Draft-first is enforced by the server, not by the prompt.** The model has exactly the eight
-contract tools. The only write tool, `propose_action`, inserts a row with status `pending`.
+**D10. Draft-first is enforced by the server, not by the prompt.** The model has exactly the nine
+contract tools. The only tool that can lead to a side effect, `propose_action`, inserts a row with
+status `pending`. (`plan_day` and `log_note` write only Jarvis's own records: a new suggested plan,
+a note.)
 Executors are reachable from one place: `POST /actions/{id}/confirm`, which requires the owner's
 session and CSRF token, re-validates the payload and live state, claims the row atomically (no
 double send), writes the `action_confirmed` audit record, and only then executes. A test asserts the
@@ -161,6 +163,13 @@ contact tiers, effort corrected by learned durations, energy fit), placement int
 reply batches and a 15 % buffer are plain functions with tests. Conflicts become pending
 `move_event` / `decline_event` actions (the owner's own meeting moves; an invitation is declined)
 and are never applied. The model presents the plan; it does not compute it.
+
+Asking Jarvis to "create a schedule" or "plan my afternoon" runs the same planner through the
+`plan_day` tool, exactly as the Re-plan button does. Planning from another time can find a
+different fix for the same clash (move the meeting to 13:00 instead of 12:25). The planner then
+withdraws its own earlier, still-pending fix for those meetings, with an audit record saying it
+was replaced, so the owner is never offered two different moves of one meeting. Proposals made by
+Jarvis in conversation or edited by the owner are never withdrawn this way.
 
 **D17. Learning uses metadata only, with a whitelist.** Activity events accept a fixed set of kinds
 and scalar properties; anything else (subjects, bodies, free text) is dropped at the door. Candidate

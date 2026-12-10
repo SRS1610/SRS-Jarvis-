@@ -272,6 +272,18 @@ def edit(db: Session, owner: Owner, action_id: str, payload: dict[str, Any]) -> 
     return a
 
 
+def withdraw_replaced(db: Session, owner: Owner, keep: PendingAction, event_ids: list[str], now: dt.datetime) -> None:
+    """A newer planner fix for a calendar clash replaces the planner's older ones for the same events, so the
+    owner is never offered two different moves of one meeting. Proposals from Jarvis or the owner are untouched."""
+    older = db.execute(select(PendingAction).where(
+        PendingAction.owner_id == owner.id, PendingAction.status == "pending", PendingAction.created_by == "planner",
+        PendingAction.type.in_(("move_event", "decline_event")), PendingAction.id != keep.id)).scalars().all()
+    for old in older:
+        if old.payload.get("event_id") in event_ids:
+            old.status, old.decided_at = "cancelled", now
+            audit.record(db, owner.id, "system", "action_cancelled", old.type, {"reason": "replaced by a newer fix", "by": keep.id}, old.id)
+
+
 def cancel(db: Session, owner: Owner, action_id: str) -> PendingAction:
     a = _get(db, owner, action_id)
     if a.status != "pending":

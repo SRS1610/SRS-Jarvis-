@@ -43,6 +43,7 @@ class ScriptedProvider:
                     tools: list[dict[str, Any]]) -> Iterator[Event]:
         user_text, calls = self._turn_state(messages)
         self._today = self._local_today(messages)
+        self._hm = self._local_hm(messages)
         text, uses = self._decide(user_text.lower().strip(), user_text, calls)
         if uses:
             content = [{"type": "tool_use", "id": u.id, "name": u.name, "input": u.input} for u in uses]
@@ -63,6 +64,50 @@ class ScriptedProvider:
                 if hit:
                     return dt.datetime.strptime(hit.group(1), "%d %B %Y").date()
         return utcnow().date()
+
+    @staticmethod
+    def _local_hm(messages: list[dict[str, Any]]) -> str:
+        """The owner's local time ("HH:MM") from the same context note."""
+        for m in reversed(messages):
+            c = m["content"]
+            texts = [c] if isinstance(c, str) else [b.get("text", "") for b in c if isinstance(b, dict)]
+            for t in texts:
+                hit = _NOW.search(t or "")
+                if hit:
+                    return hit.group(2)
+        return "00:00"
+
+    @staticmethod
+    def _list(things: list[str], most: int = 5) -> str:
+        """Say a short list in full; a long one as its first three and a count."""
+        if len(things) <= most:
+            return _join(things)
+        return ", ".join(things[:3]) + f" and {len(things) - 3} more"
+
+    def _schedule_reply(self, d: dict[str, Any], rebuilt: bool, since: str = "") -> str:
+        """The day's plan, from now (or from `since`, "HH:MM") on, the way it is said aloud."""
+        ahead = [b for b in d.get("schedule", []) if (b.get("end_local") or "")[-5:] > self._hm
+                 and (b.get("start_local") or "")[-5:] >= since]
+        if not ahead:
+            return "[emotion:neutral] There is nothing left in today's plan. The working day is over."
+        said = [f"{_short(b['title'], 40)} at {b['start_local'][-5:]}" for b in ahead]
+        span = f"from {since}" if since else "from now on"
+        did = (f"I built a new plan for {'your afternoon' if since == '13:00' else 'your evening' if since == '17:00' else 'the rest of today'}"
+               if rebuilt else "I read today's plan")
+        text = f"[emotion:warm] {did}: {len(ahead)} block{'s' if len(ahead) != 1 else ''} {span}. {self._list(said)}."
+        top = next((p for p in d.get("priorities", []) if (p.get("scheduled_local") or "")[-5:] >= (since or self._hm)), None)
+        if top:
+            text += f" Your top priority, {_short(top['title'], 50)}, starts at {top['scheduled_local'][-5:]}."
+        window = d.get("focus_window_local")
+        if rebuilt and window and window[1][-5:] > (since or self._hm):
+            text += f" I kept {window[0][-5:]} to {window[1][-5:]}, your best focus time, for deep work."
+        used = len(d.get("confirmed_patterns_used") or [])
+        if rebuilt and used:
+            text += (f" It follows the {used} pattern{'s' if used != 1 else ''} you confirmed about how you work; "
+                     "tick each block when it is done and I will learn from what really happens.")
+        elif rebuilt:
+            text += " Tick each block when it is done and I will learn from what really happens."
+        return text + " The Plan page shows every block."
 
     # ---- conversation state: the owner's last message and the tool results gathered since
     @staticmethod
@@ -175,21 +220,43 @@ class ScriptedProvider:
                     f"The strongest one: {facts[0]['statement']} "
                     "I suggest reviewing the suggested ones on the Insights page, since I only use what you confirm."), []
 
+        # --- a new schedule: rebuilds only Jarvis's own plan, nothing is sent or moved
+        part = re.search(r"\bplan (?:my|the) (afternoon|evening|rest|day)\b", q)
+        if (part or re.search(r"\b(create|make|build|redo|rebuild|draw up|set up|give me|new|fresh)\b.{0,30}\b(schedule|plan|timetable)\b", q)
+                or re.search(r"\bre-?plan\b", q)):
+            start = {"afternoon": "13:00", "evening": "17:00"}.get(part.group(1) if part else "", "")
+            start = start if start > self._hm else ""
+            if "plan_day" not in done:
+                return "", [_use("plan_day", from_time=start) if start else _use("plan_day")]
+            return self._schedule_reply(done["plan_day"][2], rebuilt=True, since=start), []
+
+        # --- the day's schedule: the plan, meetings and work blocks together
+        if (re.search(r"\b(my|the|today'?s?)\s+(schedule|timetable|agenda)\b", q)
+                and not re.search(r"\b(week|tomorrow|calendar)\b", q)):
+            if "get_today_brief" not in done:
+                return "", [_use("get_today_brief")]
+            return self._schedule_reply(done["get_today_brief"][2], rebuilt=False), []
+
         # --- calendar
-        if re.search(r"\b(calendar|meetings?|schedule[d]?|events?|free|busy)\b", q) and "plan" not in q:
+        if re.search(r"\b(calendar|meetings?|appointments?|schedule[d]?|events?|free|busy)\b", q) and "plan" not in q:
+            span = 7 if re.search(r"\bweek\b", q) else 2 if "tomorrow" in q else 1
             if "get_calendar" not in done:
                 today = self._today
-                span = 7 if re.search(r"\bweek\b", q) else 2 if "tomorrow" in q else 1
                 return "", [_use("get_calendar", range_start=today.isoformat(), range_end=(today + dt.timedelta(days=span - 1)).isoformat())]
             events = done["get_calendar"][2].get("events", [])
+            noun = "appointment" if "appointment" in q else "meeting" if "meeting" in q else "event"
+            when = {1: "today", 2: "today and tomorrow", 7: "in the next seven days"}[span]
             if not events:
-                return "[emotion:neutral] I checked your calendar and found no events in that period.", []
-            first = events[0]
-            return (f"[emotion:neutral] I checked your calendar: {len(events)} event{'s' if len(events) != 1 else ''} in that period. "
-                    f"The first is {_short(first['title'], 50)} at {first['start_local'][-5:]}. The cards list the rest."), []
+                return f"[emotion:neutral] I checked your calendar: you have no {noun}s {when}.", []
+            listed = [f"{_short(e['title'], 40)} at {e['start_local'][-5:]}" if span == 1 else
+                    f"{_short(e['title'], 40)} on {dt.date.fromisoformat(e['start_local'][:10]).strftime('%A')} at {e['start_local'][-5:]}"
+                    for e in events]
+            return (f"[emotion:neutral] I checked your calendar: you have {len(events)} {noun}{'s' if len(events) != 1 else ''} {when}. "
+                    f"{self._list(listed)}. The cards list them all."), []
 
         # --- brief / plan
-        if re.search(r"\b(brief|plan|priorit\w*|today|my day|afternoon|morning|focus|what should i|what's on|whats on)\b", q):
+        if re.search(r"\b(brief|plan|priorit\w*|today|my day|the day|updates?|going on|happening|everything|afternoon|morning|focus|"
+                     r"what should i|what's on|whats on)\b", q):
             if "get_today_brief" not in done:
                 return "", [_use("get_today_brief")]
             d = done["get_today_brief"][2]
@@ -201,8 +268,10 @@ class ScriptedProvider:
                 emo = "warm"
             return f"[emotion:{emo}] {speech}", []
 
-        if re.search(r"\b(hello|hi|hey|good (morning|afternoon|evening))\b", q):
-            return ("[emotion:warm] Hello. I am Jarvis, your chief of staff. Ask me to brief you, "
-                    "to show what needs a reply, or to plan your afternoon."), []
+        how = re.search(r"\bhow are (you|things)\b|\bhow('?s| is) it going\b|\bhow are you doing\b", q)
+        if how or re.search(r"\b(hello|hi|hey|good (morning|afternoon|evening))\b", q):
+            fine = " I am doing well, thank you for asking." if how else ""
+            return (f"[emotion:warm] Hello.{fine} I am Jarvis, your chief of staff. Ask me for your update for the day, "
+                    "what needs a reply, your appointments, or to make you a schedule."), []
         return ("[emotion:neutral] I am running in offline demo mode without a language model, so I only understand a few requests. "
                 "Try: brief me, what needs a reply, draft a reply to someone, what is on my calendar, or what have you learned."), []

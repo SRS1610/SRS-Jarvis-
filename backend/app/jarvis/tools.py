@@ -1,4 +1,4 @@
-"""The Jarvis tool contract (spec section 4). The model can call these eight tools and nothing else.
+"""The Jarvis tool contract (spec section 4). The model can call these tools and nothing else.
 
 Every handler validates its input, returns data for the model plus cards for the UI, and is
 recorded in the audit log by the conversation loop. Side effects exist only as PENDING actions.
@@ -37,6 +37,20 @@ TOOL_SPECS: list[dict[str, Any]] = [
                        "meeting prep notes and one suggested first action. Call this when the owner asks for a brief, "
                        "what to do today, what to focus on, or to plan the rest of the day.",
         "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "plan_day",
+        "description": "Build a new time-blocked schedule for the rest of today, from now or from a later time today, "
+                       "out of the calendar, open tasks, the reply queue and what the owner confirmed about how they "
+                       "work. It replaces only Jarvis's own suggested plan: nothing is sent and no calendar event "
+                       "changes. Call this when the owner asks you to create, make or redo a schedule or a plan, or to "
+                       "plan the rest of the day. Returns the same data as get_today_brief.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"from_time": {"type": "string", "description": "Optional local time today to plan from, "
+                                         "e.g. '13:00'. Empty means from now."}},
+            "additionalProperties": False,
+        },
     },
     {
         "name": "search_inbox",
@@ -143,6 +157,10 @@ class NoArgs(_Args):
     pass
 
 
+class PlanDayArgs(_Args):
+    from_time: str = Field(default="", max_length=40)
+
+
 class SearchInboxArgs(_Args):
     query: str = Field(default="", max_length=300)
     sources: list[Literal["gmail", "whatsapp", "sms"]] = Field(default_factory=list)
@@ -178,7 +196,7 @@ class ProposeActionArgs(_Args):
 
 
 ARG_MODELS: dict[str, type[_Args]] = {
-    "get_today_brief": NoArgs, "search_inbox": SearchInboxArgs, "get_thread": GetThreadArgs,
+    "get_today_brief": NoArgs, "plan_day": PlanDayArgs, "search_inbox": SearchInboxArgs, "get_thread": GetThreadArgs,
     "get_calendar": GetCalendarArgs, "draft_reply": DraftReplyArgs, "get_insights": GetInsightsArgs,
     "log_note": LogNoteArgs, "propose_action": ProposeActionArgs,
 }
@@ -236,9 +254,7 @@ def _item_for_model(owner: Owner, it: Item) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------------ handlers
-def _get_today_brief(ctx: ToolContext, a: NoArgs) -> ToolOutput:
-    day = local_now(ctx.owner, ctx.now).date()
-    plan = planner.latest_plan(ctx.db, ctx.owner, day) or planner.generate_plan(ctx.db, ctx.owner, now=ctx.now)
+def _plan_output(ctx: ToolContext, plan: Any, summary_prefix: str) -> ToolOutput:
     view = planner.plan_view(ctx.db, ctx.owner, plan)
     o = ctx.owner
     data = {
@@ -257,11 +273,36 @@ def _get_today_brief(ctx: ToolContext, a: NoArgs) -> ToolOutput:
                          "waiting_minutes": r["waiting_minutes"], "overdue": r["overdue"]} for r in view["reply_queue"][:6]],
         "reply_queue_total": len(view["reply_queue"]),
         "first_action": view["first_action"]["label"], "stats": view["stats"],
+        "focus_window_local": [_local(o, parse_iso(t)) for t in view["stats"]["focus_window"]] if view["stats"].get("focus_window") else None,
+        "confirmed_patterns_used": view.get("used_facts", []),
     }
     ctx.external_exposure = True
-    summary = (f"Today's plan: {planner.count(len(view['priorities']), 'priority', 'priorities')}, "
+    summary = (f"{summary_prefix}: {planner.count(len(view['priorities']), 'priority', 'priorities')}, "
                f"{planner.count(len(view['conflicts']), 'conflict', 'conflicts')}, {len(view['reply_queue'])} to reply")
     return ToolOutput(data, summary, {"type": "brief", "plan": view})
+
+
+def _get_today_brief(ctx: ToolContext, a: NoArgs) -> ToolOutput:
+    day = local_now(ctx.owner, ctx.now).date()
+    plan = planner.latest_plan(ctx.db, ctx.owner, day) or planner.generate_plan(ctx.db, ctx.owner, now=ctx.now)
+    return _plan_output(ctx, plan, "Today's plan")
+
+
+def _plan_day(ctx: ToolContext, a: PlanDayArgs) -> ToolOutput:
+    today = local_now(ctx.owner, ctx.now).date()
+    from_time = None
+    raw = a.from_time.strip()
+    if re.fullmatch(r"\d{1,2}:\d{2}", raw):
+        h, m = (int(x) for x in raw.split(":"))
+        if h > 23 or m > 59:
+            raise ToolError(f"'{raw}' is not a time of day")
+        from_time = dt.datetime.combine(today, dt.time(h, m), tzinfo=tz_of(ctx.owner)).astimezone(dt.UTC)
+    elif raw:
+        from_time = _when(ctx.owner, raw)
+    if from_time and local_now(ctx.owner, from_time).date() != today:
+        raise ToolError("plan_day plans today only; from_time must be a time today")
+    plan = planner.generate_plan(ctx.db, ctx.owner, now=ctx.now, from_time=from_time)
+    return _plan_output(ctx, plan, "New plan")
 
 
 _OP = re.compile(r"\b(is|from|tier):(\S+)", re.I)
@@ -421,7 +462,7 @@ def _propose_action(ctx: ToolContext, a: ProposeActionArgs) -> ToolOutput:
 
 
 _HANDLERS: dict[str, Callable[[ToolContext, Any], ToolOutput]] = {
-    "get_today_brief": _get_today_brief, "search_inbox": _search_inbox, "get_thread": _get_thread,
+    "get_today_brief": _get_today_brief, "plan_day": _plan_day, "search_inbox": _search_inbox, "get_thread": _get_thread,
     "get_calendar": _get_calendar, "draft_reply": _draft_reply, "get_insights": _get_insights,
     "log_note": _log_note, "propose_action": _propose_action,
 }

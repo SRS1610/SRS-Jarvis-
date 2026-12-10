@@ -49,7 +49,7 @@ def tool_audit(db):
 
 
 def test_only_the_contract_tools_are_exposed():
-    assert [t["name"] for t in TOOL_SPECS] == ["get_today_brief", "search_inbox", "get_thread", "get_calendar",
+    assert [t["name"] for t in TOOL_SPECS] == ["get_today_brief", "plan_day", "search_inbox", "get_thread", "get_calendar",
                                                "draft_reply", "get_insights", "log_note", "propose_action"]
     assert all(t["input_schema"]["additionalProperties"] is False for t in TOOL_SPECS)
 
@@ -85,6 +85,50 @@ def test_first_session_introduction_comes_with_the_brief(db, seeded, now):
     said = events[-1]["text"]
     assert said.startswith("Good ") and "I am Jarvis, your chief of staff." in said and "until you confirm it" in said
     assert "I suggest" in said and said.index("I am Jarvis") < said.index("I suggest")  # the brief follows the introduction
+
+
+@pytest.mark.parametrize("said,tools,expect", [
+    # The owner's own words, as dictated.
+    ("Hello, 1 2 3 1 2 3. How are you doing?", [], "I am doing well, thank you for asking."),
+    ("What is my update for the day? I need to know everything what is going on today.", ["get_today_brief"], "I suggest"),
+    ("Tell me what is my update for the day.", ["get_today_brief"], "I suggest"),
+    ("Tell me what appointments do I have.", ["get_calendar"], "you have 5 appointments today. Daily stand-up at 09:30, "),
+    ("Tell me what is my schedule.", ["get_today_brief"], "I read today's plan:"),
+    ("Create a schedule for me so that I can improve on.", ["plan_day"], "I built a new plan for the rest of today:"),
+    ("Plan my afternoon", ["plan_day"], "I built a new plan for your afternoon:"),
+    ("What meetings do I have this week?", ["get_calendar"], "you have 8 meetings in the next seven days."),
+])
+def test_the_offline_stand_in_understands_everyday_requests(db, seeded, now, said, tools, expect):
+    events = run(db, seeded, said, now=now)
+    assert [e["name"] for e in of(events, "tool_result")] == tools
+    assert all(e["ok"] for e in of(events, "tool_result"))
+    assert expect in events[-1]["text"] and "offline demo mode" not in events[-1]["text"]
+
+
+def test_plan_day_rebuilds_only_the_suggested_plan(db, seeded, now, monkeypatch):
+    monkeypatch.setattr(executors, "execute", lambda *a, **k: pytest.fail("executed without confirmation"))
+    ctx = ToolContext(db=db, owner=seeded, now=now)
+    first = dispatch(ctx, "get_today_brief", {})
+    events_before = db.execute(select(CalendarEvent.id, CalendarEvent.start, CalendarEvent.end)).all()
+    pending_before = db.execute(select(PendingAction.id).where(PendingAction.status == "pending")).scalars().all()
+
+    out = dispatch(ctx, "plan_day", {"from_time": "13:00"})
+    assert out.ok and out.cards["type"] == "brief" and out.cards["plan"]["id"] != first.cards["plan"]["id"]
+    work = [b for b in out.data["schedule"] if b["kind"] != "meeting"]
+    assert work and all(b["start_local"][-5:] >= "13:00" for b in work)
+    again = dispatch(ctx, "plan_day", {})
+    assert again.ok and again.cards["plan"]["id"] != out.cards["plan"]["id"]
+    # Nothing outside Jarvis's own plan changed: the calendar is as it was. A clash keeps one waiting fix: the
+    # newer plan's fix replaced the older one, and the log says so.
+    assert db.execute(select(CalendarEvent.id, CalendarEvent.start, CalendarEvent.end)).all() == events_before
+    pending = db.execute(select(PendingAction).where(PendingAction.status == "pending")).scalars().all()
+    assert len(pending) == len(pending_before) == 1 and pending[0].type == "move_event"
+    withdrawn = db.execute(select(AuditLog).where(AuditLog.kind == "action_cancelled")).scalars().all()
+    assert len(withdrawn) == 2 and all(r.actor == "system" and r.detail["reason"] == "replaced by a newer fix" for r in withdrawn)
+
+    for bad in ("25:00", "2026-12-10T10:00", "tomorrow"):
+        res = dispatch(ctx, "plan_day", {"from_time": bad})
+        assert not res.ok, bad
 
 
 def test_draft_then_propose_creates_a_pending_action_and_sends_nothing(db, seeded, now, monkeypatch):

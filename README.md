@@ -191,9 +191,10 @@ redirect and the provider webhooks.
 
 **How a side effect happens.** This is the rule the product rests on.
 
-1. You ask for something. The API runs a tool-use loop against Claude with eight tools: get
-   today's brief, search the inbox, read a thread, read the calendar, draft a reply (text only),
-   read insights, save a note, and `propose_action`.
+1. You ask for something. The API runs a tool-use loop against Claude with nine tools: get
+   today's brief, build a new plan for the day (Jarvis's own suggestion, nothing is sent or moved),
+   search the inbox, read a thread, read the calendar, draft a reply (text only), read insights,
+   save a note, and `propose_action`.
 2. `propose_action` is the only tool that can lead to a side effect, and all it does is store a
    row with status `pending` and return its id. The interface shows it as a card.
 3. Nothing runs until the interface calls `POST /actions/{id}/confirm` with your session and CSRF
@@ -276,7 +277,7 @@ If the connector needs a new column, change the model and run
 ## Tests and checks
 
 ```bash
-# API: 124 tests. On SQLite 2 are skipped (they need PostgreSQL); CI runs all of them on
+# API: 133 tests. On SQLite 2 are skipped (they need PostgreSQL); CI runs all of them on
 # PostgreSQL 16 + pgvector through the migrations (set TEST_DATABASE_URL to do the same)
 cd backend
 ruff check . && mypy app && pytest
@@ -346,8 +347,8 @@ CI (`.github/workflows/ci.yml`) runs all of the above plus `pip-audit` and `npm 
 
 Verified while building, in demo mode:
 
-- Every check under [Tests and checks](#tests-and-checks) passes: the API's 124 tests on
-  PostgreSQL 16 with pgvector (122 of them also on SQLite), `ruff`, `mypy` and `pip-audit`; the web
+- Every check under [Tests and checks](#tests-and-checks) passes: the API's 133 tests on
+  PostgreSQL 16 with pgvector in CI (131 of them also on SQLite), `ruff`, `mypy` and `pip-audit`; the web
   app's 78 unit tests, type check and lint; and the 122 end-to-end tests (111 in a desktop window,
   11 on an emulated phone).
 - The whole stack under Docker Compose: six containers, PostgreSQL 16 with pgvector, the Alembic

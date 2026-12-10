@@ -223,6 +223,7 @@ def _conflicts(db: Session, owner: Owner, events: list[CalendarEvent], free: Fre
                         created_by="planner", reason=f"“{target.title}” overlaps “{other.title}” by {int(overlap)} min.", now=now)
                     entry["suggestion"] = f"Decline “{_short(target.title, 40)}” and ask for another time."
                 entry["proposed_action_id"] = act.id
+                actions.withdraw_replaced(db, owner, act, [a.id, b.id], now)
             except actions.ActionError as e:
                 entry["suggestion"] = f"Needs a manual fix ({e.message})"
             out.append(entry)
