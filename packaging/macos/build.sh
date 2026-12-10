@@ -81,19 +81,28 @@ rm -rf "$ICONSET"
 echo "== Every program and library runs on macOS $OLDEST_MACOS"
 # The lowest macOS each Mach-O file was built for (LC_BUILD_VERSION minos, or the older
 # LC_VERSION_MIN_MACOSX version). One file newer than the app's minimum would fail on an older Mac.
-too_new=$(find "$APP" -type f \( -perm -u+x -o -name '*.so' -o -name '*.dylib' -o -name '*.node' \) -print0 |
+minimums=$(find "$APP" -type f \( -perm -u+x -o -name '*.so' -o -name '*.dylib' -o -name '*.node' \) -print0 |
   while IFS= read -r -d '' f; do
     file -b "$f" | grep -q 'Mach-O' || continue
-    otool -l "$f" | awk -v f="${f#"$APP"/}" -v oldest="$OLDEST_MACOS" '
-      function newer(a, b,  x, y) { split(a, x, "."); split(b, y, "."); return x[1] + 0 > y[1] + 0 || (x[1] + 0 == y[1] + 0 && x[2] + 0 > y[2] + 0) }
-      /LC_BUILD_VERSION/ { want = "minos" } /LC_VERSION_MIN_MACOSX/ { want = "version" }
-      want != "" && $1 == want { if (newer($2, oldest)) print $2 "  " f; want = "" }'
-  done | sort -u)
+    v=$(otool -l "$f" | awk '/LC_BUILD_VERSION/ { want = "minos" } /LC_VERSION_MIN_MACOSX/ { want = "version" }
+      want != "" && $1 == want && !seen { print $2; seen = 1 }')
+    printf '%s\t%s\n' "${v:-unknown}" "${f#"$APP"/}"
+  done)
+checked=$(printf '%s\n' "$minimums" | grep -c . || true)
+if [ "$checked" -lt 20 ]; then
+  echo "Only $checked programs and libraries were found to check; the app looks incomplete." >&2
+  exit 1
+fi
+too_new=$(printf '%s\n' "$minimums" | awk -F'\t' -v oldest="$OLDEST_MACOS" '
+  function newer(a, b,  x, y) { split(a, x, "."); split(b, y, "."); return x[1] + 0 > y[1] + 0 || (x[1] + 0 == y[1] + 0 && x[2] + 0 > y[2] + 0) }
+  $1 == "unknown" || newer($1, oldest)' | sort -u)
 if [ -n "$too_new" ]; then
-  echo "These need a newer macOS than $OLDEST_MACOS:" >&2
+  echo "These need a newer macOS than $OLDEST_MACOS, or do not say which they need:" >&2
   echo "$too_new" >&2
   exit 1
 fi
+newest=$(printf '%s\n' "$minimums" | cut -f1 | sort -t. -k1,1n -k2,2n | tail -1)
+echo "$checked programs and libraries checked; the most recent macOS any of them needs is $newest."
 
 echo "== Signing (ad hoc)"
 # Code inside the app that carries no signature gets an ad hoc one (Apple silicon runs nothing unsigned),

@@ -49,6 +49,9 @@ for (const theme of ["dark", "light"] as const) {
     });
 
     test("dialogs: first-use confirmation, editing a draft, the command bar, an event, revoking, deleting", async ({ jarvis, page }) => {
+      // Six accessibility scans across five screens: it took 58 of its 60 seconds on CI's machines, so a
+      // slower runner failed it with no change to the app. Every check in it still has to pass.
+      test.slow();
       await jarvis.open("/");
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await jarvis.ask("Draft a reply to Maria");

@@ -43,7 +43,8 @@ test.describe("first-run setup", () => {
     await page.getByRole("button", { name: "Back" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Your working day" })).toBeVisible();
     await page.reload();
-    await expect(page.getByRole("heading", { level: 1, name: "Your working day" })).toBeVisible();
+    // A reload starts the whole page again; on a slow runner that takes longer than a click does.
+    await expect(page.getByRole("heading", { level: 1, name: "Your working day" })).toBeVisible({ timeout: 25_000 });
     await expect(page.getByLabel("Working hours: from")).toHaveValue("08:30");
     await page.getByRole("button", { name: "Continue" }).click();
     await page.getByRole("button", { name: "Continue" }).click();
