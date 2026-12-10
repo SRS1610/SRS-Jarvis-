@@ -286,24 +286,27 @@ export function Connections() {
         </div>
       )}
 
-      <section aria-labelledby="conn-rules" className="rounded-lg border border-line px-4 py-3.5">
-        <h2 id="conn-rules" className="label">
-          How your data is handled
-        </h2>
-        <ul className="mt-2 flex flex-col gap-1.5 text-[0.8125rem] text-fg-2">
-          <li>Jarvis never sends a message or changes your calendar on its own. Every action waits for your Confirm and is written to the audit log.</li>
-          <li>Google data is used only to provide these features to you. It is not used to train models and is not shared.</li>
-          <li>WhatsApp works through the official Business Cloud API only. Outside the 24-hour reply window, only your approved templates can be sent.</li>
-          <li>Tokens are stored encrypted. Card numbers, IDs, passwords and one-time codes are masked before any text reaches the language model.</li>
-          <li>
-            You can export or delete everything in{" "}
-            <Link href="/settings#data" className="font-medium text-accent underline-offset-2 hover:underline">
-              Settings
-            </Link>
-            .
-          </li>
-        </ul>
-      </section>
+      {/* Shown with the list, not before it: the cards above are taller than any placeholder could know. */}
+      {connections.isPending ? null : (
+        <section aria-labelledby="conn-rules" className="rounded-lg border border-line px-4 py-3.5">
+          <h2 id="conn-rules" className="label">
+            How your data is handled
+          </h2>
+          <ul className="mt-2 flex flex-col gap-1.5 text-[0.8125rem] text-fg-2">
+            <li>Jarvis never sends a message or changes your calendar on its own. Every action waits for your Confirm and is written to the audit log.</li>
+            <li>Google data is used only to provide these features to you. It is not used to train models and is not shared.</li>
+            <li>WhatsApp works through the official Business Cloud API only. Outside the 24-hour reply window, only your approved templates can be sent.</li>
+            <li>Tokens are stored encrypted. Card numbers, IDs, passwords and one-time codes are masked before any text reaches the language model.</li>
+            <li>
+              You can export or delete everything in{" "}
+              <Link href="/settings#data" className="font-medium text-accent underline-offset-2 hover:underline">
+                Settings
+              </Link>
+              .
+            </li>
+          </ul>
+        </section>
+      )}
     </Page>
   );
 }

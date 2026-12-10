@@ -136,8 +136,8 @@ export function TrendChart(props: TrendChartProps) {
       </figcaption>
 
       {loading ? (
-        // As tall as the plot, margins included, so the page does not move when the days arrive.
-        <div aria-hidden className="mx-4 mb-2 mt-1 animate-pulse rounded-md bg-panel-2" style={{ height: HEIGHT }} />
+        // The plot's own box, margins included: the chart is drawn exactly where its placeholder was.
+        <div aria-hidden className="mx-1 mb-2 mt-1 animate-pulse rounded-md bg-panel-2" style={{ height: HEIGHT }} />
       ) : observed.length === 0 ? (
         <p className="mx-4 mb-2 mt-1 flex items-center justify-center text-center text-sm text-fg-3" style={{ minHeight: HEIGHT }}>
           No days observed yet. This fills in as you use your plan.

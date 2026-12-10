@@ -74,9 +74,8 @@ export function useCalendar(start: string, end: string) {
 
 let lastPlan = "";
 
-export function usePlan() {
-  const qc = useQueryClient();
-  return useQuery({
+function planQuery(qc: QueryClient) {
+  return {
     queryKey: keys.plan,
     queryFn: async () => {
       const res = await api<PlanResponse>("/plan/today");
@@ -88,7 +87,11 @@ export function usePlan() {
       }
       return res;
     },
-  });
+  };
+}
+
+export function usePlan() {
+  return useQuery(planQuery(useQueryClient()));
 }
 
 export function useReview() {
@@ -96,7 +99,14 @@ export function useReview() {
 }
 
 export function useActions(status: "pending" | "all" = "pending") {
-  return useQuery({ queryKey: keys.actions(status), queryFn: () => api<ActionsResponse>(`/actions?status=${status}`), refetchInterval: 60_000 });
+  // The first request for the day's plan builds it, and building it can add a proposal (a fix for a
+  // calendar clash). The list is asked for once the plan has answered, so it is complete the first
+  // time it is shown instead of growing a moment later.
+  // This only watches the plan: it loads it if nothing has yet, and never asks for it again itself.
+  const planned =
+    useQuery({ ...planQuery(useQueryClient()), notifyOnChangeProps: ["status"], refetchOnMount: false, refetchOnWindowFocus: false, refetchOnReconnect: false })
+      .status !== "pending";
+  return useQuery({ queryKey: keys.actions(status), queryFn: () => api<ActionsResponse>(`/actions?status=${status}`), refetchInterval: 60_000, enabled: planned });
 }
 
 export function useFacts() {

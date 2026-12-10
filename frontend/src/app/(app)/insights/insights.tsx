@@ -53,17 +53,17 @@ function change(values: number[], want: "up" | "down", flat: number, describe: (
   const earlier = mean(values.slice(-2 * half, -half));
   if (recent === null || earlier === null) return null;
   const diff = recent - earlier;
-  if (Math.abs(diff) < flat) return { direction: "flat", good: null, text: `Level with the ${half} days before` };
+  if (Math.abs(diff) < flat) return { direction: "flat", good: null, text: "Level", against: `with the ${half} days before` };
   const direction = diff > 0 ? "up" : "down";
-  return { direction, good: direction === want, text: `${direction === "up" ? "Up" : "Down"} ${describe(Math.abs(diff))} on the ${half} days before` };
+  return { direction, good: direction === want, text: `${direction === "up" ? "Up" : "Down"} ${describe(Math.abs(diff))}`, against: `on the ${half} days before` };
 }
 
 function series(trend: MetricDay[], key: Exclude<keyof MetricDay, "day">): number[] {
   return trend.map((d) => d[key]).filter((v): v is number => v !== null);
 }
 
-/** Every tile says how it compares, so the row is the same height whatever the data. */
-const TOO_FEW: Delta = { direction: "flat", good: null, text: "Too few days to compare yet" };
+/** Every tile says how it compares, in two lines, so the row is the same height whatever the data. */
+const TOO_FEW: Delta = { direction: "flat", good: null, text: "Too few days", against: "to compare yet" };
 
 function Figures({ trend, stale, loading }: { trend: MetricDay[]; stale: boolean; loading?: boolean }) {
   const adherence = series(trend, "plan_adherence");
@@ -532,10 +532,15 @@ export function Insights() {
           </button>
         ))}
         {metrics.data ? (
-          <span className="ml-2 text-[0.8125rem] text-fg-3" role="status">
+          <span key="count" className="ml-2 text-[0.8125rem] text-fg-3" role="status">
             {trend.length} day{trend.length === 1 ? "" : "s"} with data
           </span>
-        ) : null}
+        ) : (
+          // Room for the count before it is known: on a narrow screen it takes a line of its own.
+          <span key="room" aria-hidden className="invisible ml-2 text-[0.8125rem]">
+            {days} days with data
+          </span>
+        )}
       </div>
 
       {metrics.isError ? (

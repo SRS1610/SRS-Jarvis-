@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { ErrorNote, Skeleton } from "@/components/ui/panel";
 import { useNow, useTz } from "@/components/shell/context";
 import { duration, people, time, until } from "@/lib/format";
-import { useActions, useGeneratePlan, usePlan, useTickPriority } from "@/lib/queries";
+import { useActions, useGeneratePlan, useNotifications, usePlan, useTickPriority } from "@/lib/queries";
 import type { Block, Plan } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { ActionCard } from "./action-card";
@@ -202,20 +202,28 @@ function PlanGlance({ plan, now }: { plan: Plan; now: number }) {
 
 export function NowPanel() {
   const plan = usePlan();
+  const actions = useActions("pending");
+  const notices = useNotifications();
   const generate = useGeneratePlan();
   const now = useNow();
   const data = plan.data?.plan;
+  // The three lists answer one after another. Until all of them have, one placeholder fills the
+  // panel: a list that arrived late would push everything under it down.
+  if (plan.isPending || actions.isPending || notices.isPending)
+    return (
+      <div className="flex flex-col gap-6 p-4" aria-busy="true">
+        <span className="sr-only">Loading</span>
+        <Skeleton className="h-28" />
+        <Skeleton className="h-24" />
+        <Skeleton className="h-40" />
+      </div>
+    );
   return (
     <div className="flex flex-col gap-6 p-4">
       <Pending />
       <Notices />
       {plan.isError ? (
         <ErrorNote error={plan.error} retry={() => void plan.refetch()} />
-      ) : plan.isPending ? (
-        <div className="flex flex-col gap-3">
-          <Skeleton className="h-24" />
-          <Skeleton className="h-40" />
-        </div>
       ) : data ? (
         <>
           <NextMeeting plan={data} now={now} />

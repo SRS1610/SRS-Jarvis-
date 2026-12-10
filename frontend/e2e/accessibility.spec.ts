@@ -1,39 +1,17 @@
 import type { Page } from "@playwright/test";
-import { accessibility, expect, test, type Jarvis } from "./fixtures";
+import { accessibility, expect, test } from "./fixtures";
+import { SCREENS } from "./screens";
 
-interface Screen {
-  name: string;
-  path: string;
-  /** Something that is only there once the screen's data has arrived. */
-  ready: (page: Page) => ReturnType<Page["locator"]>;
-  /** Bring the screen into the state worth checking (a message open, a table shown). */
-  prepare?: (page: Page, jarvis: Jarvis) => Promise<void>;
-}
-
-const SCREENS: Screen[] = [
-  { name: "Today", path: "/", ready: (p) => p.locator("section[aria-labelledby='now-plan'] li").first() },
-  {
-    name: "Inbox",
-    path: "/inbox",
-    ready: (p) => p.getByRole("list", { name: /^Needs reply, / }),
-    prepare: async (p) => {
-      await p.getByRole("link", { name: /Maria Santos/ }).first().click();
-      await expect(p.getByRole("article", { name: /Contract renewal/ })).toBeVisible();
-    },
+/** Bring a screen into the state worth checking (a message open, a table shown). */
+const PREPARE: Record<string, (page: Page) => Promise<void>> = {
+  Inbox: async (p) => {
+    await p.getByRole("link", { name: /Maria Santos/ }).first().click();
+    await expect(p.getByRole("article", { name: /Contract renewal/ })).toBeVisible();
   },
-  { name: "Calendar", path: "/calendar", ready: (p) => p.getByRole("button", { name: /Design critique/ }).first() },
-  { name: "Plan", path: "/plan", ready: (p) => p.getByRole("region", { name: "Top priorities" }).getByRole("listitem").first() },
-  {
-    name: "Insights",
-    path: "/insights",
-    ready: (p) => p.locator("section[aria-labelledby='facts-suggested'] > ul > li").first(),
-    prepare: async (p) => {
-      await p.getByRole("figure", { name: "Time to reply" }).getByRole("button", { name: /^Table view/ }).click();
-    },
+  Insights: async (p) => {
+    await p.getByRole("figure", { name: "Time to reply" }).getByRole("button", { name: /^Table view/ }).click();
   },
-  { name: "Connections", path: "/connections", ready: (p) => p.locator("section[aria-labelledby='conn-google']").getByText("What Jarvis may do") },
-  { name: "Settings", path: "/settings", ready: (p) => p.locator("#audit tbody tr").first() },
-];
+};
 
 async function check(page: Page): Promise<void> {
   expect(await accessibility(page)).toEqual([]);
@@ -50,7 +28,7 @@ for (const theme of ["dark", "light"] as const) {
         await jarvis.open(screen.path);
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
         await expect(screen.ready(page)).toBeVisible();
-        await screen.prepare?.(page, jarvis);
+        await PREPARE[screen.name]?.(page);
         await check(page);
         await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
         await expect(page).toHaveTitle(`${screen.name} · Jarvis`);

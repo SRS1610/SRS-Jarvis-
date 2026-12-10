@@ -352,13 +352,31 @@ introduction is an ordinary conversation turn, captioned like any other.
 explanation with Try again while the rail, the dock and Jarvis stay. An unknown address is a real
 404 with one way back. A sign-in link that is malformed, expired or used reads the same way.
 
-**D42. Nothing jumps when data arrives.** A loading state has the size of what replaces it. The
-Insights tiles and charts are drawn as themselves with placeholders inside, an empty chart is as
-tall as a full one, and every tile carries its comparison line ("Too few days to compare yet" when
-there is none). What the app knows before a list loads is shown before it loads: the demo note on
-Connections comes from the session, and the sign-in page asks the API about demo mode on the
-server, so its demo buttons are in the first paint. Found with Lighthouse, which measured layout
-shifts of 0.22 on Connections and 0.09 on Insights before this.
+**D42. Nothing jumps when data arrives.** A loading state has the size of what replaces it, and
+what cannot be sized in advance arrives in one piece.
+
+- Insights: tiles and charts are drawn as themselves with placeholders inside. A loading tile is
+  laid out with the lines it will show, unseen, so it wraps as the finished tile does at every
+  width. A tile's comparison is two short lines ("Down 8 points" / "on the 5 days before"), every
+  tile has one ("Too few days" / "to compare yet" when there is none), and an empty chart is as tall
+  as a full one.
+- The Now panel has three lists (waiting for your OK, notices, the plan) that answer one after
+  another. One placeholder fills the panel until all three have answered: a list that arrived late
+  would push everything under it down.
+- The first request for the day's plan builds it, and building it can add a proposal (a fix for a
+  calendar clash). The pending actions are therefore asked for once the plan has answered, so the
+  list is complete the first time it is shown.
+- What the app knows before a list loads is shown before it loads: the demo note on Connections
+  comes from the session, and the sign-in page asks the API about demo mode on the server, so its
+  demo buttons are in the first paint. What depends on a list of unknown height (the data-handling
+  note under the connections) appears with the list.
+- Between pages the avatar is parked in a box of one pixel. The simple portrait is drawn only once
+  it has a real place, so it is never drawn (or measured) travelling from there to the stage.
+
+Found with Lighthouse and the browser's layout-shift entries, which name the elements that moved.
+Lighthouse first measured shifts of 0.22 on Connections, 0.09 on Insights and 0.02 on the sign-in
+page, and after a first round of fixes still 0.04 on Today and 0.03 on Inbox, from the parked
+portrait and the late proposal.
 
 ## 7. Demo, packaging and tests
 
@@ -409,6 +427,9 @@ own copy of the context. Spans around a stream are now started and ended without
   portrait, and that is how most tests run. The avatar tests and the phone tests fix the portrait's
   quality first, as an owner can in Settings, and so run with the living portrait; one test slows
   the browser's frames down to check the measured hand-over.
+- Layout stability (D42): every screen is opened with each data request held back 0.4 seconds, in
+  a desktop window and in a phone-sized one, and the browser's layout-shift entries must add up to
+  practically nothing. A failure names the elements that moved.
 - The Playwright version is pinned exactly, so the browser a machine already has keeps matching.
 - Test runs are configured by their environment alone. The API does not read a `.env` under
   `ENV=test` or when `JARVIS_NO_ENV_FILE` is set, and the end-to-end run blanks every provider key

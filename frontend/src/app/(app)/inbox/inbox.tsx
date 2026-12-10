@@ -393,7 +393,15 @@ export function Inbox() {
                     )}
                   >
                     {f.label}
-                    {f.id === "needs_reply" && waiting ? <span className={cn("tabular rounded-full px-1.5 text-[0.6875rem] leading-[1.125rem]", on ? "bg-accent-ink/15" : "bg-panel-2")}>{waiting}</span> : null}
+                    {f.id === "needs_reply" ? (
+                      // Always there, with room for two digits: the chips after it stay put when the count arrives.
+                      <span
+                        aria-hidden={list.isPending || undefined}
+                        className={cn("tabular min-w-7 rounded-full px-1.5 text-center text-[0.6875rem] leading-[1.125rem]", on ? "bg-accent-ink/15" : "bg-panel-2")}
+                      >
+                        {list.isPending ? "\u00a0" : waiting}
+                      </span>
+                    ) : null}
                   </button>
                 );
               })}

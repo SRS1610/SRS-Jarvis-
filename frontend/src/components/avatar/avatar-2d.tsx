@@ -28,6 +28,9 @@ export function Avatar2D({ frame, read, live, dim }: Props) {
   const tint = useRef<HTMLDivElement>(null);
   const driver = useMemo(() => new AvatarDriver(7), []);
   const [loaded, setLoaded] = useState(false);
+  // Between pages the avatar is parked in a box of one pixel. The picture is drawn once it has a
+  // real place, so it is never seen (or measured) travelling from there to the stage.
+  const placed = size.width >= 8 && size.height >= 8;
 
   // Where the image sits so that the framing matches the 3D portrait exactly.
   const [cx, cy, visible] = portraitFrame(size.width, size.height, frame);
@@ -52,7 +55,7 @@ export function Avatar2D({ frame, read, live, dim }: Props) {
       }
       if (tint.current) tint.current.style.opacity = (p.alert * 0.4).toFixed(3);
     },
-    live && size.width > 0,
+    live && placed,
     30,
   );
 
@@ -88,7 +91,7 @@ export function Avatar2D({ frame, read, live, dim }: Props) {
 
   return (
     <div ref={box} className="absolute inset-0 overflow-hidden bg-[linear-gradient(to_bottom,#010711,#021630)]" aria-hidden>
-      {size.width > 0 ? (
+      {placed ? (
         <>
           {surround}
           {/* eslint-disable-next-line @next/next/no-img-element -- a fixed local asset, positioned by hand to match the canvas */}
