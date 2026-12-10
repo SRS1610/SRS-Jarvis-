@@ -8,10 +8,12 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { NoColorSpace, type ShaderMaterial, type Texture, Vector2, Vector3, Vector4 } from "three";
 import { AvatarDriver, applyPose, type AvatarInput, type PoseUniforms } from "@/lib/avatar/driver";
 import { PORTRAIT_FRAGMENT, PORTRAIT_VERTEX, portraitFrame, type FrameMode } from "@/lib/avatar/portrait-shader";
-import { detectTier, targetFps, TIER_DPR, type Tier, useQualityChoice } from "./quality";
+import { detectTier, FRESH, pace, targetFps, TIER_DPR, type Tier, useQualityChoice } from "./quality";
 
 const FULL = "/avatar/jarvis-portrait.webp";
 const SMALL = "/avatar/jarvis-portrait-sm.webp";
+/** The picture is never drawn coarser than this many pixels per CSS pixel. */
+const MIN_DPR = 0.75;
 
 function makeUniforms() {
   return {
@@ -116,13 +118,20 @@ interface Props {
   active: boolean;
   onReady: () => void;
   onLost: () => void;
+  /** On "auto" only: this device cannot draw the portrait at a usable rate, even at its smallest. */
+  onSlow: (fps: number) => void;
 }
 
-export default function PortraitCanvas({ frame, read, active, onReady, onLost }: Props) {
+/** One measurement of the frame rate takes this many seconds of drawing. */
+const WINDOW = 1.5;
+/** A gap this long between two frames is a stall, not a frame: it is counted apart. */
+const STALL = 0.9;
+
+export default function PortraitCanvas({ frame, read, active, onReady, onLost, onSlow }: Props) {
   const [detected, setDetected] = useState<Tier>("medium");
-  const [scale, setScale] = useState(1); // lowered when the device cannot hold the frame rate
+  const [scale, setScale] = useState(FRESH.scale); // lowered when the device cannot hold the frame rate
   const [fps] = useState(targetFps);
-  const stats = useRef({ frames: 0, seconds: 0, slow: 0, ready: false });
+  const stats = useRef({ frames: 0, seconds: 0, slow: 0, hopeless: 0, stalls: 0, windows: 0, ready: false, resumed: false, done: false });
   // A tier the owner pinned in Settings is used as is; on "auto" Jarvis picks one and corrects it.
   const choice = useQualityChoice();
   const auto = choice === "auto";
@@ -135,11 +144,20 @@ export default function PortraitCanvas({ frame, read, active, onReady, onLost }:
     shown.current = true;
     return () => {
       shown.current = false;
+      delete window.__jarvisAvatar;
     };
   }, []);
 
+  // The first frame after a pause (hidden tab, avatar off screen) says nothing about the device.
+  useEffect(() => {
+    if (!active) stats.current.resumed = true;
+  }, [active]);
+
   const device = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
-  const dpr = Math.max(0.75, Math.min(device, TIER_DPR[tier]) * (auto ? scale : 1));
+  const cap = Math.min(device, TIER_DPR[tier]);
+  const dpr = Math.max(MIN_DPR, cap * (auto ? scale : 1));
+  // True when drawing at a lower scale would not make the picture any smaller.
+  const floor = dpr <= Math.max(MIN_DPR, cap * 0.5) + 0.001;
 
   const onFrame = useCallback(
     (dt: number) => {
@@ -148,23 +166,42 @@ export default function PortraitCanvas({ frame, read, active, onReady, onLost }:
         s.ready = true;
         onReady();
       }
-      if (dt > 0.25) return; // the tab was asleep; not a measurement
+      if (s.done) return;
+      if (s.resumed) {
+        s.resumed = false;
+        return;
+      }
+      if (dt > STALL) {
+        // Three frames in a row, each most of a second apart: not a portrait any more.
+        s.stalls += 1;
+        if (auto && s.stalls >= 3) {
+          s.done = true;
+          onSlow(1);
+        }
+        return;
+      }
+      s.stalls = 0;
       s.frames += 1;
       s.seconds += dt;
-      if (s.seconds < 1.5) return;
+      if (s.seconds < WINDOW) return;
       const measured = s.frames / s.seconds;
       s.frames = 0;
       s.seconds = 0;
+      s.windows += 1;
       window.__jarvisAvatar = { fps: Math.round(measured), dpr, tier, target: fps };
-      // Two slow windows in a row: render fewer pixels. Quality never climbs back mid-session,
-      // so it cannot oscillate.
-      s.slow = auto && measured < fps * 0.8 ? s.slow + 1 : 0;
-      if (s.slow >= 2) {
-        s.slow = 0;
-        setScale((v) => Math.max(0.5, v - 0.25));
+      // The first window holds the start-up (shader, texture, a page still loading): not judged.
+      if (!auto || s.windows === 1) return;
+      const next = pace({ scale, slow: s.slow, hopeless: s.hopeless }, measured, fps, floor);
+      if (next === "give-up") {
+        s.done = true;
+        onSlow(Math.round(measured));
+        return;
       }
+      s.slow = next.slow;
+      s.hopeless = next.hopeless;
+      if (next.scale !== scale) setScale(next.scale);
     },
-    [auto, dpr, fps, onReady, tier],
+    [auto, dpr, floor, fps, onReady, onSlow, scale, tier],
   );
 
   return (

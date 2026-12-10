@@ -4,7 +4,7 @@
 
 import { Volume2 } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { setQualityChoice, useQualityChoice, type QualityChoice } from "@/components/avatar/quality";
+import { retryPortrait, setQualityChoice, useQualityChoice, useStandIn, type QualityChoice, type StandInReport } from "@/components/avatar/quality";
 import { useSession } from "@/components/shell/context";
 import { Button } from "@/components/ui/button";
 import { Field, Select, Switch } from "@/components/ui/field";
@@ -248,6 +248,24 @@ const QUALITY: { id: QualityChoice; label: string }[] = [
   { id: "low", label: "Low" },
 ];
 
+const ANYWAY = "To see the living portrait anyway, choose a fixed quality.";
+
+/** Why the owner is looking at the simple portrait although the living one is chosen. */
+function standInText({ reason, fps }: StandInReport): string {
+  switch (reason) {
+    case "no-webgl":
+      return "This browser cannot draw the living portrait (it has no WebGL 2), so the simple portrait is shown.";
+    case "software":
+      return `This browser is drawing without a graphics chip (hardware acceleration is off or not available). The living portrait would stutter and slow everything else down, so the simple portrait is shown. ${ANYWAY}`;
+    case "slow":
+      return fps === null
+        ? `The living portrait was too slow on this device earlier in this visit, so the simple portrait is shown. ${ANYWAY}`
+        : `The living portrait reached only ${fps} ${fps === 1 ? "frame" : "frames"} per second on this device, so the simple portrait took over. ${ANYWAY}`;
+    case "lost":
+      return "The living portrait stopped working in this browser, so the simple portrait is shown. Reloading the page tries it again.";
+  }
+}
+
 export function ThemeChoice() {
   const { owner } = useSession();
   const { save } = useSave();
@@ -273,10 +291,13 @@ export function AvatarChoice() {
       cards
       legend="Avatar"
       value={owner.prefs.avatar_style}
-      onChange={(avatar_style) => save({ prefs: { avatar_style } })}
+      onChange={(avatar_style) => {
+        retryPortrait(); // choosing the living portrait again tries it again
+        save({ prefs: { avatar_style } });
+      }}
       options={[
         { id: "hologram", label: "Living portrait", detail: "Blinks, looks at you and lip-syncs. Drawn by the graphics card." },
-        { id: "2d", label: "Simple portrait", detail: "The same face with gentler motion and no graphics card. It also takes over when the living portrait cannot run." },
+        { id: "2d", label: "Simple portrait", detail: "The same face with gentler motion and no graphics card. It also takes over where the living portrait cannot run or is too slow." },
         { id: "minimal", label: "Voice ring", detail: "No face: a ring that moves with the voice." },
       ]}
     />
@@ -288,13 +309,17 @@ export function Look() {
   const { save } = useSave();
   const quality = useQualityChoice();
   const stats = useAvatarStats();
+  const standIn = useStandIn();
   return (
     <Panel id="look" title="Look" bodyClassName="flex flex-col gap-5 p-4">
       <ThemeChoice />
       <AvatarChoice />
       {owner.prefs.avatar_style === "hologram" ? (
         <div className="grid gap-4 @2xl:grid-cols-2">
-          <Field label="Portrait quality on this device" hint="Automatic picks the sharpest picture this device draws smoothly, and lowers it if the frame rate drops. A fixed level stays as chosen.">
+          <Field
+            label="Portrait quality on this device"
+            hint="Automatic picks the sharpest picture this device draws smoothly, lowers it if the frame rate drops, and hands over to the simple portrait where even the lowest is too slow. A fixed level stays as chosen."
+          >
             {(ids) => (
               <Select {...ids} value={quality} onChange={(e) => setQualityChoice(e.target.value as QualityChoice)}>
                 {QUALITY.map((q) => (
@@ -306,9 +331,13 @@ export function Look() {
             )}
           </Field>
           <div>
-            <p className="text-sm font-medium text-fg">Measured on this device</p>
+            <p className="text-sm font-medium text-fg">{standIn ? "Simple portrait in use" : "Measured on this device"}</p>
             <p role="status" className="mt-1.5 text-sm text-fg-2">
-              {stats ? `${stats.fps} frames per second (target ${stats.target}), ${stats.tier} quality` : "Waiting for the portrait to be on screen…"}
+              {standIn
+                ? standInText(standIn)
+                : stats
+                  ? `${stats.fps} frames per second (target ${stats.target}), ${stats.tier} quality`
+                  : "Waiting for the portrait to be on screen…"}
             </p>
           </div>
         </div>

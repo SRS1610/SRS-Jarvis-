@@ -7,7 +7,7 @@ import type { AvatarStyle } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Avatar2D } from "./avatar-2d";
 import { AvatarMinimal } from "./avatar-minimal";
-import { hasWebGL } from "./quality";
+import { publishStandIn, rememberSlow, standInReason, useQualityChoice, type StandIn } from "./quality";
 import { useAvatarInput, type AvatarOverride } from "./use-avatar-input";
 
 // three.js is only fetched when the avatar is actually shown, after the page is interactive.
@@ -57,6 +57,15 @@ interface Props {
   className?: string;
 }
 
+interface Attempt {
+  /** The style and quality this attempt at the living portrait belongs to. */
+  run: string;
+  ready: boolean;
+  /** Set once the living portrait stopped or proved too slow in this attempt. */
+  gaveUp: StandIn | null;
+  fps: number | null;
+}
+
 /**
  * Jarvis, in the style the owner chose. Purely visual: the status line and captions next to it
  * carry the same information as text.
@@ -66,26 +75,45 @@ export function Avatar({ frame, style, override, className }: Props) {
   const read = useAvatarInput(box, override);
   const visible = useVisible(box);
   const mounted = useSyncExternalStore(subscribe, () => true, () => false);
-  // One attempt at the living portrait per choice of style: choosing it again tries again.
-  const [attempt, setAttempt] = useState({ style, ready: false, failed: false });
-  if (attempt.style !== style) setAttempt({ style, ready: false, failed: false });
-  const { ready, failed } = attempt;
-  const setReady = () => setAttempt((a) => (a.ready ? a : { ...a, ready: true }));
-  const setFailed = () => setAttempt((a) => (a.failed ? a : { ...a, failed: true }));
-  const three = mounted && style === "hologram" && !failed && hasWebGL();
+  const choice = useQualityChoice();
+  // One attempt at the living portrait per choice of style and quality: choosing again tries again.
+  const run = `${style}/${choice}`;
+  const [attempt, setAttempt] = useState<Attempt>({ run, ready: false, gaveUp: null, fps: null });
+  if (attempt.run !== run) setAttempt({ run, ready: false, gaveUp: null, fps: null });
+  const { ready } = attempt;
+  const setReady = () => setAttempt((a) => (a.run !== run || a.ready ? a : { ...a, ready: true }));
+  const giveUp = (gaveUp: StandIn, fps: number | null = null) => {
+    if (gaveUp === "slow") rememberSlow();
+    setAttempt((a) => (a.run !== run || a.gaveUp ? a : { ...a, ready: false, gaveUp, fps }));
+  };
+  // Why the simple portrait stands in for the living one, when it does (see quality.ts).
+  const standIn = mounted && style === "hologram" ? (attempt.gaveUp ?? standInReason(choice)) : null;
+  const three = mounted && style === "hologram" && standIn === null;
+  const measured = attempt.fps;
+
+  useEffect(() => {
+    publishStandIn(standIn ? { reason: standIn, fps: measured } : null);
+    return () => publishStandIn(null);
+  }, [standIn, measured]);
 
   return (
     // The stage keeps its own dark palette in both themes: it is a display, not a page.
-    <div ref={box} data-theme="dark" data-avatar={three ? (ready ? "3d" : "loading") : style === "minimal" ? "minimal" : "2d"} className={cn("relative isolate overflow-hidden bg-[#030a15]", className)}>
+    <div
+      ref={box}
+      data-theme="dark"
+      data-avatar={three ? (ready ? "3d" : "loading") : style === "minimal" ? "minimal" : "2d"}
+      data-stand-in={standIn ?? undefined}
+      className={cn("relative isolate overflow-hidden bg-[#030a15]", className)}
+    >
       {style === "minimal" ? (
         <AvatarMinimal read={read} live={visible} />
       ) : (
         <>
           <Avatar2D frame={frame} read={read} live={mounted && visible && !three} dim={three && !ready} />
           {three ? (
-            <Boundary onError={setFailed}>
+            <Boundary key={run} onError={() => giveUp("lost")}>
               <div className={cn("absolute inset-0 transition-opacity duration-500", ready ? "opacity-100" : "opacity-0")}>
-                <PortraitCanvas frame={frame} read={read} active={visible} onReady={setReady} onLost={setFailed} />
+                <PortraitCanvas frame={frame} read={read} active={visible} onReady={setReady} onLost={() => giveUp("lost")} onSlow={(fps) => giveUp("slow", fps)} />
               </div>
             </Boundary>
           ) : null}
