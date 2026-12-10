@@ -1,0 +1,7 @@
+# HTTPS for Argus. ARGUS_HOST is the server's name: a domain of yours, or <ip-with-dashes>.sslip.io.
+# Caddy sets X-Forwarded-For to the caller's own address (it ignores one the caller sends), which is
+# what TRUST_PROXY=true expects.
+{$ARGUS_HOST} {
+	encode zstd gzip
+	reverse_proxy web:3000
+}

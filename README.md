@@ -146,7 +146,7 @@ app stores only its own code, icons and a page that says when Argus cannot be re
 or Settings → Devices, ends the phone's access.
 
 A phone needs to reach Argus over **HTTPS**: browsers install only from a secure address. Argus
-deployed on a server ([Deploying](#deploying)) is reachable at once. The Mac app listens on the Mac
+on a rented server ([Deploying](#deploying), step by step, no domain needed) is reachable at once. The Mac app listens on the Mac
 itself only, so a phone cannot reach it on its own.
 
 To build it yourself on a Mac with Xcode's command line tools, Node.js 22 and
@@ -400,6 +400,49 @@ CI (`.github/workflows/ci.yml`) runs all of the above plus `pip-audit` and `npm 
 
 ## Deploying
 
+### On a rented server, step by step
+
+This puts Argus on a server of your own, at an HTTPS address, so your phone and any computer can
+reach it. No domain is needed: the address is made from the server's IP through
+[sslip.io](https://sslip.io), for example `https://203-0-113-5.sslip.io`.
+
+1. **Rent a server.** Any provider will do (Hetzner, DigitalOcean, Linode, Vultr, …). Choose
+   **Ubuntu 24.04**, at least **2 GB of memory (4 GB is better)**, and a public IPv4 address. Add
+   your SSH key when the provider offers to.
+2. **Have a mail account to send from.** Argus signs you in by email. With Gmail, turn on 2-Step
+   Verification and make an app password (Google Account → Security → App passwords).
+3. **Log in to the server** from a terminal: `ssh root@<server IP>`.
+4. **Run the installer:**
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/SRS1610/SRS-Jarvis-/claude/jarvis-ai-chief-of-staff-xgq6a9/deploy/install.sh -o install.sh
+   bash install.sh
+   ```
+
+   It installs Docker and a firewall (only SSH, 80 and 443 open), asks for your email address,
+   name, time zone, mail server and (optionally) Anthropic key, and makes the secrets itself. The
+   first build takes several minutes. It ends by printing Argus's address.
+5. **Open the address** and sign in with your email. On the phone, open the same address and add it
+   to the home screen ([Argus on your phone](#argus-on-your-phone)).
+6. **Copy `/opt/argus/.env` somewhere safe**, away from the server
+   (`scp root@<server IP>:/opt/argus/.env .`). Its `MASTER_KEY` is the only key to your stored
+   tokens and messages: without it the backups cannot be read.
+
+After that:
+
+- **Updates:** `cd /opt/argus && bash deploy/update.sh`.
+- **Backups:** the database is dumped every night to `/var/backups/argus` (two weeks are kept). Copy
+  them off the server from time to time.
+- **Logs:** `cd /opt/argus && docker compose -f docker-compose.yml -f deploy/compose.server.yml logs --tail 100 api`.
+- **A domain later:** point its DNS at the server, set `ARGUS_HOST`, `FRONTEND_URL` and `BASE_URL`
+  in `/opt/argus/.env`, and run `deploy/update.sh`. Google may refuse an sslip.io address as an
+  OAuth redirect when you connect Gmail; a domain of your own is then the way.
+
+The pieces are in `deploy/`: `compose.server.yml` adds [Caddy](https://caddyserver.com), which gets
+and renews the HTTPS certificate by itself; `install.sh`, `update.sh` and `backup.sh` do the rest.
+
+### Your own setup
+
 - Put a reverse proxy with TLS in front of the web app (the only published port) and set
   `ENV=prod`, `FRONTEND_URL=https://<host>` and `BASE_URL=https://<host>/api`.
 - If that proxy sets `X-Forwarded-For` (nginx, Caddy and Traefik can), set `TRUST_PROXY=true`.
@@ -486,5 +529,9 @@ Not verified:
 - The Mac app on a person's Mac: the first start through Open Anyway, the microphone, and macOS
   12 to 14. The build checks that nothing in the app asks for a newer macOS than 12, but it only
   ever ran on macOS 15.
+- The server installer (`deploy/install.sh`) on a real rented server: its scripts were checked
+  for syntax and the combined compose file was checked by `docker compose config`, but no server
+  was rented, so Docker's installation, the firewall and the HTTPS certificate were not seen
+  working.
 - Screen readers: every screen passes axe's WCAG 2.2 A and AA rules and was built with screen
   readers in mind, but none has been tried with NVDA, JAWS, VoiceOver or TalkBack.

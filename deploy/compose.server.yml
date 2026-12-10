@@ -1,0 +1,29 @@
+# Argus on a rented server: the same services as docker-compose.yml, with Caddy in front for HTTPS.
+# Used by deploy/install.sh and deploy/update.sh:
+#
+#   docker compose -f docker-compose.yml -f deploy/compose.server.yml up -d --build
+#
+# Caddy gets and renews the certificate for ARGUS_HOST by itself (Let's Encrypt) and is the only
+# thing reachable from outside, on ports 80 and 443. The web app stays on the server's loopback.
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      ARGUS_HOST: ${ARGUS_HOST:?Set ARGUS_HOST in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      web:
+        condition: service_started
+
+volumes:
+  caddy_data:
+  caddy_config:

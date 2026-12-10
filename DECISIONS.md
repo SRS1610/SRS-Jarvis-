@@ -681,4 +681,33 @@ missing was an app to open.
   tries end it (on top of the sign-in rate limit). It is stored as a keyed hash, like the link.
 - **HTTPS is required**, because browsers install apps and run service workers only on secure
   addresses. The Mac app listens on the Mac only, so a phone reaches Argus when it is deployed on a
-  server, or the Mac is given an HTTPS address of its own; neither is set up by Argus.
+  server (D52), or the Mac is given an HTTPS address of its own, which Argus does not set up.
+
+
+**D52. A rented server, set up by one script, with an address from sslip.io.** The owner asked
+for Argus hosted on a server, chose a rented server over a home machine or a managed platform, and
+has no domain.
+- **One script on a fresh Ubuntu or Debian server** (`deploy/install.sh`) rather than a managed
+  platform: the six containers already run under Docker Compose, a small server costs a few euros
+  a month, and the data stays on a machine the owner rents and controls. The script installs Docker,
+  opens only SSH, 80 and 443, adds swap on a small server (building the web app needs about 2 GB),
+  writes `.env` with fresh random secrets (root-only, never in the repository), starts Argus and
+  sets up a nightly database backup. Run again, it keeps the settings and secrets.
+- **Caddy in front for HTTPS**, added by `deploy/compose.server.yml` so the plain
+  `docker-compose.yml` stays as it was. Caddy gets and renews the certificate without being asked,
+  and replaces any `X-Forwarded-For` a caller sends with the caller's own address, which is what
+  `TRUST_PROXY=true` needs. The web app is still published on the server's loopback only.
+- **No domain: `<ip-with-dashes>.sslip.io`.** sslip.io answers such names with the IP inside them,
+  so a certificate can be issued for the server at once. It is a public service the owner depends
+  on for the name only (traffic goes straight to the server). A domain of the owner's can replace it
+  later by changing three settings. Google may refuse an sslip.io address as an OAuth redirect; a
+  domain is then needed to connect Gmail.
+- **The branch, not `main`.** All the work is on `claude/jarvis-ai-chief-of-staff-xgq6a9`; `main`
+  holds only the first commit. The script clones that branch (`ARGUS_BRANCH` changes it), and
+  `deploy/update.sh` pulls whatever branch the server is on.
+- **Email is required outside demo mode**, because sign-in is by email; the script stops without a
+  mail server. Demo mode on a server lets anyone with the address in, so the script asks plainly and
+  defaults to no.
+- **Backups hold encrypted data**, so the script tells the owner to keep `.env` (its `MASTER_KEY`)
+  off the server too: a dump without the key cannot be read, and the key without a copy is lost with
+  the server.
