@@ -6,6 +6,7 @@ import logging
 import sys
 import time
 import uuid
+from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
@@ -63,17 +64,31 @@ def setup_tracing(app: Any) -> None:
 
 
 @contextmanager
-def span(name: str, **attrs: Any):
-    """A trace span that is a no-op when OpenTelemetry is not installed."""
+def span(name: str, *, current: bool = True, **attrs: Any) -> Iterator[Any]:
+    """A trace span that is a no-op when OpenTelemetry is not installed.
+
+    Around the body of a streamed response pass current=False. Each step of such a generator runs in
+    its own copy of the context, so a span made "current" on the first step cannot be un-set on the
+    last one: OpenTelemetry then logs "Failed to detach context" for every turn."""
     try:
         from opentelemetry import trace
     except ImportError:  # pragma: no cover
         yield None
         return
-    with trace.get_tracer("jarvis").start_as_current_span(name) as sp:
+    tracer = trace.get_tracer("jarvis")
+    if current:
+        with tracer.start_as_current_span(name) as sp:
+            for k, v in attrs.items():
+                sp.set_attribute(k, v)
+            yield sp
+        return
+    sp = tracer.start_span(name)
+    try:
         for k, v in attrs.items():
             sp.set_attribute(k, v)
         yield sp
+    finally:
+        sp.end()
 
 
 class RequestLogMiddleware:

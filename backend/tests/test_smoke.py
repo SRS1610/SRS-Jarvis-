@@ -44,3 +44,28 @@ def test_a_developers_env_file_is_read_by_the_app_but_never_by_a_test_run(tmp_pa
     assert fresh().retention_days == 1 and fresh().openai_api_key == "sk-from-a-real-env-file"
     monkeypatch.setenv("JARVIS_NO_ENV_FILE", "1")  # what the end-to-end run sets for its API process
     assert fresh().retention_days == 30 and fresh().openai_api_key is None
+
+
+def test_a_comment_after_an_empty_value_is_not_taken_as_the_value(monkeypatch, caplog):
+    """Docker Compose passes `KEY=   # note` on as "# note". It must not become a key or a secret."""
+    from app import config
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "# empty = offline stand-in")
+    monkeypatch.setenv("WHATSAPP_APP_SECRET", "  # verifies every webhook delivery")
+    monkeypatch.setenv("SMTP_URL", "# smtp://user:pass@host:587")
+    monkeypatch.setenv("RETENTION_DAYS", "# days")
+    monkeypatch.setenv("OWNER_NAME", "Sam # the owner")  # a "#" inside a real value is left alone
+    with caplog.at_level("WARNING", logger="jarvis.config"):
+        s = config.get_settings.__wrapped__()
+    assert (s.anthropic_api_key, s.whatsapp_app_secret, s.smtp_url, s.retention_days) == (None, None, None, 30)
+    assert s.owner_name == "Sam # the owner"
+    assert "ANTHROPIC_API_KEY" in caplog.text and "WHATSAPP_APP_SECRET" in caplog.text and "OWNER_NAME" not in caplog.text
+
+
+def test_a_streamed_turn_leaves_no_tracing_error_in_the_log(api, seeded, caplog):
+    """A streamed reply is produced step by step, each step in its own copy of the context. A span that
+    was made "current" around it could not be un-set where it was set, and every turn logged an error."""
+    with caplog.at_level("ERROR"):
+        r = api.post("/chat/stream", json={"text": "What needs my reply today?"})
+    assert r.status_code == 200 and '"type": "done"' in r.text
+    assert [rec.getMessage() for rec in caplog.records if rec.levelname == "ERROR"] == []

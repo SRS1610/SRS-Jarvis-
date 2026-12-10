@@ -47,7 +47,7 @@ def chat_stream(body: ChatIn, owner: Owner = Depends(security.require_owner)) ->
             o = db.get(Owner, owner_id)
             if o is None:
                 return
-            with span("jarvis.turn"):
+            with span("jarvis.turn", current=False):  # a generator: see span()
                 turn = run_turn(db, o, text, conversation_id)
                 for ev in turn:
                     yield f"data: {json.dumps(ev, default=str)}\n\n"

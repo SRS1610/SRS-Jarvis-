@@ -2,11 +2,16 @@
 from __future__ import annotations
 
 import base64
+import logging
 import os
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+log = logging.getLogger("jarvis.config")
 
 
 class Settings(BaseSettings):
@@ -76,6 +81,19 @@ class Settings(BaseSettings):
     redact_before_llm: bool = True
     rate_limit_per_minute: int = 240
     otel_exporter_otlp_endpoint: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _a_comment_is_not_a_value(cls, data: Any) -> Any:
+        """`KEY=   # note` in an env file: Docker Compose hands the note over as the value. Taken at its
+        word, that would be an API key that is not one, or a webhook secret anybody can read in the
+        example file. No real setting starts with "#", so such a value counts as not set."""
+        if not isinstance(data, dict):
+            return data
+        notes = sorted(k for k, v in data.items() if isinstance(v, str) and v.lstrip().startswith("#"))
+        if notes:
+            log.warning("Ignored settings whose value is a comment (put comments on their own line): %s", ", ".join(n.upper() for n in notes))
+        return {k: v for k, v in data.items() if k not in notes}
 
     @property
     def is_prod(self) -> bool:
