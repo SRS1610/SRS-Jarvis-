@@ -50,6 +50,12 @@ export class Jarvis {
     return (await res.json()) as T;
   }
 
+  /** Call the API as the signed-in owner and return whatever it answers, refusals included. */
+  async request(method: Method, path: string, data?: unknown): Promise<{ status: number; body: string }> {
+    const res = await this.page.request.fetch(`/api${path}`, { method, headers: method === "GET" ? {} : this.headers, data });
+    return { status: res.status(), body: await res.text() };
+  }
+
   async actions(status = "all"): Promise<Action[]> {
     return (await this.api<{ actions: Action[] }>("GET", `/actions?status=${status}`)).actions;
   }

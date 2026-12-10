@@ -460,6 +460,13 @@ export interface AuditRow {
   action_id: string | null;
 }
 
+/** How Jarvis reaches the owner by email (SMTP_URL on the server). Never the user name or password. */
+export interface MailStatus {
+  configured: boolean;
+  server: string;
+  from: string;
+}
+
 export interface SessionRow {
   id: string;
   user_agent: string;

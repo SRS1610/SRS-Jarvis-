@@ -235,6 +235,21 @@ follows Meta's documented payload (`id`, `from`, `event`, `direction`, `timestam
 be opened from the build machine to recheck it, and no real number has sent one, so these field
 names are the first thing to check on a live account.
 
+**D46. Email goes to the owner only: sign-in links, one welcome, a test.** The owner asked for an
+email when a new user is created. Jarvis has one owner by design (§1), so that means one welcome,
+when the owner account is new, rather than sign-up for other people, which stays out of scope.
+
+- **Through the owner's own mail server** (`SMTP_URL`, any SMTP provider), not a sending service
+  with its own account and key. Sign-in links, the welcome and the test share one sender.
+- **The welcome carries no sign-in link.** A link that expires in minutes is useless in a welcome
+  read later, and the mailbox then holds no credential. It says where Jarvis is and what to do first.
+- **Sent by the scheduler, not by the request that creates the account**, so a slow or broken mail
+  server never holds up a sign-in. One attempt a day for the first week; a server set up a day
+  later still gets the welcome out, and one that keeps failing is not hammered. Never in demo mode.
+- **Settings → Email** says which server and sender are used (never the user name or password) and
+  sends a test, at most three in ten minutes. A failure is explained in words the owner can act on
+  (wrong password, server unreachable, sender refused) and recorded in the audit log.
+
 ## 6. Interface
 
 **D21. A strict Content-Security-Policy with a per-request nonce.** `frontend/src/proxy.ts` gives

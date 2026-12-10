@@ -16,7 +16,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import learning, planner, sync
+from . import audit, learning, mail, planner, sync
 from .config import get_settings
 from .db import session_scope
 from .models import Connection, JobRun, Notification, Owner, utcnow
@@ -108,6 +108,34 @@ def nightly_learning(db: Session, owner: Owner, now: dt.datetime) -> bool:
     return True
 
 
+WELCOME_WITHIN = dt.timedelta(days=7)
+
+
+def welcome_email(db: Session, owner: Owner, now: dt.datetime) -> bool:
+    """Welcome the owner by email once, soon after the account is created, through their mail server.
+
+    At most one attempt a day, for the first week: a mail server set up later still gets the welcome
+    out, and one that keeps failing is not hammered. Never in demo mode."""
+    if get_settings().demo_mode or not mail.configured() or now - owner.created_at > WELCOME_WITHIN:
+        return False
+    if db.execute(select(JobRun.id).where(JobRun.owner_id == owner.id, JobRun.job == "welcome_sent")).first():
+        return False
+    if not _claim(db, owner, "welcome_try", local_now(owner, now).date()):
+        return False
+    db.commit()
+    try:
+        mail.send(owner.email, *mail.welcome(owner.name, owner.email))
+    except mail.MailError as e:
+        log.warning("welcome email not sent, will try again tomorrow: %s", e)
+        audit.record(db, owner.id, "system", "mail", "welcome_failed", {"reason": str(e)})
+        db.commit()
+        return False
+    db.add(JobRun(owner_id=owner.id, job="welcome_sent", day=owner.created_at.date()))
+    audit.record(db, owner.id, "system", "mail", "welcome_sent", {})
+    db.commit()
+    return True
+
+
 def poll_connections(db: Session, owner: Owner, now: dt.datetime) -> int:
     n = 0
     for conn in db.execute(select(Connection).where(Connection.owner_id == owner.id, Connection.status == "connected")).scalars():
@@ -147,7 +175,8 @@ def tick(now: dt.datetime | None = None) -> dict[str, Any]:
         owner = db.execute(select(Owner).limit(1)).scalar()
         if owner is None:
             return out
-        for name, fn in (("morning_brief", morning_brief), ("energy_checkins", energy_checkins), ("nightly_learning", nightly_learning)):
+        for name, fn in (("welcome_email", welcome_email), ("morning_brief", morning_brief),
+                         ("energy_checkins", energy_checkins), ("nightly_learning", nightly_learning)):
             try:
                 out[name] = fn(db, owner, now)
             except Exception:  # noqa: BLE001 - one failing job must not stop the others

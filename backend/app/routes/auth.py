@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
-from .. import audit, demo, models, security
+from .. import audit, demo, mail, models, security
 from ..actions import action_dict
 from ..config import get_settings
 from ..db import get_db
@@ -211,7 +211,31 @@ class SettingsPatch(BaseModel):
 
 @router.get("/settings")
 def get_settings_route(owner: Owner = Depends(security.require_owner)) -> dict[str, Any]:
-    return {"owner": owner_dict(owner)}
+    return {"owner": owner_dict(owner), "mail": mail_status()}
+
+
+def mail_status() -> dict[str, Any]:
+    """Whether Jarvis can email the owner, and through which server (never its user name or password)."""
+    s = get_settings()
+    return {"configured": mail.configured(), "server": mail.server_label(), "from": s.mail_from if mail.configured() else ""}
+
+
+@router.post("/settings/test-email")
+def test_email(owner: Owner = Depends(security.require_owner), db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Send the owner a test message, so a mail server can be checked before a sign-in link depends on it."""
+    if not mail.configured():
+        raise HTTPException(409, "No mail server is set. Set SMTP_URL, then restart Jarvis.")
+    if not security.limiter.allow(f"owner:{owner.id}", "test-email", 3, window=600):
+        raise HTTPException(429, "Three test emails in ten minutes is enough. Try again later.")
+    try:
+        mail.send(owner.email, *mail.test_message(owner.name))
+    except mail.MailError as e:
+        audit.record(db, owner.id, "owner", "mail", "test_email_failed", {"reason": str(e)})
+        db.commit()
+        raise HTTPException(502, str(e)) from e
+    audit.record(db, owner.id, "owner", "mail", "test_email_sent", {})
+    db.commit()
+    return {"sent": True, "to": owner.email}
 
 
 @router.patch("/settings")

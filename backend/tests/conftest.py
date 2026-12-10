@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
 from app import db as dbmod  # noqa: E402
-from app import demo, models, security, weather  # noqa: E402
+from app import demo, mail, models, security, weather  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.jarvis import llm  # noqa: E402
 
@@ -48,6 +48,11 @@ def _no_network(request: httpx.Request) -> httpx.Response:
     pytest.fail(f"a test tried to reach {request.url.host}")
 
 
+class _NoMailServer:
+    def __init__(self, host: str, *a, **kw) -> None:
+        pytest.fail(f"a test tried to reach the mail server {host}")
+
+
 @pytest.fixture(autouse=True)
 def _fresh(monkeypatch):
     """Every test gets an empty database, default settings and the offline model."""
@@ -59,6 +64,10 @@ def _fresh(monkeypatch):
     # No test reaches the real weather service: one that needs an answer serves a recorded one.
     weather.forget()
     monkeypatch.setattr(weather, "_client", lambda: httpx.Client(transport=httpx.MockTransport(_no_network)))
+    # Nor a real mail server: a test that sends mail uses the `mailbox` fixture in test_mail.py.
+    monkeypatch.setattr(mail.smtplib, "SMTP", _NoMailServer)
+    monkeypatch.setattr(mail.smtplib, "SMTP_SSL", _NoMailServer)
+    monkeypatch.setattr(s, "smtp_url", None)
     models.set_clock_offset(dt.timedelta(0))
     yield
     if not PG_URL:

@@ -6,11 +6,9 @@ import hashlib
 import hmac
 import logging
 import secrets
-import smtplib
 import time
 import urllib.parse
 from collections import defaultdict, deque
-from email.message import EmailMessage
 from typing import Any
 
 from fastapi import Depends, HTTPException, Request, Response
@@ -163,22 +161,12 @@ def start_magic_link(db: Session, email: str) -> None:
 
 
 def _send_mail(to: str, link: str) -> None:
-    s = get_settings()
-    u = urllib.parse.urlsplit(s.smtp_url or "")
-    msg = EmailMessage()
-    msg["From"], msg["To"], msg["Subject"] = s.mail_from, to, "Your Jarvis sign-in link"
-    msg.set_content(f"Open this link to sign in to Jarvis. It works once and expires in {s.magic_link_minutes} minutes.\n\n{link}\n\n"
-                    "If you did not ask for it, ignore this email.")
+    from . import mail
+
     try:
-        cls = smtplib.SMTP_SSL if u.scheme == "smtps" else smtplib.SMTP
-        with cls(u.hostname or "localhost", u.port or (465 if u.scheme == "smtps" else 587), timeout=15) as smtp:
-            if u.scheme == "smtp" and (u.port or 587) != 25:
-                smtp.starttls()
-            if u.username:
-                smtp.login(urllib.parse.unquote(u.username), urllib.parse.unquote(u.password or ""))
-            smtp.send_message(msg)
-    except (OSError, smtplib.SMTPException):
-        log.exception("could not send the sign-in email")
+        mail.send(to, *mail.sign_in_link(link))
+    except mail.MailError as e:
+        log.error("could not send the sign-in email: %s", e)
 
 
 def verify_magic_link(db: Session, token: str) -> Owner | None:

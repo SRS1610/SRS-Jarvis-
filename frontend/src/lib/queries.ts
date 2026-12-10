@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { api, setCsrfToken } from "./api";
 import { useJarvis } from "./jarvis";
 import type {
+  MailStatus,
   ActionsResponse, AuditRow, CalendarResponse, ChatMessage, ConnectionsResponse, Contact, Fact, ItemDetail, ItemsResponse, Me, Metrics,
   Note, Notification, Owner, PendingAction, PlaceMatch, PlanResponse, Prefs, Priority, Review, ReviewResult, SessionRow, SlipReason, Task, Tier,
   VoiceConfig, WeatherResponse, WeatherSource,
@@ -33,6 +34,7 @@ export const keys = {
   contacts: ["contacts"] as const,
   weather: ["weather"] as const,
   places: (q: string) => ["weather-places", q] as const,
+  mail: ["settings-mail"] as const,
 };
 
 /** Everything a confirmed action, a sync or a new plan can change. */
@@ -190,6 +192,11 @@ export function useSessions() {
 
 export function useVoiceConfig(enabled = true) {
   return useQuery({ queryKey: keys.voice, queryFn: () => api<VoiceConfig>("/voice/config"), staleTime: 5 * 60_000, enabled });
+}
+
+/** Whether Jarvis can email the owner, and through which server. */
+export function useMailStatus() {
+  return useQuery({ queryKey: keys.mail, queryFn: async () => (await api<{ mail: MailStatus }>("/settings")).mail });
 }
 
 /** The day's weather at the owner's place. The server keeps each forecast for half an hour. */

@@ -131,6 +131,12 @@ Set `DEMO_MODE=false`, `OWNER_EMAIL` (the only address that can sign in), `OWNER
 `OWNER_TIMEZONE`. Sign-in is by one-time email link: set `SMTP_URL` and `MAIL_FROM`. With no
 `SMTP_URL` and `ENV=dev`, the link is written to the API log instead.
 
+With a mail server set, Jarvis also welcomes you by email once, soon after your account is created
+(no sign-in link in it), and Settings → Email can send a test message to check the server works.
+Jarvis only ever emails you. Most providers want an app password rather than your normal one
+(Gmail: `smtp://you%40gmail.com:<app password>@smtp.gmail.com:587`); write `@` in the user name
+as `%40`.
+
 The providers call Jarvis back, so it needs a public HTTPS address. In the examples below it is
 `https://jarvis.example.com`, with `FRONTEND_URL=https://jarvis.example.com` and
 `BASE_URL=https://jarvis.example.com/api`.
@@ -185,7 +191,7 @@ cannot become a key or a webhook secret.
 | `REDIS_URL` | empty | Enables the worker queue. Empty: the API runs the scheduled jobs itself. Compose sets it. |
 | `MASTER_KEY` | empty | 32 random bytes, base64. Key of the token vault and message encryption. Required in production and by Compose. |
 | `RETENTION_DAYS` | `30` | Message text is deleted after this many days; metadata is kept. Also a setting in the app. |
-| `SMTP_URL`, `MAIL_FROM` | empty, `jarvis@localhost` | Mail server for sign-in links (`smtp://user:pass@host:587` or `smtps://…:465`). |
+| `SMTP_URL`, `MAIL_FROM` | empty, `jarvis@localhost` | Mail server for sign-in links and the welcome (`smtp://user:pass@host:587` or `smtps://…:465`). |
 | `SESSION_DAYS` | `14` | How long a sign-in lasts. |
 | `ANTHROPIC_API_KEY` | empty | Claude API key. Empty: the offline stand-in answers. |
 | `LLM_PROVIDER` | `auto` | `auto`, `anthropic` or `scripted` (the offline stand-in). |
@@ -327,7 +333,7 @@ If the connector needs a new column, change the model and run
 ## Tests and checks
 
 ```bash
-# API: 157 tests. On SQLite 2 are skipped (they need PostgreSQL); CI runs all of them on
+# API: 164 tests. On SQLite 2 are skipped (they need PostgreSQL); CI runs all of them on
 # PostgreSQL 16 + pgvector through the migrations (set TEST_DATABASE_URL to do the same)
 cd backend
 ruff check . && mypy app && pytest
@@ -401,9 +407,9 @@ CI (`.github/workflows/ci.yml`) runs all of the above plus `pip-audit` and `npm 
 
 Verified while building, in demo mode:
 
-- Every check under [Tests and checks](#tests-and-checks) passes: the API's 157 tests on
-  PostgreSQL 16 with pgvector in CI (155 of them also on SQLite), `ruff`, `mypy` and `pip-audit`; the web
-  app's 78 unit tests, type check and lint; and the 126 end-to-end tests (115 in a desktop window,
+- Every check under [Tests and checks](#tests-and-checks) passes: the API's 164 tests on
+  PostgreSQL 16 with pgvector in CI (162 of them also on SQLite), `ruff`, `mypy` and `pip-audit`; the web
+  app's 78 unit tests, type check and lint; and the 127 end-to-end tests (116 in a desktop window,
   11 on an emulated phone).
 - The whole stack under Docker Compose: six containers, PostgreSQL 16 with pgvector, the Alembic
   migrations, the worker and the scheduler, built from this repository's files. The build machine

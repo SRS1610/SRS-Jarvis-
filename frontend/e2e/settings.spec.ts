@@ -119,6 +119,18 @@ test.describe("settings", () => {
     await expect.poll(async () => (await owner(jarvis)).prefs.theme).toBe("dark");
   });
 
+  test("without a mail server the Email section says how to set one, and a test email is refused with a reason", async ({ jarvis, page }) => {
+    await jarvis.open("/settings");
+    const email = page.getByRole("region", { name: "Email" });
+    await expect(email.getByText(/No mail server is set, so Jarvis cannot email you/)).toBeVisible();
+    await expect(email.getByText("SMTP_URL", { exact: true })).toBeVisible();
+    await expect(email.getByRole("button", { name: "Send a test email" })).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Email" })).toHaveAttribute("href", "#email");
+    const refused = await jarvis.request("POST", "/settings/test-email");
+    expect(refused.status).toBe(409);
+    expect(refused.body).toMatch(/No mail server is set/);
+  });
+
   test("the audit log is intact, readable and can be narrowed to one kind of record", async ({ jarvis, page }) => {
     await jarvis.open("/");
     await jarvis.ask("Draft a reply to Maria");
