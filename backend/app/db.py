@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from sqlalchemy import create_engine, event, text
+from sqlalchemy import create_engine, event, select, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -43,6 +43,21 @@ def set_engine(engine: Engine | None) -> None:
     global _engine, _Session
     _engine = engine
     _Session = sessionmaker(engine, expire_on_commit=False) if engine is not None else None
+
+
+def lock_owner(db: Session, owner_id: str) -> None:
+    """Make the rest of this transaction the only one rewriting the owner's derived data.
+
+    The API and the worker can both recompute a day's figures or build the day's plan: the nightly
+    job, "Run the analysis now", the demo seed, the morning brief, a plan asked for in the app. On
+    PostgreSQL two of them at once would both delete, both insert, and one would fail on a unique
+    key (or two plans would each propose the same fix). The owner's row lock, held until the
+    transaction ends, makes them take turns. SQLite allows one writer at a time anyway and has no
+    row locks; there this is a plain read.
+    """
+    from .models import Owner
+
+    db.execute(select(Owner.id).where(Owner.id == owner_id).with_for_update())
 
 
 def init_db() -> None:

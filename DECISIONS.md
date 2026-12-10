@@ -71,6 +71,15 @@ claim a `(job, day)` row first, so several workers or a restart cannot run the m
 and a missed minute is caught up on the next tick. Without `REDIS_URL` the API process runs the same
 tick in a thread, which keeps DEMO mode to one process.
 
+The claim stops a job from running twice, but not the API from doing the same work at the same
+moment: "Run the analysis now", the demo seed and a plan asked for in the app recompute what the
+nightly job and the morning brief compute. Both paths therefore take the owner's row lock first
+(`db.lock_owner`), so they take turns. Found on the Compose stack, where a demo seed failed when
+the scheduler's tick recomputed the same day; eight simultaneous "Run the analysis now" requests
+failed seven times in eight on PostgreSQL before the lock and not at all after it, and four plans
+built at once proposed the same calendar fix four times. `tests/test_concurrency.py` repeats both
+races; it runs on PostgreSQL only, because SQLite lets one writer in at a time anyway.
+
 **D6. Application clock.** All code asks `models.utcnow()` for the time. Tests pin it; DEMO mode can
 start the day at `DEMO_CLOCK` so a visitor at 23:00 still sees a full day ahead.
 

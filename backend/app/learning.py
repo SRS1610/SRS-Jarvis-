@@ -14,6 +14,7 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from .db import lock_owner
 from .models import (
     ActivityEvent,
     CalendarEvent,
@@ -79,6 +80,7 @@ def _put(db: Session, owner: Owner, day: dt.date, name: str, value: float, n: in
 
 def compute_daily_features(db: Session, owner: Owner, day: dt.date) -> dict[str, float]:
     """Nightly job body. Idempotent: recomputes all features for `day`."""
+    lock_owner(db, owner.id)  # the worker and the API can both get here for the same day
     db.execute(delete(DailyFeature).where(DailyFeature.owner_id == owner.id, DailyFeature.day == day))
     tz = tz_of(owner)
     start, end = day_bounds(owner, day)

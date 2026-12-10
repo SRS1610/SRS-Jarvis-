@@ -16,6 +16,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from . import actions, learning
+from .db import lock_owner
 from .models import ActivityEvent, CalendarEvent, Item, Owner, Plan, PlanItem, Task, utcnow
 from .timeutil import at, day_bounds, fmt_local, iso, local_now
 
@@ -230,6 +231,7 @@ def _conflicts(db: Session, owner: Owner, events: list[CalendarEvent], free: Fre
 
 def generate_plan(db: Session, owner: Owner, *, now: dt.datetime | None = None, trigger: str = "on_demand",
                   from_time: dt.datetime | None = None) -> Plan:
+    lock_owner(db, owner.id)  # the morning brief in the worker and a plan asked for in the app take turns
     now = now or utcnow()
     day = local_now(owner, now).date()
     facts = learning.confirmed_params(db, owner)
