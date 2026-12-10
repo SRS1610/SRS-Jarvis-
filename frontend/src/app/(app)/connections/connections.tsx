@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { acts, ConnectGoogle, ConnectTwilio, ConnectWhatsApp, CopyLine, MISSING, OAUTH_ERRORS, Problem, useConnect } from "@/components/jarvis/connect";
-import { useNow, useTz } from "@/components/shell/context";
+import { useNow, useSession, useTz } from "@/components/shell/context";
 import { Page } from "@/components/shell/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -250,6 +250,8 @@ export function Connections() {
   }, [connected, error, router, toast]);
 
   const data = connections.data;
+  // Known from the session, so the note is there from the first paint and the list does not jump.
+  const { demo } = useSession();
   return (
     <Page title="Connections" description="Each connection is your choice. You see exactly what it allows, and you can take it back at any time.">
       {failure ? (
@@ -258,7 +260,7 @@ export function Connections() {
           {failure}
         </p>
       ) : null}
-      {data?.demo_mode ? (
+      {demo ? (
         <p className="hud flex items-start gap-3 px-4 py-3 text-[0.8125rem] text-fg-2">
           <ShieldCheck size={18} className="mt-0.5 shrink-0 text-accent" aria-hidden />
           <span>

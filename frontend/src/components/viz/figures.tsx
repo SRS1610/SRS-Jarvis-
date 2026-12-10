@@ -16,12 +16,37 @@ interface StatTileProps {
   /** Context under the value: what it covers, how many days it is based on. */
   note?: ReactNode;
   delta?: Delta | null;
+  /** The figure is on its way: the same lines, as placeholders, so nothing moves when it arrives. */
+  loading?: boolean;
   className?: string;
 }
 
+const bar = "animate-pulse rounded bg-panel-2";
+
 /** One headline number: a plain label, the value, and what it is measured against. */
-export function StatTile({ label, value, note, delta, className }: StatTileProps) {
+export function StatTile({ label, value, note, delta, loading, className }: StatTileProps) {
   const Arrow = delta?.direction === "up" ? ArrowUpRight : delta?.direction === "down" ? ArrowDownRight : Minus;
+  if (loading) {
+    return (
+      <div className={cn("flex min-w-0 flex-col gap-0.5 rounded-lg border border-line bg-bg-2/60 px-3.5 py-3", className)}>
+        <dt className="text-[0.8125rem] text-fg-2">{label}</dt>
+        <dd className="text-2xl leading-tight">
+          <span className={cn(bar, "inline-block h-[0.8em] w-20 align-baseline")} />
+          <span className="sr-only">Loading</span>
+        </dd>
+        {delta !== undefined ? (
+          <dd aria-hidden className="text-xs">
+            <span className={cn(bar, "inline-block h-[0.8em] w-32 max-w-full")} />
+          </dd>
+        ) : null}
+        {note !== undefined ? (
+          <dd aria-hidden className="text-xs">
+            <span className={cn(bar, "inline-block h-[0.8em] w-24 max-w-full")} />
+          </dd>
+        ) : null}
+      </div>
+    );
+  }
   return (
     <div className={cn("flex min-w-0 flex-col gap-0.5 rounded-lg border border-line bg-bg-2/60 px-3.5 py-3", className)}>
       <dt className="text-[0.8125rem] text-fg-2">{label}</dt>
@@ -37,9 +62,9 @@ export function StatTile({ label, value, note, delta, className }: StatTileProps
   );
 }
 
-export function StatRow({ children, className, label }: { children: ReactNode; className?: string; label: string }) {
+export function StatRow({ children, className, label, busy }: { children: ReactNode; className?: string; label: string; busy?: boolean }) {
   return (
-    <dl aria-label={label} className={cn("grid grid-cols-2 gap-2 @2xl:grid-cols-4", className)}>
+    <dl aria-label={label} aria-busy={busy || undefined} className={cn("grid grid-cols-2 gap-2 @2xl:grid-cols-4", className)}>
       {children}
     </dl>
   );

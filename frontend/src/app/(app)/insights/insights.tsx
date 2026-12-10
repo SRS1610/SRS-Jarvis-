@@ -62,7 +62,10 @@ function series(trend: MetricDay[], key: Exclude<keyof MetricDay, "day">): numbe
   return trend.map((d) => d[key]).filter((v): v is number => v !== null);
 }
 
-function Figures({ trend, stale }: { trend: MetricDay[]; stale: boolean }) {
+/** Every tile says how it compares, so the row is the same height whatever the data. */
+const TOO_FEW: Delta = { direction: "flat", good: null, text: "Too few days to compare yet" };
+
+function Figures({ trend, stale, loading }: { trend: MetricDay[]; stale: boolean; loading?: boolean }) {
   const adherence = series(trend, "plan_adherence");
   const priorities = series(trend, "priorities_completed");
   const latency = series(trend, "reply_latency_minutes");
@@ -73,23 +76,30 @@ function Figures({ trend, stale }: { trend: MetricDay[]; stale: boolean }) {
     return m === null ? "No data yet" : show(m);
   };
   return (
-    <StatRow label="Averages for the selected range" className={cn("transition-opacity", stale && "opacity-60")}>
-      <StatTile label="Plan adherence" value={value(adherence, percent)} note={days(adherence.length)} delta={change(adherence, "up", 0.02, (d) => `${Math.round(d * 100)} points`)} />
+    <StatRow label="Averages for the selected range" className={cn("transition-opacity", stale && "opacity-60")} busy={loading}>
       <StatTile
+        loading={loading}
+        label="Plan adherence"
+        value={value(adherence, percent)}
+        note={days(adherence.length)}
+        delta={change(adherence, "up", 0.02, (d) => `${Math.round(d * 100)} points`) ?? TOO_FEW}
+      />
+      <StatTile
+        loading={loading}
         label="Priorities completed"
         value={value(priorities, (m) => `${m.toFixed(1)} of 3`)}
         note="Per day, out of the top three"
-        delta={change(priorities, "up", 0.15, (d) => d.toFixed(1))}
+        delta={change(priorities, "up", 0.15, (d) => d.toFixed(1)) ?? TOO_FEW}
       />
-      <StatTile label="Time to reply" value={value(latency, duration)} note="Median per day, all contacts" delta={change(latency, "down", 5, duration)} />
-      <StatTile label="Deep work" value={value(deep, duration)} note="Per day" delta={change(deep, "up", 5, duration)} />
+      <StatTile loading={loading} label="Time to reply" value={value(latency, duration)} note="Median per day, all contacts" delta={change(latency, "down", 5, duration) ?? TOO_FEW} />
+      <StatTile loading={loading} label="Deep work" value={value(deep, duration)} note="Per day" delta={change(deep, "up", 5, duration) ?? TOO_FEW} />
     </StatRow>
   );
 }
 
-function Trends({ trend, stale }: { trend: MetricDay[]; stale: boolean }) {
+function Trends({ trend, stale, loading }: { trend: MetricDay[]; stale: boolean; loading?: boolean }) {
   const points = (key: Exclude<keyof MetricDay, "day">) => trend.map((d) => ({ day: d.day, value: d[key] }));
-  const shared = { dayLabel: keyDay, shortDay: keyDate, stale };
+  const shared = { dayLabel: keyDay, shortDay: keyDate, stale, loading };
   return (
     <div className="grid gap-4 @2xl:grid-cols-2">
       <TrendChart
@@ -530,22 +540,11 @@ export function Insights() {
 
       {metrics.isError ? (
         <ErrorNote error={metrics.error} retry={() => void metrics.refetch()} />
-      ) : metrics.isPending ? (
-        <>
-          <div className="grid grid-cols-2 gap-2 @2xl:grid-cols-4">
-            {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-[5.5rem]" />
-            ))}
-          </div>
-          <div className="grid gap-4 @2xl:grid-cols-2">
-            <Skeleton className="h-60" />
-            <Skeleton className="h-60" />
-          </div>
-        </>
       ) : (
+        // While the days load, the same tiles and charts are there as placeholders of the same size.
         <>
-          <Figures trend={trend} stale={stale} />
-          <Trends trend={trend} stale={stale} />
+          <Figures trend={trend} stale={stale} loading={metrics.isPending} />
+          <Trends trend={trend} stale={stale} loading={metrics.isPending} />
         </>
       )}
 

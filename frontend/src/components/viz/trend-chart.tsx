@@ -39,6 +39,8 @@ interface TrendChartProps {
   valueHeader: string;
   /** New data is on its way: keep the last render, dimmed. */
   stale?: boolean;
+  /** No data has arrived yet: the frame and its title, with a placeholder as tall as the plot. */
+  loading?: boolean;
   className?: string;
 }
 
@@ -56,7 +58,7 @@ interface Mark {
 
 /** A single-series trend with a hover and keyboard readout and a table twin. */
 export function TrendChart(props: TrendChartProps) {
-  const { title, caption, form, format, dayLabel, shortDay, valueHeader, stale, className } = props;
+  const { title, caption, form, format, dayLabel, shortDay, valueHeader, stale, loading, className } = props;
   const id = useId();
   const [attach, size] = useSize<HTMLDivElement>();
   const [table, setTable] = useState(false);
@@ -116,13 +118,14 @@ export function TrendChart(props: TrendChartProps) {
     <figure className={cn("hud flex min-w-0 flex-col", className)} aria-labelledby={`${id}-title`}>
       <figcaption className="flex items-start justify-between gap-3 px-4 pt-3.5">
         <div className="min-w-0">
-          <h3 id={`${id}-title`} className="font-medium text-fg">{title}</h3>
+          <h2 id={`${id}-title`} className="font-medium text-fg">{title}</h2>
           <p id={`${id}-caption`} className="text-xs text-fg-3">{caption}</p>
         </div>
         <Button
           variant="ghost"
           size="sm"
           aria-pressed={table}
+          disabled={loading}
           onClick={() => setTable((t) => !t)}
           className="-mr-2 -mt-1 shrink-0"
         >
@@ -132,8 +135,13 @@ export function TrendChart(props: TrendChartProps) {
         </Button>
       </figcaption>
 
-      {observed.length === 0 ? (
-        <p className="px-4 py-10 text-center text-sm text-fg-3">No days observed yet. This fills in as you use your plan.</p>
+      {loading ? (
+        // As tall as the plot, margins included, so the page does not move when the days arrive.
+        <div aria-hidden className="mx-4 mb-2 mt-1 animate-pulse rounded-md bg-panel-2" style={{ height: HEIGHT }} />
+      ) : observed.length === 0 ? (
+        <p className="mx-4 mb-2 mt-1 flex items-center justify-center text-center text-sm text-fg-3" style={{ minHeight: HEIGHT }}>
+          No days observed yet. This fills in as you use your plan.
+        </p>
       ) : table ? (
         <div className={cn("mx-4 mb-4 mt-2 max-h-56 overflow-y-auto rounded-md border border-line", stale && "opacity-60")} tabIndex={0} role="region" aria-label={`${title} by day`}>
           <table className="w-full text-sm">

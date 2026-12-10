@@ -14,7 +14,8 @@ import { useMe } from "@/lib/queries";
 
 const IDLE = { state: "idle" } as const;
 
-export function Login() {
+/** `demo`: what the server already knows about demo mode (null when the API did not answer in time). */
+export function Login({ demo }: { demo: boolean | null }) {
   const me = useMe();
   const router = useRouter();
   const client = useQueryClient();
@@ -106,7 +107,7 @@ export function Login() {
           </form>
         )}
 
-        {me.data?.demo_mode ? (
+        {(me.data?.demo_mode ?? demo) ? (
           <section aria-labelledby="demo-h" className="rounded-xl border border-dashed border-line-strong px-5 py-5">
             <div className="flex items-center gap-2">
               <h2 id="demo-h" className="text-base font-semibold">

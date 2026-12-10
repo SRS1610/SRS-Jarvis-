@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { API_ORIGIN as API } from "@/lib/server/api-origin";
 
 // Same-origin gateway to the Jarvis API. The browser only ever talks to this app's origin, so
 // the session cookie stays first-party, the CSP can say connect-src 'self', and the API needs
@@ -6,7 +7,6 @@ import type { NextRequest } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-const API = (process.env.API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const SKIP_REQUEST = new Set(["connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade", "host", "content-length", "accept-encoding"]);
 const SKIP_RESPONSE = new Set(["connection", "keep-alive", "transfer-encoding", "content-encoding", "content-length", "set-cookie"]);
 
