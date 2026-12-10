@@ -90,22 +90,22 @@ quit
 cp -R "$DATA/logs" "$EVIDENCE/"
 security delete-generic-password -s "Argus ($DATA)" -a master-key >/dev/null 2>&1 || true
 
-echo "== Moving over from Jarvis: the old settings, database and keychain item are taken over"
-FIRST="$DATA"
+echo "== Moving over from Jarvis: the old settings and database are taken over"
+# A keychain item made here by the security tool belongs to another program, so reading it from Argus
+# makes macOS ask for the password, and nobody is there to answer. Taking over Jarvis's key is left
+# to the launcher's own code; this checks the files, which is what a person upgrading would lose.
 DATA="$WORK/from-jarvis"
 mkdir -p -m 700 "$DATA"
-cp "$FIRST/argus.db" "$DATA/jarvis.db"
+sqlite3 "$DATA/jarvis.db" "create table kept_from_jarvis (note text); insert into kept_from_jarvis values ('hello');" ||
+  fail "Could not make a Jarvis database to move over."
 { cat "$APP/Contents/Resources/argus.env"; echo "# kept from Jarvis"; } > "$DATA/jarvis.env"
 chmod 600 "$DATA/jarvis.env"
-security add-generic-password -A -s "Jarvis ($DATA)" -a master-key -w "$(head -c 32 /dev/urandom | base64)" ||
-  fail "Could not make a keychain item to move over."
 start
 [ -f "$DATA/argus.db" ] && [ ! -e "$DATA/jarvis.db" ] || fail "The Jarvis database was not moved to argus.db."
+[ "$(sqlite3 "$DATA/argus.db" "select note from kept_from_jarvis")" = hello ] || fail "The moved database lost what Jarvis kept."
 grep -q "kept from Jarvis" "$DATA/argus.env" && [ ! -e "$DATA/jarvis.env" ] || fail "The Jarvis settings were not moved to argus.env."
-security find-generic-password -s "Argus ($DATA)" -a master-key >/dev/null || fail "The Jarvis key was not kept as Argus's key."
 MOVED=$(curl -sf -c "$JAR" -X POST "$WEB/api/auth/demo" -H "Origin: $WEB" -o /dev/null -w '%{http_code}') || fail "Sign-in after moving over failed."
 [ "$MOVED" = 200 ] || fail "Sign-in after moving over answered $MOVED."
 quit
 security delete-generic-password -s "Argus ($DATA)" -a master-key >/dev/null 2>&1 || true
-security delete-generic-password -s "Jarvis ($DATA)" -a master-key >/dev/null 2>&1 || true
-echo "Argus opened, answered, quit cleanly, opened again, and took over what Jarvis left."
+echo "Argus opened, answered, quit cleanly, opened again, and took over the files Jarvis left."

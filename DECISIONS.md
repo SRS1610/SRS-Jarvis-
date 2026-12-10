@@ -606,7 +606,9 @@ A.R.G.U.S.; the files are now `argus-portrait*.webp`, so no browser keeps showin
   Support/Jarvis` to `Application Support/Argus`, `jarvis.env` to `argus.env` and `jarvis.db` to
   `argus.db`, and keeps the key from the keychain item "Jarvis" under "Argus", so saved connections
   stay readable. macOS asks once whether Argus may use the "Jarvis" item. The smoke test on every
-  build checks this move with a made-up Jarvis folder and key. `JARVIS_EFFORT` and
+  build checks the move of the files with a made-up Jarvis folder. It cannot check the key: a
+  keychain item it makes belongs to another program, so macOS asks for the password, and on a build
+  machine nobody answers. `JARVIS_EFFORT` and
   `JARVIS_MAX_TOKENS` still work as the old names of `ARGUS_EFFORT` and `ARGUS_MAX_TOKENS`.
 - **What keeps the old name, on purpose.** Names no person sees, whose change would sign the owner
   out, lose data or break a running install: the session, CSRF and OAuth cookies (`jarvis_*`), the
