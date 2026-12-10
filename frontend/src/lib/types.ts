@@ -1,4 +1,4 @@
-// Shapes of the Jarvis API, as the backend returns them.
+// Shapes of the Argus API, as the backend returns them.
 
 export type Source = "gmail" | "whatsapp" | "sms" | "calendar";
 export type Tier = "vip" | "team" | "other";
@@ -36,7 +36,7 @@ export interface Prefs {
   confirmed_channels: string[];
   onboarding_step: number;
   onboarded: boolean;
-  /** Jarvis's face: the built-in portrait, or the owner's own picture drawn in its style. */
+  /** Argus's face: the built-in portrait, or the owner's own picture drawn in its style. */
   face?: "builtin" | "photo";
   /** Set by the server when a picture is saved; part of its address, so a new one is never served stale. */
   face_version?: string;
@@ -206,7 +206,7 @@ export interface Priority {
   status: string;
 }
 
-/** A slot in the day: a meeting from the calendar, or a block Jarvis planned. */
+/** A slot in the day: a meeting from the calendar, or a block Argus planned. */
 export interface Block {
   kind: "meeting" | "deep" | "admin" | "comms" | "replies" | string;
   title: string;
@@ -274,7 +274,7 @@ export interface Plan {
   reply_waiting?: number;
   prep: Prep[];
   conflicts: Conflict[];
-  /** The one step Jarvis suggests starting with. Which id is set depends on the kind. */
+  /** The one step Argus suggests starting with. Which id is set depends on the kind. */
   first_action: {
     kind: "resolve_conflict" | "reply" | "start_block" | "none" | (string & {});
     label: string;
@@ -318,7 +318,7 @@ export interface ReviewEntry {
   actual_minutes: number | null;
 }
 
-/** What Jarvis proposes once the owner has said why things slipped. */
+/** What Argus proposes once the owner has said why things slipped. */
 export interface ReviewResult {
   submitted_at: string;
   slip_counts: Record<string, number>;
@@ -447,7 +447,7 @@ export interface Task {
   created_at: string;
 }
 
-/** Something the owner asked Jarvis to note. */
+/** Something the owner asked Argus to note. */
 export interface Note {
   id: string;
   text: string;
@@ -464,7 +464,7 @@ export interface AuditRow {
   action_id: string | null;
 }
 
-/** How Jarvis reaches the owner by email (SMTP_URL on the server). Never the user name or password. */
+/** How Argus reaches the owner by email (SMTP_URL on the server). Never the user name or password. */
 export interface MailStatus {
   configured: boolean;
   server: string;

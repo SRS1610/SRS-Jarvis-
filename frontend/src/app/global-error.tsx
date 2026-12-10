@@ -24,10 +24,10 @@ export default function GlobalError({ error, retry }: { error: unknown; retry: (
   return (
     <html lang="en" data-theme="dark" className={`${GeistSans.variable} ${GeistMono.variable}`}>
       <body>
-        <title>Something went wrong · Jarvis</title>
+        <title>Something went wrong · Argus</title>
         <main id="main" role="alert" className="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
           <p className="label">Something went wrong</p>
-          <h1 className="text-xl font-semibold">Jarvis could not start</h1>
+          <h1 className="text-xl font-semibold">Argus could not start</h1>
           <p className="max-w-md text-sm text-fg-2">Try again in a moment. Nothing is sent or changed without your confirmation, whether this page works or not.</p>
           <button type="button" onClick={retry} className="inline-flex h-10 items-center justify-center rounded-md bg-accent px-4 text-sm font-medium text-accent-ink hover:brightness-110">
             Try again

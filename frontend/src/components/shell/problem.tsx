@@ -14,7 +14,7 @@ function reference(error: unknown): string | null {
 
 /**
  * What a screen shows when it fails to draw. It says what happened and what to do next, and
- * makes no claim about the owner's data: anything Jarvis proposed is still waiting for a
+ * makes no claim about the owner's data: anything Argus proposed is still waiting for a
  * confirmation, and that is shown by the app itself once the screen is back.
  */
 export function Problem({ error, retry, fullPage }: { error: unknown; retry: () => void; fullPage?: boolean }) {

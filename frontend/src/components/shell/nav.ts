@@ -18,4 +18,4 @@ export const NAV: NavItem[] = [
 
 export const isActive = (pathname: string, href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
 
-export const pageTitle = (pathname: string) => NAV.find((n) => isActive(pathname, n.href))?.label ?? "Jarvis";
+export const pageTitle = (pathname: string) => NAV.find((n) => isActive(pathname, n.href))?.label ?? "Argus";

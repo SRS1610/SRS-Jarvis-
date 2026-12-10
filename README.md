@@ -1,11 +1,11 @@
-# Jarvis
+# Argus
 
-A private AI chief-of-staff for one owner. Jarvis reads your email, calendar and messages, plans
+A private AI chief-of-staff for one owner. Argus reads your email, calendar and messages, plans
 your day, learns how you work, and talks with you through an animated avatar. It drafts; it never
 sends. Every message, invite reply and calendar change is a card that waits for your Confirm.
 
 - **One owner.** No sign-up, no teams. Every connection is opt-in, shows what it allows, and can be revoked.
-- **Voice first, text always.** Everything Jarvis says is also shown as captions and kept as text.
+- **Voice first, text always.** Everything Argus says is also shown as captions and kept as text.
 - **Draft first.** The model can only propose. Sending happens in one place, after your confirmation, and is written to an audit log.
 - **Learning with consent.** Patterns are suggested with their evidence. Only the ones you accept shape a plan.
 
@@ -15,7 +15,7 @@ Why things are built the way they are is recorded in [DECISIONS.md](DECISIONS.md
 
 1. [Try it in demo mode](#try-it-in-demo-mode)
 2. [Run it with Docker Compose](#run-it-with-docker-compose)
-3. [Jarvis for Mac](#jarvis-for-mac)
+3. [Argus for Mac](#jarvis-for-mac)
 4. [Connect real accounts](#connect-real-accounts)
 5. [Environment variables](#environment-variables)
 6. [Architecture](#architecture)
@@ -63,7 +63,7 @@ Things to try: hold Space and say "What needs my reply today?", press `/` for th
 Without an `ANTHROPIC_API_KEY` the conversation is answered by an offline, rule-based stand-in that
 uses the same tools and the same confirmation path. It understands the requests on the quick chips
 and a few more: draft a reply to someone, decline a meeting, "note that …", questions about the
-calendar and about what Jarvis has learned.
+calendar and about what Argus has learned.
 With a key, Claude answers.
 
 ## Run it with Docker Compose
@@ -84,45 +84,49 @@ pgvector, and Redis. Only the web app is published, on `127.0.0.1:3000` by defau
 Keep a copy of `MASTER_KEY` somewhere safe. It encrypts the stored tokens and message text; without
 it they cannot be read.
 
-## Jarvis for Mac
+## Argus for Mac
 
-A Mac app that runs the whole of Jarvis on your own computer, with nothing else to install. It needs
+A Mac app that runs the whole of Argus on your own computer, with nothing else to install. It needs
 macOS 12 or later.
 
-1. Open this repository's **Releases** page and the release **Jarvis for Mac (latest build)**.
-   Download `Jarvis-…-apple-silicon.dmg` for a Mac with an M1 to M4 chip, or `Jarvis-…-intel.dmg`
+1. Open this repository's **Releases** page and the release **Argus for Mac (latest build)**.
+   Download `Argus-…-apple-silicon.dmg` for a Mac with an M1 to M4 chip, or `Argus-…-intel.dmg`
    for an Intel Mac. Apple menu → About This Mac shows which one you have.
-2. Open the disk image and drag **Jarvis** onto **Applications**.
-3. Open Jarvis from Applications. The first time, macOS says it cannot check the app, because it is
+2. Open the disk image and drag **Argus** onto **Applications**.
+3. Open Argus from Applications. The first time, macOS says it cannot check the app, because it is
    not notarised by Apple. Choose **Done**, open System Settings → Privacy & Security, scroll down
-   to the message about Jarvis and choose **Open Anyway**. You need to do this once.
-4. A small Jarvis window appears and, after a few seconds, your browser opens
+   to the message about Argus and choose **Open Anyway**. You need to do this once.
+4. A small Argus window appears and, after a few seconds, your browser opens
    <http://localhost:3765>. Choose **Open the demo workspace** to try it.
 
-Jarvis opens in Google Chrome if you have it, because Chrome's speech recognition is what lets you
-talk to Jarvis without a speech key. Hold Space, or click the microphone, and allow the microphone
+**Coming from Jarvis** (Argus's old name): quit Jarvis, install Argus as above and open it. On its
+first start Argus takes over Jarvis's data folder, settings and key; when macOS asks whether Argus
+may use the "Jarvis" keychain item, choose **Always Allow**. Then move the old Jarvis app to the Bin.
+
+Argus opens in Google Chrome if you have it, because Chrome's speech recognition is what lets you
+talk to Argus without a speech key. Hold Space, or click the microphone, and allow the microphone
 when Chrome asks. Other browsers work for everything else.
 
-- **Settings:** the Jarvis menu → **Edit Settings…** opens the settings file. It starts in demo
+- **Settings:** the Argus menu → **Edit Settings…** opens the settings file. It starts in demo
   mode, with made-up weather; set `WEATHER_PROVIDER=open-meteo` for the real weather. To use your own accounts set `DEMO_MODE=false` and the values described under
-  [Connect real accounts](#connect-real-accounts), save, then choose **Restart Jarvis**. For Google,
+  [Connect real accounts](#connect-real-accounts), save, then choose **Restart Argus**. For Google,
   register `http://localhost:3765/api/connections/google/callback` as the redirect URI. Without
-  `SMTP_URL`, your sign-in link is written to the log (Jarvis menu → **Show Logs**, `api.log`).
+  `SMTP_URL`, your sign-in link is written to the log (Argus menu → **Show Logs**, `api.log`).
 - **Your data** stays on this Mac: the database and the settings file are in
-  `~/Library/Application Support/Jarvis`, the logs in `~/Library/Logs/Jarvis`. The master key that
-  encrypts tokens and message text is in your login keychain, as **Jarvis master key**. Back it up with the
+  `~/Library/Application Support/Argus`, the logs in `~/Library/Logs/Argus`. The master key that
+  encrypts tokens and message text is in your login keychain, as **Argus master key**. Back it up with the
   database if you move to another Mac.
-- **While it runs:** Jarvis listens on this Mac only (127.0.0.1) and stops when you quit it (⌘Q).
+- **While it runs:** Argus listens on this Mac only (127.0.0.1) and stops when you quit it (⌘Q).
   Closing the window leaves it running; click the Dock icon to bring the window back. The morning
-  brief and the other scheduled jobs run only while Jarvis is open and the Mac is awake.
+  brief and the other scheduled jobs run only while Argus is open and the Mac is awake.
 - **What a Mac at home cannot do:** receive webhooks. WhatsApp, SMS through Twilio and Gmail's push
   notifications need a public HTTPS address to call. Gmail and Google Calendar still sync, by
-  checking every five minutes. For WhatsApp and SMS, deploy Jarvis on a server
+  checking every five minutes. For WhatsApp and SMS, deploy Argus on a server
   ([Deploying](#deploying)).
 
 To build it yourself on a Mac with Xcode's command line tools, Node.js 22 and
 [uv](https://docs.astral.sh/uv/): `packaging/macos/build.sh 0.1.0`, then
-`packaging/macos/smoke-test.sh dist/macos/Jarvis-0.1.0-*.dmg` to try the result. The
+`packaging/macos/smoke-test.sh dist/macos/Argus-0.1.0-*.dmg` to try the result. The
 `Mac app` workflow does both on GitHub's Macs for every change and updates the release.
 
 ## Connect real accounts
@@ -131,23 +135,23 @@ Set `DEMO_MODE=false`, `OWNER_EMAIL` (the only address that can sign in), `OWNER
 `OWNER_TIMEZONE`. Sign-in is by one-time email link: set `SMTP_URL` and `MAIL_FROM`. With no
 `SMTP_URL` and `ENV=dev`, the link is written to the API log instead.
 
-With a mail server set, Jarvis also welcomes you by email once, soon after your account is created
+With a mail server set, Argus also welcomes you by email once, soon after your account is created
 (no sign-in link in it), and Settings → Email can send a test message to check the server works.
-Jarvis only ever emails you. Most providers want an app password rather than your normal one
+Argus only ever emails you. Most providers want an app password rather than your normal one
 (Gmail: `smtp://you%40gmail.com:<app password>@smtp.gmail.com:587`); write `@` in the user name
 as `%40`.
 
-The providers call Jarvis back, so it needs a public HTTPS address. In the examples below it is
-`https://jarvis.example.com`, with `FRONTEND_URL=https://jarvis.example.com` and
-`BASE_URL=https://jarvis.example.com/api`.
+The providers call Argus back, so it needs a public HTTPS address. In the examples below it is
+`https://argus.example.com`, with `FRONTEND_URL=https://argus.example.com` and
+`BASE_URL=https://argus.example.com/api`.
 
 | Service | What to set up | Where it goes |
 |---|---|---|
 | **Claude** | An Anthropic API key. | `ANTHROPIC_API_KEY` |
-| **Google** (Gmail + Calendar) | A Google Cloud project with the Gmail API and Calendar API enabled, and an OAuth client of type "Web application" whose redirect URI is `https://jarvis.example.com/api/connections/google/callback`. | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
-| Gmail push (optional) | A Pub/Sub topic with a push subscription to `https://jarvis.example.com/api/webhooks/gmail?token=<GOOGLE_WEBHOOK_TOKEN>`. Without it Jarvis polls every five minutes. | `GOOGLE_PUBSUB_TOPIC`, `GOOGLE_WEBHOOK_TOKEN` |
-| **WhatsApp Business** | A Meta app with the WhatsApp Business Cloud API and a business phone number. Webhook callback `https://jarvis.example.com/api/webhooks/whatsapp`, subscribed to `messages`, and to `calls` if you want to see calls (calling must be switched on for the number). | `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`; the access token and phone number ID are entered on the Connections page |
-| **SMS** | A Twilio number whose "a message comes in" webhook is `https://jarvis.example.com/api/webhooks/twilio/sms` (POST). | Account SID, auth token and number are entered on the Connections page |
+| **Google** (Gmail + Calendar) | A Google Cloud project with the Gmail API and Calendar API enabled, and an OAuth client of type "Web application" whose redirect URI is `https://argus.example.com/api/connections/google/callback`. | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
+| Gmail push (optional) | A Pub/Sub topic with a push subscription to `https://argus.example.com/api/webhooks/gmail?token=<GOOGLE_WEBHOOK_TOKEN>`. Without it Argus polls every five minutes. | `GOOGLE_PUBSUB_TOPIC`, `GOOGLE_WEBHOOK_TOKEN` |
+| **WhatsApp Business** | A Meta app with the WhatsApp Business Cloud API and a business phone number. Webhook callback `https://argus.example.com/api/webhooks/whatsapp`, subscribed to `messages`, and to `calls` if you want to see calls (calling must be switched on for the number). | `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`; the access token and phone number ID are entered on the Connections page |
+| **SMS** | A Twilio number whose "a message comes in" webhook is `https://argus.example.com/api/webhooks/twilio/sms` (POST). | Account SID, auth token and number are entered on the Connections page |
 | **Weather** (optional) | Nothing: Open-Meteo needs no key. Choose your town in Settings → Weather. Its free service is for non-commercial use; a paid Open-Meteo plan is not supported yet. | `WEATHER_PROVIDER` |
 | **Voice** (optional) | ElevenLabs or OpenAI for speech, Deepgram or OpenAI for transcription. Without keys the browser's own voices and speech recognition are used. | `ELEVENLABS_API_KEY`, `OPENAI_API_KEY`, `DEEPGRAM_API_KEY` |
 
@@ -161,7 +165,7 @@ account through unofficial libraries is not supported and will not be.
 
 Calls work the same way. With calling switched on for the business number and the webhook
 subscribed to `calls`, every call that ends appears in the inbox with a phone icon. A missed call waits
-in the reply queue, and "Who called me today?" gets a count and a list. Jarvis does not see calls to
+in the reply queue, and "Who called me today?" gets a count and a list. Argus does not see calls to
 a personal WhatsApp or to an ordinary phone line, and it cannot place or answer a call.
 
 ## Environment variables
@@ -181,7 +185,7 @@ cannot become a key or a webhook secret.
 | `DEMO_MODE` | `false` (`true` in `.env.example`) | Made-up data, simulated sends, one-click sign-in. |
 | `DEMO_CLOCK` | unset | Demo only: the local time the demo day starts at, so a full day lies ahead. |
 | `OWNER_EMAIL`, `OWNER_NAME`, `OWNER_TIMEZONE` | `owner@example.com`, `Owner`, `Asia/Manila` | The one owner. Only this address can sign in. |
-| `FRONTEND_URL` | `http://localhost:3000` | Where the browser opens Jarvis. Requests from other origins are refused. |
+| `FRONTEND_URL` | `http://localhost:3000` | Where the browser opens Argus. Requests from other origins are refused. |
 | `BASE_URL` | `http://localhost:8000` (`http://localhost:3000/api` in `.env.example`) | The API as the outside world reaches it: prefix of the Google redirect URI and the webhook addresses. |
 | `API_URL` | `http://127.0.0.1:8000` | Read by the web app: where it sends `/api/*`. |
 | `NEXT_PUBLIC_API_WS_URL` | empty | `wss://…` address of the API, only for Deepgram live transcription. Read when the web app is built. |
@@ -191,12 +195,12 @@ cannot become a key or a webhook secret.
 | `REDIS_URL` | empty | Enables the worker queue. Empty: the API runs the scheduled jobs itself. Compose sets it. |
 | `MASTER_KEY` | empty | 32 random bytes, base64. Key of the token vault and message encryption. Required in production and by Compose. |
 | `RETENTION_DAYS` | `30` | Message text is deleted after this many days; metadata is kept. Also a setting in the app. |
-| `SMTP_URL`, `MAIL_FROM` | empty, `jarvis@localhost` | Mail server for sign-in links and the welcome (`smtp://user:pass@host:587` or `smtps://…:465`). |
+| `SMTP_URL`, `MAIL_FROM` | empty, `argus@localhost` | Mail server for sign-in links and the welcome (`smtp://user:pass@host:587` or `smtps://…:465`). |
 | `SESSION_DAYS` | `14` | How long a sign-in lasts. |
 | `ANTHROPIC_API_KEY` | empty | Claude API key. Empty: the offline stand-in answers. |
 | `LLM_PROVIDER` | `auto` | `auto`, `anthropic` or `scripted` (the offline stand-in). |
 | `SMART_MODEL`, `FAST_MODEL` | `claude-opus-5-5`, `claude-haiku-5-5` | Conversation and drafting; triage. |
-| `JARVIS_EFFORT` | `low` | `low`, `medium` or `high`. Low favours a fast first spoken word. |
+| `ARGUS_EFFORT` | `low` | `low`, `medium` or `high`. Low favours a fast first spoken word. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | empty | OAuth client for Gmail and Calendar. |
 | `GOOGLE_PUBSUB_TOPIC`, `GOOGLE_WEBHOOK_TOKEN` | empty | Gmail and Calendar push. Optional. |
 | `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` | empty | Verify every WhatsApp webhook delivery and the subscription handshake. |
@@ -214,7 +218,7 @@ cannot become a key or a webhook secret.
 flowchart TB
   owner(["Owner's browser"])
 
-  subgraph jarvis ["Jarvis"]
+  subgraph jarvis ["Argus"]
     web["Web app (Next.js)<br/>interface, avatar, voice<br/>passes /api/* to the API"]
     api["API (FastAPI)<br/>sign-in, tools, planner,<br/>pending actions, audit log"]
     redis[("Redis<br/>job queue")]
@@ -248,7 +252,7 @@ redirect and the provider webhooks.
 **How a side effect happens.** This is the rule the product rests on.
 
 1. You ask for something. The API runs a tool-use loop against Claude with nine tools: get
-   today's brief, build a new plan for the day (Jarvis's own suggestion, nothing is sent or moved),
+   today's brief, build a new plan for the day (Argus's own suggestion, nothing is sent or moved),
    search the inbox, read a thread, read the calendar, draft a reply (text only), read insights,
    save a note, and `propose_action`.
 2. `propose_action` is the only tool that can lead to a side effect, and all it does is store a
@@ -298,17 +302,17 @@ loads after the page and adapts its quality to the device. Where WebGL is missin
 has no graphics chip, or the portrait stays under 20 frames a second at its lowest quality, a
 simpler version of the same portrait takes over, driven by the same states; Settings → Look says
 when and why, and lets the owner fix a quality instead (D26). The image is
-`frontend/public/avatar/jarvis-portrait.webp` (and a smaller `-sm` copy); see D23 in DECISIONS.md
-before replacing it or running Jarvis for anyone else.
+`frontend/public/avatar/argus-portrait.webp` (and a smaller `-sm` copy); see D23 in DECISIONS.md
+before replacing it or running Argus for anyone else.
 
-**Your own face.** Settings → Jarvis's face takes a photo of you, has you mark your eyes and mouth,
+**Your own face.** Settings → Argus's face takes a photo of you, has you mark your eyes and mouth,
 and draws you into the portrait's scene in its hologram style; the living portrait then blinks and
 speaks with your face. The photo stays in your browser: only the finished picture is saved, encrypted,
-on your Jarvis server, and you can switch back or delete it there (D47).
+on your Argus server, and you can switch back or delete it there (D47).
 
 ## Adding a connector
 
-A connector turns one provider's data into the two shapes the rest of Jarvis understands,
+A connector turns one provider's data into the two shapes the rest of Argus understands,
 `NormalizedItem` (a message) and `NormalizedEvent` (a calendar event), both in
 `backend/app/items.py`. Storage, encryption, triage, search, the inbox and the planner are shared.
 
@@ -384,7 +388,7 @@ CI (`.github/workflows/ci.yml`) runs all of the above plus `pip-audit` and `npm 
   encrypted provider tokens, and the audit log.
 - **Sent to the model:** only what a request needs, with card numbers, national-ID shapes,
   passwords and one-time codes masked first. With a Claude key that means the Claude API; what
-  Jarvis says aloud also goes to the speech provider, if you configured one. Check those
+  Argus says aloud also goes to the speech provider, if you configured one. Check those
   providers' terms for how they handle it.
 - **Never inferred or stored:** health, religion, politics, sexual orientation, finances,
   relationships or other sensitive categories. Learning uses activity metadata only.
@@ -398,7 +402,7 @@ CI (`.github/workflows/ci.yml`) runs all of the above plus `pip-audit` and `npm 
   verification and that policy become your responsibility.
 - **Weather:** nothing is sent until you choose a town in Settings → Weather. Then Open-Meteo
   receives the town's position, rounded to about a kilometre, and your time zone, at most every half
-  hour and only while Jarvis is open or asked about the weather. It gets no key, name or address.
+  hour and only while Argus is open or asked about the weather. It gets no key, name or address.
   Searching for a town sends what you type. Settings → Weather turns it off.
 - **WhatsApp** is used through the official Business Cloud API under the WhatsApp Business
   Policy: outside the 24-hour reply window only approved templates can be sent, and nothing is
@@ -406,7 +410,7 @@ CI (`.github/workflows/ci.yml`) runs all of the above plus `pip-audit` and `npm 
 - Export, deletion, a retention limit, data minimisation and an audit trail are built in to
   support what the GDPR and the Philippine Data Privacy Act require (access, erasure, storage
   limitation). This is not legal advice. The people who write to you have rights in their
-  messages too, and if you run Jarvis for someone else you are responsible for their data.
+  messages too, and if you run Argus for someone else you are responsible for their data.
 
 ## What has and has not been verified
 

@@ -9,7 +9,7 @@ import { Captions, MiniStage } from "@/components/jarvis/stage";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/field";
 import { ErrorNote } from "@/components/ui/panel";
-import { STATUS_LABEL, useJarvis } from "@/lib/jarvis";
+import { STATUS_LABEL, useArgus } from "@/lib/jarvis";
 import { useActions, useMe, usePlan } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { useBoot } from "./boot";
@@ -32,7 +32,7 @@ export function Splash({ error, retry }: { error?: unknown; retry?: () => void }
         </div>
       ) : (
         <p role="status" className="label">
-          Starting Jarvis…
+          Starting Argus…
         </p>
       )}
     </div>
@@ -47,7 +47,7 @@ function MobileBar({ title }: { title: string }) {
   const voice = useVoiceToggles();
   return (
     <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-bg-2 px-3">
-      <Link href="/" aria-label="Jarvis, today" className="rounded-full">
+      <Link href="/" aria-label="Argus, today" className="rounded-full">
         <Mark size={28} />
       </Link>
       <h1 className="min-w-0 flex-1 truncate text-base font-semibold">{title}</h1>
@@ -94,11 +94,11 @@ function MobileBar({ title }: { title: string }) {
   );
 }
 
-/** On small screens, away from Today: a round Jarvis button that opens the bottom sheet. */
-function FloatingJarvis() {
-  const open = useJarvis((s) => s.sheetOpen);
-  const setOpen = useJarvis((s) => s.setSheetOpen);
-  const avatar = useJarvis((s) => s.avatar);
+/** On small screens, away from Today: a round Argus button that opens the bottom sheet. */
+function FloatingArgus() {
+  const open = useArgus((s) => s.sheetOpen);
+  const setOpen = useArgus((s) => s.setSheetOpen);
+  const avatar = useArgus((s) => s.avatar);
   const pending = useActions("pending").data?.actions.length ?? 0;
   return (
     <>
@@ -108,7 +108,7 @@ function FloatingJarvis() {
           type="button"
           onClick={() => setOpen(true)}
           aria-haspopup="dialog"
-          aria-label={`Open Jarvis. ${STATUS_LABEL[avatar]}${pending ? `, ${pending} waiting for your OK` : ""}`}
+          aria-label={`Open Argus. ${STATUS_LABEL[avatar]}${pending ? `, ${pending} waiting for your OK` : ""}`}
           className="pointer-events-auto relative h-16 w-16 shrink-0 rounded-full border-2 border-line-strong shadow-glow"
         >
           <span className="absolute inset-0 overflow-hidden rounded-full">
@@ -118,14 +118,14 @@ function FloatingJarvis() {
         </button>
       </div>
       {open ? (
-        <div role="dialog" aria-modal="true" aria-label="Jarvis" className="fixed inset-0 z-40 flex flex-col justify-end">
-          <button type="button" aria-label="Close Jarvis" onClick={() => setOpen(false)} className="absolute inset-0 bg-black/65" />
+        <div role="dialog" aria-modal="true" aria-label="Argus" className="fixed inset-0 z-40 flex flex-col justify-end">
+          <button type="button" aria-label="Close Argus" onClick={() => setOpen(false)} className="absolute inset-0 bg-black/65" />
           <div className="relative flex max-h-[92dvh] min-h-[70dvh] flex-col overflow-hidden rounded-t-2xl border border-b-0 border-line bg-bg-2 animate-in">
             <MiniStage
               priority={2}
               className="h-[clamp(11rem,30dvh,15rem)]"
               aside={
-                <button type="button" onClick={() => setOpen(false)} aria-label="Close Jarvis" className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-line bg-bg/85 text-fg hover:border-line-strong">
+                <button type="button" onClick={() => setOpen(false)} aria-label="Close Argus" className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-line bg-bg/85 text-fg hover:border-line-strong">
                   <X size={16} aria-hidden />
                 </button>
               }
@@ -174,7 +174,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </main>
             <Dock />
           </div>
-          <aside aria-label="Jarvis: what needs you, and the conversation" className="flex min-h-0 flex-col border-l border-line bg-bg-2">
+          <aside aria-label="Argus: what needs you, and the conversation" className="flex min-h-0 flex-col border-l border-line bg-bg-2">
             {today ? null : <MiniStage className="h-52 border-b border-line" />}
             <DrawerTabs idBase="drawer" />
           </aside>
@@ -186,7 +186,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <main id="main" tabIndex={-1} className={cn("relative min-h-0 flex-1", today ? "flex flex-col" : "overflow-y-auto")}>
               {children}
             </main>
-            {today ? null : <FloatingJarvis />}
+            {today ? null : <FloatingArgus />}
           </div>
           {/* Away from Today the page needs the height: the quick requests stay one tap away, in the sheet. */}
           <Dock chips={today} />

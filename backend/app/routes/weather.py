@@ -21,7 +21,7 @@ def get_weather(day: Literal["today", "tomorrow"] = "today", owner: Owner = Depe
         f = weather.forecast(owner, day, now=utcnow())
     except weather.WeatherUnavailable:
         return {"set": True, "available": True, "source": src, "place": where["place"], "forecast": None,
-                "error": "The weather service did not answer. Jarvis will try again in a few minutes."}
+                "error": "The weather service did not answer. Argus will try again in a few minutes."}
     return {"set": True, "available": True, "source": src, "place": where["place"], "forecast": f.as_dict() if f else None}
 
 

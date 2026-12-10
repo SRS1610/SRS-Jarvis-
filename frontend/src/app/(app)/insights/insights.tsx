@@ -1,6 +1,6 @@
 "use client";
 
-// How the owner's days are going, and what Jarvis has noticed about how they work. Every learned
+// How the owner's days are going, and what Argus has noticed about how they work. Every learned
 // pattern is shown with its evidence and does nothing until the owner accepts it. Patterns come
 // from timing and completion signals only, never from what messages say.
 
@@ -19,7 +19,7 @@ import { mean } from "@/components/viz/scale";
 import { TrendChart } from "@/components/viz/trend-chart";
 import { api, ApiError } from "@/lib/api";
 import { duration, keyDate, keyDay } from "@/lib/format";
-import { useJarvis } from "@/lib/jarvis";
+import { useArgus } from "@/lib/jarvis";
 import { ENERGY, EnergyScale } from "@/components/jarvis/energy";
 import { keys, useDecideFact, useDeleteFact, useFacts, useFocus, useLogEnergy, useMetrics, useSimple } from "@/lib/queries";
 import type { Fact, MetricDay } from "@/lib/types";
@@ -155,7 +155,7 @@ function Trends({ trend, stale, loading }: { trend: MetricDay[]; stale: boolean;
 
 function CheckIns() {
   const now = useNow(30_000);
-  const toast = useJarvis((s) => s.toast);
+  const toast = useArgus((s) => s.toast);
   const focus = useFocus();
   const [energy, setEnergy] = useState<number | null>(null);
   const logEnergy = useLogEnergy();
@@ -191,7 +191,7 @@ function CheckIns() {
             {active ? "Stop the session" : "Start a session"}
           </Button>
           <p role="status" className="text-[0.8125rem] text-fg-2">
-            {active ? `Running for ${duration(running)}.` : "Tell Jarvis when you start deep work so it learns your best hours."}
+            {active ? `Running for ${duration(running)}.` : "Tell Argus when you start deep work so it learns your best hours."}
           </p>
         </div>
       </div>
@@ -203,7 +203,7 @@ function CheckIns() {
 
 function EditFact({ fact, onClose }: { fact: Fact; onClose: () => void }) {
   const decide = useDecideFact();
-  const toast = useJarvis((s) => s.toast);
+  const toast = useArgus((s) => s.toast);
   const p = fact.params;
   const text = (v: unknown, fallback = "") => (typeof v === "string" || typeof v === "number" ? String(v) : fallback);
   const slots = Array.isArray(p.slots) ? p.slots.map((s) => text(s)) : [];
@@ -261,7 +261,7 @@ function EditFact({ fact, onClose }: { fact: Fact; onClose: () => void }) {
   const suggested = fact.status !== "confirmed";
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent title="Correct this pattern" description="Set the values Jarvis should plan with. The sentence is rewritten to match.">
+      <DialogContent title="Correct this pattern" description="Set the values Argus should plan with. The sentence is rewritten to match.">
         <form onSubmit={save(suggested)} className="flex flex-col gap-4">
           <p className="rounded-md border border-line bg-bg-2 px-3 py-2 text-[0.8125rem] text-fg-2">{fact.statement}</p>
           {kind === "window" ? (
@@ -299,7 +299,7 @@ function EditFact({ fact, onClose }: { fact: Fact; onClose: () => void }) {
               )}
             </Field>
           ) : (
-            <Field label="In your words" hint="Jarvis does not keep patterns about health, religion, politics, sexuality, finances or relationships.">
+            <Field label="In your words" hint="Argus does not keep patterns about health, religion, politics, sexuality, finances or relationships.">
               {(ids) => <Textarea {...ids} required minLength={3} maxLength={400} value={values.statement} onChange={set("statement")} />}
             </Field>
           )}
@@ -328,7 +328,7 @@ function EditFact({ fact, onClose }: { fact: Fact; onClose: () => void }) {
 function FactCard({ fact }: { fact: Fact }) {
   const decide = useDecideFact();
   const remove = useDeleteFact();
-  const toast = useJarvis((s) => s.toast);
+  const toast = useArgus((s) => s.toast);
   const [editing, setEditing] = useState(false);
   const [asking, setAsking] = useState(false);
   const busy = decide.isPending || remove.isPending;
@@ -375,7 +375,7 @@ function FactCard({ fact }: { fact: Fact }) {
               <Pencil size={13} aria-hidden />
               Correct it
             </Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => set("rejected", "Rejected. Jarvis will not use it.")}>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => set("rejected", "Rejected. Argus will not use it.")}>
               <X size={14} aria-hidden />
               Reject
             </Button>
@@ -386,7 +386,7 @@ function FactCard({ fact }: { fact: Fact }) {
               <Pencil size={13} aria-hidden />
               Correct it
             </Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => set("rejected", "Stopped. Jarvis no longer uses it.")}>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => set("rejected", "Stopped. Argus no longer uses it.")}>
               <X size={14} aria-hidden />
               Stop using it
             </Button>
@@ -406,7 +406,7 @@ function FactCard({ fact }: { fact: Fact }) {
       {editing ? <EditFact fact={fact} onClose={() => setEditing(false)} /> : null}
       {asking ? (
         <Dialog open onOpenChange={(open) => !open && setAsking(false)}>
-          <DialogContent title="Delete this pattern?" description="It is removed for good, with its evidence summary. Jarvis may suggest it again if the same pattern shows up later.">
+          <DialogContent title="Delete this pattern?" description="It is removed for good, with its evidence summary. Argus may suggest it again if the same pattern shows up later.">
             <p className="rounded-md border border-line bg-bg-2 px-3 py-2 text-[0.8125rem] text-fg-2">{fact.statement}</p>
             <DialogFooter>
               <Button onClick={() => setAsking(false)}>Keep it</Button>
@@ -451,14 +451,14 @@ function Patterns() {
       <div className="hud flex items-start gap-3 px-4 py-3">
         <ShieldCheck size={18} className="mt-0.5 shrink-0 text-accent" aria-hidden />
         <p className="text-[0.8125rem] text-fg-2">
-          <span className="font-medium text-fg">Only patterns you accept shape your plan.</span> They come from when you finish tasks, start focus sessions, check in and reply. Jarvis never reads what your messages say to
+          <span className="font-medium text-fg">Only patterns you accept shape your plan.</span> They come from when you finish tasks, start focus sessions, check in and reply. Argus never reads what your messages say to
           learn about you, and never keeps anything about health, religion, politics, sexuality, finances or relationships.
         </p>
       </div>
       {all.length === 0 ? (
         <div className="hud px-6 py-10 text-center">
           <p className="font-medium text-fg">Nothing noticed yet</p>
-          <p className="mx-auto mt-1 max-w-md text-sm text-fg-2">After about two weeks of use, Jarvis suggests patterns here, each with the evidence behind it. You decide which ones count.</p>
+          <p className="mx-auto mt-1 max-w-md text-sm text-fg-2">After about two weeks of use, Argus suggests patterns here, each with the evidence behind it. You decide which ones count.</p>
         </div>
       ) : null}
       <Group
@@ -482,7 +482,7 @@ export function Insights() {
   const asked = Number(params.get("days"));
   const days = (RANGES as readonly number[]).includes(asked) ? asked : 14;
   const metrics = useMetrics(days);
-  const toast = useJarvis((s) => s.toast);
+  const toast = useArgus((s) => s.toast);
   const analyse = useSimple(() => api<{ facts: Fact[] }>("/insights/run", { body: {} }), [keys.facts, ["metrics"]]);
   const trend = metrics.data?.trend ?? [];
   const stale = metrics.isPlaceholderData;
@@ -498,7 +498,7 @@ export function Insights() {
   return (
     <Page
       title="Insights"
-      description="How your days are going, and what Jarvis has noticed about the way you work."
+      description="How your days are going, and what Argus has noticed about the way you work."
       actions={
         <Button
           size="sm"

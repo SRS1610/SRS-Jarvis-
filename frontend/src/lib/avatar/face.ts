@@ -1,4 +1,4 @@
-// Jarvis's face from the owner's own photo.
+// Argus's face from the owner's own photo.
 //
 // The owner marks both eyes and the middle of the mouth. The photo is then lined up with the built-in
 // portrait (those three points land on the portrait's own eyes and mouth), drawn in its hologram style,
@@ -256,7 +256,7 @@ export function faceSources(prefs: { face?: string; face_version?: string } | un
     const url = `/api/settings/face?v=${encodeURIComponent(prefs.face_version)}`;
     return { full: url, small: url };
   }
-  return { full: "/avatar/jarvis-portrait.webp", small: "/avatar/jarvis-portrait-sm.webp" };
+  return { full: "/avatar/argus-portrait.webp", small: "/avatar/argus-portrait-sm.webp" };
 }
 
 /** Whether this browser can write WebP; without it the picture is made at the portrait's own size as PNG. */

@@ -1,14 +1,17 @@
-// Jarvis for Mac. Starts the Jarvis API and web app on this Mac, opens Jarvis in the browser, and
-// stops both when it quits. Built into Jarvis.app by build.sh; nothing here talks to the internet.
+// Argus for Mac. Starts the Argus API and web app on this Mac, opens Argus in the browser, and
+// stops both when it quits. Built into Argus.app by build.sh; nothing here talks to the internet.
 //
 // Where things live:
-//   ~/Library/Application Support/Jarvis/jarvis.env   the owner's settings (keys, demo mode)
-//   ~/Library/Application Support/Jarvis/jarvis.db    the database
-//   ~/Library/Logs/Jarvis/                             api.log and web.log
-//   the login keychain, item "Jarvis"                  the master key that encrypts stored tokens
+//   ~/Library/Application Support/Argus/argus.env   the owner's settings (keys, demo mode)
+//   ~/Library/Application Support/Argus/argus.db    the database
+//   ~/Library/Logs/Argus/                            api.log and web.log
+//   the login keychain, item "Argus"                 the master key that encrypts stored tokens
 //
-// For tests: JARVIS_DATA_DIR puts the data, logs and keychain item somewhere else, and
-// JARVIS_NO_BROWSER=1 keeps the browser closed.
+// Argus was called Jarvis. On its first start it moves what Jarvis left (the folder
+// Application Support/Jarvis, jarvis.env, jarvis.db and the keychain item "Jarvis") to the new names.
+//
+// For tests: ARGUS_DATA_DIR puts the data, logs and keychain item somewhere else, and
+// ARGUS_NO_BROWSER=1 keeps the browser closed.
 
 import AppKit
 import Darwin
@@ -26,12 +29,12 @@ struct LaunchError: LocalizedError {
 }
 
 @main
-final class JarvisApp: NSObject, NSApplicationDelegate {
-    private static var keep: JarvisApp?
+final class ArgusApp: NSObject, NSApplicationDelegate {
+    private static var keep: ArgusApp?
 
     static func main() {
         let app = NSApplication.shared
-        let delegate = JarvisApp()
+        let delegate = ArgusApp()
         keep = delegate  // NSApplication holds its delegate weakly
         app.delegate = delegate
         app.setActivationPolicy(.regular)
@@ -49,13 +52,13 @@ final class JarvisApp: NSObject, NSApplicationDelegate {
     private var ready = false
 
     private var window: NSWindow!
-    private let headline = NSTextField(labelWithString: "Starting Jarvis…")
+    private let headline = NSTextField(labelWithString: "Starting Argus…")
     private let detail = NSTextField(wrappingLabelWithString: "This takes a few seconds, a little longer the first time.")
     private let spinner = NSProgressIndicator()
-    private lazy var openButton = NSButton(title: "Open Jarvis", target: self, action: #selector(openJarvis))
+    private lazy var openButton = NSButton(title: "Open Argus", target: self, action: #selector(openArgus))
     private lazy var logsButton = NSButton(title: "Show Logs", target: self, action: #selector(showLogs))
 
-    private var settingsFile: URL { dataDir.appendingPathComponent("jarvis.env") }
+    private var settingsFile: URL { dataDir.appendingPathComponent("argus.env") }
     private var pidFile: URL { dataDir.appendingPathComponent("servers.pid") }
 
     // MARK: - Life cycle
@@ -88,19 +91,28 @@ final class JarvisApp: NSObject, NSApplicationDelegate {
     // MARK: - Folders, settings and the key
 
     private func prepareFolders() throws {
-        if let custom = env["JARVIS_DATA_DIR"], !custom.isEmpty {
+        if let custom = env["ARGUS_DATA_DIR"], !custom.isEmpty {
             dataDir = URL(fileURLWithPath: custom, isDirectory: true)
             logDir = dataDir.appendingPathComponent("logs", isDirectory: true)
         } else {
-            dataDir = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("Jarvis", isDirectory: true)
+            let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            dataDir = support.appendingPathComponent("Argus", isDirectory: true)
+            let old = support.appendingPathComponent("Jarvis", isDirectory: true)
+            if !fm.fileExists(atPath: dataDir.path) && fm.fileExists(atPath: old.path) {
+                try fm.moveItem(at: old, to: dataDir)
+            }
             logDir = fm.urls(for: .libraryDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("Logs/Jarvis", isDirectory: true)
+                .appendingPathComponent("Logs/Argus", isDirectory: true)
         }
         try fm.createDirectory(at: dataDir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         try fm.createDirectory(at: logDir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        for (old, new) in [("jarvis.env", "argus.env"), ("jarvis.db", "argus.db"),
+                           ("jarvis.db-wal", "argus.db-wal"), ("jarvis.db-shm", "argus.db-shm")] {
+            let from = dataDir.appendingPathComponent(old), to = dataDir.appendingPathComponent(new)
+            if fm.fileExists(atPath: from.path) && !fm.fileExists(atPath: to.path) { try fm.moveItem(at: from, to: to) }
+        }
         if !fm.fileExists(atPath: settingsFile.path) {
-            try fm.copyItem(at: resources.appendingPathComponent("jarvis.env"), to: settingsFile)
+            try fm.copyItem(at: resources.appendingPathComponent("argus.env"), to: settingsFile)
             try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: settingsFile.path)
         }
     }
@@ -129,30 +141,40 @@ final class JarvisApp: NSObject, NSApplicationDelegate {
         if let saved = try? String(contentsOf: fallback, encoding: .utf8), !saved.isEmpty {
             return saved.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        let service = env["JARVIS_DATA_DIR"].map { "Jarvis (\($0))" } ?? "Jarvis"
+        let named = { (name: String) in self.env["ARGUS_DATA_DIR"].map { "\(name) (\($0))" } ?? name }
         let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                   kSecAttrService as String: service,
+                                   kSecAttrService as String: named("Argus"),
                                    kSecAttrAccount as String: "master-key"]
-        var found: CFTypeRef?
-        var query = base
-        query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        let status = SecItemCopyMatching(query as CFDictionary, &found)
-        if status == errSecSuccess, let data = found as? Data, let key = String(data: data, encoding: .utf8), !key.isEmpty {
-            return key
+        func read(_ service: String) throws -> String? {
+            var found: CFTypeRef?
+            var query = base
+            query[kSecAttrService as String] = service
+            query[kSecReturnData as String] = true
+            query[kSecMatchLimit as String] = kSecMatchLimitOne
+            let status = SecItemCopyMatching(query as CFDictionary, &found)
+            if status == errSecSuccess, let data = found as? Data, let key = String(data: data, encoding: .utf8), !key.isEmpty {
+                return key
+            }
+            guard status == errSecItemNotFound else {
+                throw LaunchError("Argus could not read its key from your keychain (error \(status)). "
+                                  + "Open Argus again and choose Always Allow when macOS asks.")
+            }
+            return nil
         }
-        guard status == errSecItemNotFound else {
-            throw LaunchError("Jarvis could not read its key from your keychain (error \(status)). "
-                              + "Open Jarvis again and choose Always Allow when macOS asks.")
+        if let key = try read(named("Argus")) { return key }
+        let key: String
+        if let old = try read(named("Jarvis")) {
+            key = old  // Argus was called Jarvis: keep its key, so saved connections stay readable
+        } else {
+            var bytes = [UInt8](repeating: 0, count: 32)
+            guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else {
+                throw LaunchError("This Mac could not make a random key.")
+            }
+            key = Data(bytes).base64EncodedString()
         }
-        var bytes = [UInt8](repeating: 0, count: 32)
-        guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else {
-            throw LaunchError("This Mac could not make a random key.")
-        }
-        let key = Data(bytes).base64EncodedString()
         var item = base
         item[kSecValueData as String] = Data(key.utf8)
-        item[kSecAttrLabel as String] = "Jarvis master key"
+        item[kSecAttrLabel as String] = "Argus master key"
         if SecItemAdd(item as CFDictionary, nil) != errSecSuccess {
             // No usable keychain (rare): keep the key in a file only this user can read.
             try key.write(to: fallback, atomically: true, encoding: .utf8)
@@ -167,8 +189,8 @@ final class JarvisApp: NSObject, NSApplicationDelegate {
         let settings = try readSettings()
         let key = try masterKey()
         for (port, what) in [(webPort, "the web app"), (apiPort, "the API")] where portInUse(port) {
-            throw LaunchError("Port \(port), which Jarvis uses for \(what), is taken by another program. "
-                              + "Close that program, then open Jarvis again.")
+            throw LaunchError("Port \(port), which Argus uses for \(what), is taken by another program. "
+                              + "Close that program, then open Argus again.")
         }
 
         var base: [String: String] = ["HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
@@ -181,8 +203,8 @@ final class JarvisApp: NSObject, NSApplicationDelegate {
                       "RETENTION_DAYS": "30"]) { $1 }
         apiEnv.merge(settings.filter { !$0.value.isEmpty }) { $1 }
         apiEnv.merge(["FRONTEND_URL": address.absoluteString, "BASE_URL": "\(address.absoluteString)/api",
-                      "API_URL": "http://127.0.0.1:\(apiPort)", "DATABASE_URL": "sqlite:///./jarvis.db",
-                      "REDIS_URL": "", "MASTER_KEY": key, "JARVIS_NO_ENV_FILE": "1", "TRUST_PROXY": "false",
+                      "API_URL": "http://127.0.0.1:\(apiPort)", "DATABASE_URL": "sqlite:///./argus.db",
+                      "REDIS_URL": "", "MASTER_KEY": key, "ARGUS_NO_ENV_FILE": "1", "TRUST_PROXY": "false",
                       "PYTHONDONTWRITEBYTECODE": "1", "PYTHONNOUSERSITE": "1"]) { $1 }
 
         let apiProcess = Process()
@@ -192,7 +214,7 @@ final class JarvisApp: NSObject, NSApplicationDelegate {
         apiProcess.currentDirectoryURL = dataDir
         apiProcess.environment = apiEnv
         try attachLog(apiProcess, "api.log")
-        apiProcess.terminationHandler = { [weak self] p in DispatchQueue.main.async { self?.stopped("The Jarvis API", p, "api.log") } }
+        apiProcess.terminationHandler = { [weak self] p in DispatchQueue.main.async { self?.stopped("The Argus API", p, "api.log") } }
 
         var webEnv = base
         webEnv.merge(["NODE_ENV": "production", "NEXT_TELEMETRY_DISABLED": "1", "PORT": String(webPort),
@@ -204,7 +226,7 @@ final class JarvisApp: NSObject, NSApplicationDelegate {
         webProcess.currentDirectoryURL = webDir
         webProcess.environment = webEnv
         try attachLog(webProcess, "web.log")
-        webProcess.terminationHandler = { [weak self] p in DispatchQueue.main.async { self?.stopped("The Jarvis web app", p, "web.log") } }
+        webProcess.terminationHandler = { [weak self] p in DispatchQueue.main.async { self?.stopped("The Argus web app", p, "web.log") } }
 
         stopping = false
         try apiProcess.run()
@@ -224,7 +246,7 @@ final class JarvisApp: NSObject, NSApplicationDelegate {
         if !fm.fileExists(atPath: file.path) { fm.createFile(atPath: file.path, contents: nil) }
         let handle = try FileHandle(forWritingTo: file)
         handle.seekToEndOfFile()
-        handle.write(Data("\n--- \(Date()) Jarvis is starting\n".utf8))
+        handle.write(Data("\n--- \(Date()) Argus is starting\n".utf8))
         process.standardOutput = handle
         process.standardError = handle
     }
@@ -285,7 +307,7 @@ final class JarvisApp: NSObject, NSApplicationDelegate {
                     self.becameReady()
                 } else if Date() > deadline {
                     self.stopServers()
-                    self.fail("Jarvis did not start within two minutes.\n\n" + self.tail(of: "api.log"))
+                    self.fail("Argus did not start within two minutes.\n\n" + self.tail(of: "api.log"))
                 } else {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.waitUntilReady(deadline: deadline) }
                 }
@@ -306,12 +328,12 @@ final class JarvisApp: NSObject, NSApplicationDelegate {
         ready = true
         spinner.stopAnimation(nil)
         spinner.isHidden = true
-        headline.stringValue = "Jarvis is running"
-        detail.stringValue = "Jarvis is open in your browser at \(address.absoluteString). Keep this app running while "
-            + "you use it: closing this window keeps Jarvis on, and quitting (⌘Q) stops it. Chrome works best for voice."
+        headline.stringValue = "Argus is running"
+        detail.stringValue = "Argus is open in your browser at \(address.absoluteString). Keep this app running while "
+            + "you use it: closing this window keeps Argus on, and quitting (⌘Q) stops it. Chrome works best for voice."
         openButton.isEnabled = true
         fit()
-        if env["JARVIS_NO_BROWSER"] != "1" { openJarvis() }
+        if env["ARGUS_NO_BROWSER"] != "1" { openArgus() }
     }
 
     /// Grow or shrink the window to its text.
@@ -325,7 +347,7 @@ final class JarvisApp: NSObject, NSApplicationDelegate {
         ready = false
         spinner.stopAnimation(nil)
         spinner.isHidden = true
-        headline.stringValue = "Jarvis could not start"
+        headline.stringValue = "Argus could not start"
         detail.stringValue = message
         openButton.isEnabled = false
         fit()
@@ -356,7 +378,7 @@ final class JarvisApp: NSObject, NSApplicationDelegate {
     // MARK: - Commands
 
     /// Chrome when it is installed, because its speech recognition is the most dependable; otherwise the default browser.
-    @objc func openJarvis() {
+    @objc func openArgus() {
         guard ready else { return }
         let ws = NSWorkspace.shared
         if let chrome = ws.urlForApplication(withBundleIdentifier: "com.google.Chrome") {
@@ -382,7 +404,7 @@ final class JarvisApp: NSObject, NSApplicationDelegate {
     @objc func restart() {
         stopServers()
         ready = false
-        headline.stringValue = "Restarting Jarvis…"
+        headline.stringValue = "Restarting Argus…"
         detail.stringValue = "Reading your settings again."
         openButton.isEnabled = false
         spinner.isHidden = false
@@ -402,19 +424,19 @@ final class JarvisApp: NSObject, NSApplicationDelegate {
         let bar = NSMenu()
         let appItem = NSMenuItem()
         bar.addItem(appItem)
-        let menu = NSMenu(title: "Jarvis")
-        menu.addItem(withTitle: "About Jarvis", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        let menu = NSMenu(title: "Argus")
+        menu.addItem(withTitle: "About Argus", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         menu.addItem(.separator())
-        for (title, action, key) in [("Open Jarvis in Browser", #selector(openJarvis), "o"),
+        for (title, action, key) in [("Open Argus in Browser", #selector(openArgus), "o"),
                                      ("Edit Settings…", #selector(editSettings), ","),
-                                     ("Restart Jarvis", #selector(restart), "r"),
+                                     ("Restart Argus", #selector(restart), "r"),
                                      ("Show Logs", #selector(showLogs), "")] {
             let item = menu.addItem(withTitle: title, action: action, keyEquivalent: key)
             item.target = self
         }
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Hide Jarvis", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        menu.addItem(withTitle: "Quit Jarvis", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "Hide Argus", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        menu.addItem(withTitle: "Quit Argus", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = menu
         let windowItem = NSMenuItem()
         bar.addItem(windowItem)
@@ -429,7 +451,7 @@ final class JarvisApp: NSObject, NSApplicationDelegate {
     private func buildWindow() {
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 200),
                           styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
-        window.title = "Jarvis"
+        window.title = "Argus"
         window.isReleasedWhenClosed = false
 
         let icon = NSImageView(image: NSApp.applicationIconImage)

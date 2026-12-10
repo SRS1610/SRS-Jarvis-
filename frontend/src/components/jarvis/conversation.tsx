@@ -1,13 +1,13 @@
 "use client";
 
-// The conversation, as a transcript: what the owner asked, what Jarvis did (every tool call),
+// The conversation, as a transcript: what the owner asked, what Argus did (every tool call),
 // what it found, and what it said. Spoken replies are always here as text too.
 
 import { Check, ChevronRight, Download, LoaderCircle, Mic, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Empty } from "@/components/ui/panel";
-import { useJarvis, type Turn } from "@/lib/jarvis";
+import { useArgus, type Turn } from "@/lib/jarvis";
 import type { ToolCall } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { CardView } from "./cards";
@@ -64,7 +64,7 @@ function ToolRow({ call }: { call: ToolCall }) {
   );
 }
 
-/** One turn: the owner's words, or what Jarvis did (each tool call), found and said. */
+/** One turn: the owner's words, or what Argus did (each tool call), found and said. */
 export function TurnView({ turn }: { turn: Turn }) {
   if (turn.role === "user") {
     return (
@@ -79,7 +79,7 @@ export function TurnView({ turn }: { turn: Turn }) {
   }
   return (
     <div className="flex flex-col gap-2">
-      <span className="label !text-accent">Jarvis</span>
+      <span className="label !text-accent">Argus</span>
       {turn.tools.length ? (
         <div>
           <p className="sr-only">What I did</p>
@@ -111,9 +111,9 @@ export function TurnView({ turn }: { turn: Turn }) {
 }
 
 export function Conversation({ className }: { className?: string }) {
-  const turns = useJarvis((s) => s.turns);
-  const muted = useJarvis((s) => s.muted);
-  const send = useJarvis((s) => s.send);
+  const turns = useArgus((s) => s.turns);
+  const muted = useArgus((s) => s.muted);
+  const send = useArgus((s) => s.send);
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
 
@@ -134,7 +134,7 @@ export function Conversation({ className }: { className?: string }) {
         // With the voice on, the reply is already being spoken; announce text only in text-only mode.
         role="log"
         aria-live={muted ? "polite" : "off"}
-        aria-label="Conversation with Jarvis"
+        aria-label="Conversation with Argus"
         tabIndex={0}
         className="relative min-h-0 flex-1 overflow-y-auto px-4 py-4"
       >
@@ -145,7 +145,7 @@ export function Conversation({ className }: { className?: string }) {
             ))}
           </div>
         ) : (
-          <Empty title="Ask Jarvis anything about your day">
+          <Empty title="Ask Argus anything about your day">
             <p>Everything it looks up and every action it prepares shows up here, step by step.</p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               {["What needs my reply today?", "What is on my calendar?", "Draft a reply to Maria"].map((q) => (
@@ -161,7 +161,7 @@ export function Conversation({ className }: { className?: string }) {
         <div className="flex items-center justify-between gap-2 border-t border-line px-4 py-2">
           <span className="text-[0.75rem] text-fg-3">Kept as text, always</span>
           <Button asChild variant="ghost" size="sm">
-            <a href="/api/chat/transcript?format=txt" download="jarvis-transcript.txt">
+            <a href="/api/chat/transcript?format=txt" download="argus-transcript.txt">
               <Download size={14} aria-hidden />
               Export transcript
             </a>

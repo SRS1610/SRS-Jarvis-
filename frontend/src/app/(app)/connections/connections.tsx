@@ -1,6 +1,6 @@
 "use client";
 
-// Where the owner decides what Jarvis may reach. Every connection is opt-in, lists exactly what
+// Where the owner decides what Argus may reach. Every connection is opt-in, lists exactly what
 // it allows, and can be revoked: tokens are destroyed at once and synced data within 24 hours.
 
 import { Check, CircleAlert, Mail, MessageCircle, MessageSquareText, RefreshCw, ShieldCheck, Unplug } from "lucide-react";
@@ -16,7 +16,7 @@ import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { ErrorNote, Skeleton } from "@/components/ui/panel";
 import { api, ApiError } from "@/lib/api";
 import { ago, dateTime } from "@/lib/format";
-import { useJarvis } from "@/lib/jarvis";
+import { useArgus } from "@/lib/jarvis";
 import { useConnections, useSimple } from "@/lib/queries";
 import type { Connection, Provider } from "@/lib/types";
 
@@ -27,7 +27,7 @@ const ICONS = { google: Mail, whatsapp: MessageCircle, twilio_sms: MessageSquare
 function Connected({ provider, connection, webhook }: { provider: Provider; connection: Connection; webhook: string | null }) {
   const tz = useTz();
   const now = useNow(60_000);
-  const toast = useJarvis((s) => s.toast);
+  const toast = useArgus((s) => s.toast);
   const [asking, setAsking] = useState(false);
   const sync = useSimple(() => api<{ result: { items?: number; events?: number; error?: string; skipped?: string } }>(`/connections/${connection.id}/sync`, { body: {} }));
   const revoke = useSimple(() => api(`/connections/${connection.id}/revoke`, { body: {} }));
@@ -69,7 +69,7 @@ function Connected({ provider, connection, webhook }: { provider: Provider; conn
       ) : null}
 
       <div>
-        <h3 className="text-[0.8125rem] font-medium text-fg">What Jarvis may do</h3>
+        <h3 className="text-[0.8125rem] font-medium text-fg">What Argus may do</h3>
         <ul className="mt-1.5 flex flex-col gap-1 text-[0.8125rem] text-fg-2">
           {reads.map((s) => (
             <li key={s.scope} className="flex gap-2">
@@ -102,7 +102,7 @@ function Connected({ provider, connection, webhook }: { provider: Provider; conn
               </li>
             ))}
           </ul>
-          <p className="mt-1.5 text-xs text-fg-3">Without these, Jarvis can still draft. It will ask for the permission when you confirm the first action that needs it.</p>
+          <p className="mt-1.5 text-xs text-fg-3">Without these, Argus can still draft. It will ask for the permission when you confirm the first action that needs it.</p>
           <Problem text={upgrade.problem} />
         </div>
       ) : null}
@@ -123,7 +123,7 @@ function Connected({ provider, connection, webhook }: { provider: Provider; conn
 
       {asking ? (
         <Dialog open onOpenChange={(open) => !open && setAsking(false)}>
-          <DialogContent title={`Revoke ${provider.name}?`} description={`Jarvis stops reading ${connection.account_label || "this account"} straight away.`}>
+          <DialogContent title={`Revoke ${provider.name}?`} description={`Argus stops reading ${connection.account_label || "this account"} straight away.`}>
             <ul className="flex flex-col gap-2 text-sm text-fg-2">
               <li className="flex gap-2">
                 <Check size={15} className="mt-0.5 shrink-0 text-ok" aria-hidden />
@@ -237,7 +237,7 @@ export function Connections() {
   const router = useRouter();
   const params = useSearchParams();
   const connections = useConnections();
-  const toast = useJarvis((s) => s.toast);
+  const toast = useArgus((s) => s.toast);
   const connected = params.get("connected");
   const error = params.get("error");
   // Coming back from Google's consent page is a fresh page load with the outcome in the address:
@@ -293,7 +293,7 @@ export function Connections() {
             How your data is handled
           </h2>
           <ul className="mt-2 flex flex-col gap-1.5 text-[0.8125rem] text-fg-2">
-            <li>Jarvis never sends a message or changes your calendar on its own. Every action waits for your Confirm and is written to the audit log.</li>
+            <li>Argus never sends a message or changes your calendar on its own. Every action waits for your Confirm and is written to the audit log.</li>
             <li>Google data is used only to provide these features to you. It is not used to train models and is not shared.</li>
             <li>WhatsApp works through the official Business Cloud API only. Outside the 24-hour reply window, only your approved templates can be sent.</li>
             <li>Tokens are stored encrypted. Card numbers, IDs, passwords and one-time codes are masked before any text reaches the language model.</li>

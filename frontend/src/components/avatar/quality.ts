@@ -23,7 +23,7 @@ export function qualityChoice(): QualityChoice {
 
 const watchers = new Set<() => void>();
 
-/** Pin a tier on this device, or hand the choice back to Jarvis with "auto". Takes effect at once. */
+/** Pin a tier on this device, or hand the choice back to Argus with "auto". Takes effect at once. */
 export function setQualityChoice(choice: QualityChoice): void {
   try {
     if (choice === "auto") localStorage.removeItem(QUALITY_KEY);

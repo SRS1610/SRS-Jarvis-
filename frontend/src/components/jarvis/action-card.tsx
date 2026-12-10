@@ -1,6 +1,6 @@
 "use client";
 
-// A pending action: something Jarvis prepared and will only do when the owner confirms.
+// A pending action: something Argus prepared and will only do when the owner confirms.
 // This card is the single place where anything is ever sent or changed.
 
 import { Check, LoaderCircle, Pencil, ShieldAlert, X } from "lucide-react";
@@ -12,7 +12,7 @@ import { Field, Input, Textarea } from "@/components/ui/field";
 import { useTz } from "@/components/shell/context";
 import { ApiError } from "@/lib/api";
 import { CHANNEL_LABEL, fromLocalInput, toLocalInput } from "@/lib/format";
-import { useJarvis } from "@/lib/jarvis";
+import { useArgus } from "@/lib/jarvis";
 import { useActions, useCancelAction, useConfirmAction, useEditAction } from "@/lib/queries";
 import type { PendingAction } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -38,10 +38,10 @@ const DONE: Record<string, string> = {
 
 /** How the first confirmation on each channel is worded. */
 const FIRST: Record<string, { title: string; text: string }> = {
-  email: { title: "Your first email through Jarvis", text: "This is the first time Jarvis will send an email for you. After this, emails only need the Confirm button." },
-  whatsapp: { title: "Your first WhatsApp message through Jarvis", text: "This is the first time Jarvis will send a WhatsApp message for you. After this, WhatsApp messages only need the Confirm button." },
-  sms: { title: "Your first SMS through Jarvis", text: "This is the first time Jarvis will send an SMS for you. After this, SMS messages only need the Confirm button." },
-  calendar: { title: "Your first calendar change through Jarvis", text: "This is the first time Jarvis will change your calendar for you. After this, calendar changes only need the Confirm button." },
+  email: { title: "Your first email through Argus", text: "This is the first time Argus will send an email for you. After this, emails only need the Confirm button." },
+  whatsapp: { title: "Your first WhatsApp message through Argus", text: "This is the first time Argus will send a WhatsApp message for you. After this, WhatsApp messages only need the Confirm button." },
+  sms: { title: "Your first SMS through Argus", text: "This is the first time Argus will send an SMS for you. After this, SMS messages only need the Confirm button." },
+  calendar: { title: "Your first calendar change through Argus", text: "This is the first time Argus will change your calendar for you. After this, calendar changes only need the Confirm button." },
 };
 
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : typeof v === "string" && v ? [v] : []);
@@ -61,7 +61,7 @@ function Recipients({ to }: { to: string[] }) {
 function EditForm({ action, onDone }: { action: PendingAction; onDone: () => void }) {
   const tz = useTz();
   const edit = useEditAction();
-  const toast = useJarvis((s) => s.toast);
+  const toast = useArgus((s) => s.toast);
   const p = action.payload;
   const [to, setTo] = useState(list(p.to).join(", "));
   const [subject, setSubject] = useState(String(p.subject ?? p.title ?? ""));
@@ -157,7 +157,7 @@ export function ActionCard({ action: given, className }: Props) {
   const confirmedChannels = all.data?.confirmed_channels ?? [];
   const confirm = useConfirmAction();
   const cancel = useCancelAction();
-  const toast = useJarvis((s) => s.toast);
+  const toast = useArgus((s) => s.toast);
   const [editing, setEditing] = useState(false);
   const [expanded, setExpanded] = useState(false);
   /** The extra confirmation that is open: first use of a channel, or a recipient taken from a message. */
@@ -284,7 +284,7 @@ export function ActionCard({ action: given, className }: Props) {
 
       <Dialog open={ask !== null} onOpenChange={(open) => !open && setAsk(null)}>
         <DialogContent
-          title={ask?.first ? (FIRST[action.channel]?.title ?? `Your first ${channel} action through Jarvis`) : "Check the recipient"}
+          title={ask?.first ? (FIRST[action.channel]?.title ?? `Your first ${channel} action through Argus`) : "Check the recipient"}
           description={
             ask?.first
               ? (FIRST[action.channel]?.text ?? "After this, actions on this channel only need the Confirm button.")

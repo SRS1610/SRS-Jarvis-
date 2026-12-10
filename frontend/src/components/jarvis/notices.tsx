@@ -1,6 +1,6 @@
 "use client";
 
-// What Jarvis raised on its own: the morning brief is ready, it found patterns worth a look, an
+// What Argus raised on its own: the morning brief is ready, it found patterns worth a look, an
 // energy check-in is due. A notice stays until the owner deals with it or dismisses it.
 
 import { Bell, Lightbulb, Sunrise, X, Zap, type LucideIcon } from "lucide-react";
@@ -9,7 +9,7 @@ import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { useAsk, useTz } from "@/components/shell/context";
 import { time } from "@/lib/format";
-import { useJarvis } from "@/lib/jarvis";
+import { useArgus } from "@/lib/jarvis";
 import { useDismissNotice, useLogEnergy, useNotifications } from "@/lib/queries";
 import type { Notification } from "@/lib/types";
 import { ENERGY, EnergyScale } from "./energy";
@@ -19,7 +19,7 @@ const ICON: Record<string, LucideIcon> = { brief: Sunrise, insights: Lightbulb, 
 function Notice({ notice }: { notice: Notification }) {
   const tz = useTz();
   const { ask, busy } = useAsk();
-  const toast = useJarvis((s) => s.toast);
+  const toast = useArgus((s) => s.toast);
   const dismiss = useDismissNotice();
   const energy = useLogEnergy();
   const Icon = ICON[notice.kind] ?? Bell;
@@ -98,7 +98,7 @@ export function Notices() {
     <section aria-labelledby="now-notices">
       <header className="mb-2 flex min-h-6 items-center">
         <h2 id="now-notices" className="label">
-          From Jarvis
+          From Argus
         </h2>
       </header>
       <ul className="flex flex-col gap-2">
@@ -129,7 +129,7 @@ export function useNoticeAlerts(enabled: boolean): void {
     for (const n of fresh) known.add(n.id);
     const newest = fresh[0];
     if (!newest) return;
-    const jarvis = useJarvis.getState();
+    const jarvis = useArgus.getState();
     jarvis.toast(newest.title);
     if (newest.speak) jarvis.announce(`${newest.title}.`);
   }, [notices]);

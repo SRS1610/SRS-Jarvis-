@@ -56,7 +56,7 @@ describe("AvatarDriver", () => {
     expect(run(d, 1, input({ state: "idle" })).reveal).toBeCloseTo(1);
   });
 
-  it("moves the mouth with the voice only while Jarvis talks", () => {
+  it("moves the mouth with the voice only while Argus talks", () => {
     const d = new AvatarDriver();
     const aa = VISEME_SHAPES.aa;
     let p = run(d, 0.4, input({ state: "speaking", mouth: aa, level: 0.5 }));

@@ -1,6 +1,6 @@
 "use client";
 
-// Where Jarvis appears: the avatar, a status line that says what it is doing, live captions,
+// Where Argus appears: the avatar, a status line that says what it is doing, live captions,
 // and the controls to pause or stop it.
 
 import { Pause, Play, Square } from "lucide-react";
@@ -12,7 +12,7 @@ import { Kbd } from "@/components/ui/panel";
 import { useNow, useSession } from "@/components/shell/context";
 import type { FrameMode } from "@/lib/avatar/portrait-shader";
 import { duration, longDay, time } from "@/lib/format";
-import { STATUS_LABEL, useJarvis } from "@/lib/jarvis";
+import { STATUS_LABEL, useArgus } from "@/lib/jarvis";
 import { useActions, usePlan } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { WeatherChip } from "./weather";
@@ -28,9 +28,9 @@ const DOT = {
 
 /** "Listening", "Thinking", "Speaking": the avatar's state in words, announced to screen readers. */
 export function StatusPill({ className }: { className?: string }) {
-  const avatar = useJarvis((s) => s.avatar);
-  const muted = useJarvis((s) => s.muted);
-  const handsFree = useJarvis((s) => s.handsFree);
+  const avatar = useArgus((s) => s.avatar);
+  const muted = useArgus((s) => s.muted);
+  const handsFree = useArgus((s) => s.handsFree);
   return (
     <div className={cn("inline-flex h-8 items-center gap-2 rounded-full border border-line bg-bg/80 pl-3 pr-3.5 backdrop-blur-sm", className)}>
       <span aria-hidden className={cn("h-2 w-2 rounded-full", DOT[avatar])} />
@@ -42,12 +42,12 @@ export function StatusPill({ className }: { className?: string }) {
   );
 }
 
-/** What is being said right now: Jarvis's sentence, or the owner's words as they are heard. */
+/** What is being said right now: Argus's sentence, or the owner's words as they are heard. */
 export function Captions({ className, size = "lg", hint }: { className?: string; size?: "sm" | "lg"; hint?: React.ReactNode }) {
-  const caption = useJarvis((s) => s.caption);
-  const interim = useJarvis((s) => s.interim);
-  const listening = useJarvis((s) => s.listening);
-  const note = useJarvis((s) => s.voiceNote);
+  const caption = useArgus((s) => s.caption);
+  const interim = useArgus((s) => s.interim);
+  const listening = useArgus((s) => s.listening);
+  const note = useArgus((s) => s.voiceNote);
   const box = cn("rounded-lg border border-line bg-bg/85 backdrop-blur-sm", size === "lg" ? "px-4 py-2.5 text-base leading-snug sm:text-lg" : "px-3 py-1.5 text-[0.8125rem] leading-snug");
   return (
     // Not a live region: the same words are spoken aloud, and the conversation log announces
@@ -68,13 +68,13 @@ export function Captions({ className, size = "lg", hint }: { className?: string;
   );
 }
 
-/** Stop is always there while Jarvis is working or talking; long answers offer a pause. */
+/** Stop is always there while Argus is working or talking; long answers offer a pause. */
 export function SpeechControls({ compact, className }: { compact?: boolean; className?: string }) {
-  const speaking = useJarvis((s) => s.speaking);
-  const busy = useJarvis((s) => s.busy);
-  const paused = useJarvis((s) => s.paused);
-  const offer = useJarvis((s) => s.offerPause);
-  const { stop, pause, resume } = useJarvis.getState();
+  const speaking = useArgus((s) => s.speaking);
+  const busy = useArgus((s) => s.busy);
+  const paused = useArgus((s) => s.paused);
+  const offer = useArgus((s) => s.offerPause);
+  const { stop, pause, resume } = useArgus.getState();
   if (!speaking && !busy) return null;
   return (
     <div className={cn("flex items-center gap-2", className)}>
@@ -117,7 +117,7 @@ function Readout({ label, value, href, onClick }: { label: string; value: string
 function Readouts({ now }: { now: number }) {
   const plan = usePlan().data?.plan;
   const pending = useActions("pending").data?.actions.length ?? 0;
-  const setTab = useJarvis((s) => s.setDrawerTab);
+  const setTab = useArgus((s) => s.setDrawerTab);
   if (!plan) return null;
   const ahead = plan.schedule.filter((b) => new Date(b.end).getTime() > now);
   const focus = ahead.filter((b) => b.kind === "deep").reduce((sum, b) => sum + (new Date(b.end).getTime() - Math.max(now, new Date(b.start).getTime())) / 60000, 0);
@@ -149,7 +149,7 @@ export function Stage({ frame = "stage", bleed, className }: { frame?: FrameMode
   const now = useNow();
   const iso = new Date(now).toISOString();
   return (
-    <section aria-label="Jarvis" data-theme="dark" className={cn("relative min-h-0 text-fg", bleed ? "border-b border-line" : "hud", className)}>
+    <section aria-label="Argus" data-theme="dark" className={cn("relative min-h-0 text-fg", bleed ? "border-b border-line" : "hud", className)}>
       <div className={cn("absolute inset-0 overflow-hidden", !bleed && "rounded-[9px]")}>
         <AvatarSlot frame={frame} className="absolute inset-0" />
       </div>
@@ -177,12 +177,12 @@ export function Stage({ frame = "stage", bleed, className }: { frame?: FrameMode
 }
 
 /**
- * The small stage shown beside every other page, so Jarvis is always in view.
+ * The small stage shown beside every other page, so Argus is always in view.
  * `aside` sits in the top corner after Pause and Stop (the phone sheet puts its close button there).
  */
 export function MiniStage({ className, priority, aside }: { className?: string; priority?: number; aside?: React.ReactNode }) {
   return (
-    <section aria-label="Jarvis" data-theme="dark" className={cn("relative shrink-0 overflow-hidden text-fg", className)}>
+    <section aria-label="Argus" data-theme="dark" className={cn("relative shrink-0 overflow-hidden text-fg", className)}>
       <AvatarSlot frame="bust" priority={priority} className="absolute inset-0" />
       <StatusPill className="absolute left-3 top-3" />
       <div className="absolute right-3 top-3 flex items-center gap-2">

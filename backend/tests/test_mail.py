@@ -12,7 +12,7 @@ from app import jobs, mail, security
 from app.config import get_settings
 from app.models import AuditLog, JobRun, MagicLink
 
-SMTP = "smtp://jarvis%40example.com:s3cret-pass@mail.example.com:587"
+SMTP = "smtp://argus%40example.com:s3cret-pass@mail.example.com:587"
 
 
 class Mailbox:
@@ -54,7 +54,7 @@ def mailbox(monkeypatch):
     monkeypatch.setattr(smtplib, "SMTP_SSL", Server)
     s = get_settings()
     monkeypatch.setattr(s, "smtp_url", SMTP)
-    monkeypatch.setattr(s, "mail_from", "jarvis@example.com")
+    monkeypatch.setattr(s, "mail_from", "argus@example.com")
     return box
 
 
@@ -63,8 +63,8 @@ def test_the_owner_is_welcomed_once_without_a_credential_in_the_mail(db, owner, 
     assert jobs.tick(now)["welcome_email"] is True
     ((host, port, msg),) = mailbox.sent
     assert (host, port, mailbox.tls) == ("mail.example.com", 587, 1)
-    assert mailbox.logins == [("jarvis@example.com", "s3cret-pass")]  # the user name is decoded from the address
-    assert (msg["To"], msg["From"], msg["Subject"]) == (owner.email, "jarvis@example.com", "Welcome to Jarvis")
+    assert mailbox.logins == [("argus@example.com", "s3cret-pass")]  # the user name is decoded from the address
+    assert (msg["To"], msg["From"], msg["Subject"]) == (owner.email, "argus@example.com", "Welcome to Argus")
     body = msg.get_content()
     assert get_settings().frontend_url in body and "Settings, under Weather" in body and "until you confirm it" in body
     assert "token=" not in body and "/login/verify" not in body
@@ -105,13 +105,13 @@ def test_no_welcome_in_demo_mode_without_a_mail_server_or_after_a_week(db, owner
 
 def test_settings_say_whether_mail_works_and_a_test_email_checks_it(api, owner, mailbox, monkeypatch):
     got = api.get("/settings").json()["mail"]
-    assert got == {"configured": True, "server": "mail.example.com:587", "from": "jarvis@example.com"}
+    assert got == {"configured": True, "server": "mail.example.com:587", "from": "argus@example.com"}
     assert "s3cret" not in str(api.get("/settings").json())
 
     r = api.post("/settings/test-email")
     assert r.status_code == 200 and r.json() == {"sent": True, "to": owner.email}
     ((_, _, msg),) = mailbox.sent
-    assert msg["Subject"] == "Jarvis test email" and "mail.example.com:587" in msg.get_content()
+    assert msg["Subject"] == "Argus test email" and "mail.example.com:587" in msg.get_content()
     assert "s3cret" not in msg.get_content()
 
     mailbox.fail = smtplib.SMTPAuthenticationError(535, b"bad credentials")
@@ -134,7 +134,7 @@ def test_a_test_email_needs_the_owner(anon, mailbox):
 def test_the_sign_in_link_goes_through_the_same_mail_server(db, owner, anon, mailbox):
     assert anon.post("/auth/magic-link", json={"email": owner.email}).status_code == 200
     ((_, _, msg),) = mailbox.sent
-    assert msg["Subject"] == "Your Jarvis sign-in link" and "/login/verify?token=" in msg.get_content()
+    assert msg["Subject"] == "Your Argus sign-in link" and "/login/verify?token=" in msg.get_content()
     # A mail server that is down does not change what the caller sees.
     mailbox.fail = OSError("down")
     assert anon.post("/auth/magic-link", json={"email": owner.email}).status_code == 200

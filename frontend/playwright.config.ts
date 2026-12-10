@@ -12,8 +12,8 @@ const API_PORT = Number(process.env.E2E_API_PORT ?? 8210);
 const base = `http://127.0.0.1:${WEB_PORT}`;
 
 // Set once in the process that starts the servers; the test workers inherit them.
-process.env.JARVIS_E2E_DB ??= path.join(os.tmpdir(), `jarvis-e2e-${Date.now()}.db`);
-process.env.JARVIS_E2E_KEY ??= randomBytes(32).toString("base64");
+process.env.ARGUS_E2E_DB ??= path.join(os.tmpdir(), `jarvis-e2e-${Date.now()}.db`);
+process.env.ARGUS_E2E_KEY ??= randomBytes(32).toString("base64");
 
 export default defineConfig({
   testDir: "e2e",
@@ -46,15 +46,15 @@ export default defineConfig({
         DEMO_MODE: "true",
         DEMO_CLOCK: "08:45",
         LLM_PROVIDER: "scripted",
-        DATABASE_URL: `sqlite:///${process.env.JARVIS_E2E_DB}`,
-        MASTER_KEY: process.env.JARVIS_E2E_KEY,
+        DATABASE_URL: `sqlite:///${process.env.ARGUS_E2E_DB}`,
+        MASTER_KEY: process.env.ARGUS_E2E_KEY,
         FRONTEND_URL: base,
         BASE_URL: `${base}/api`,
         RATE_LIMIT_PER_MINUTE: "100000",
         // The run must not depend on the machine it runs on. No .env is read, and whatever the shell
         // exports (an OpenAI key is a common one) is blanked, so no provider and no service is reached
         // and the made-up owner is always the same.
-        JARVIS_NO_ENV_FILE: "1",
+        ARGUS_NO_ENV_FILE: "1",
         OWNER_EMAIL: "owner@example.com",
         OWNER_NAME: "Owner",
         OWNER_TIMEZONE: "Asia/Manila",

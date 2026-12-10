@@ -41,7 +41,7 @@ def _claim(db: Session, owner: Owner, job: str, day: dt.date) -> bool:
 
 
 def working_day(owner: Owner, local: dt.datetime) -> bool:
-    """Jarvis only speaks up on its own (brief, check-ins) on the days the owner works."""
+    """Argus only speaks up on its own (brief, check-ins) on the days the owner works."""
     return local.weekday() in (owner.pref("working_days") or [0, 1, 2, 3, 4])
 
 

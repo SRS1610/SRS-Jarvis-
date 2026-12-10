@@ -32,7 +32,7 @@ def test_brief_during_quiet_hours_is_a_silent_text_notification(db, seeded):
     seeded.prefs = {**seeded.prefs, "onboarded": True, "brief_time": "06:00", "quiet_hours": {"start": "22:00", "end": "07:00"}}
     db.commit()
     assert jobs.morning_brief(db, seeded, local(6, 0)) is True
-    assert db.execute(select(Notification)).scalar_one().speak is False  # Jarvis does not speak unprompted in quiet hours
+    assert db.execute(select(Notification)).scalar_one().speak is False  # Argus does not speak unprompted in quiet hours
 
 
 def test_no_brief_before_onboarding_or_when_the_owner_already_planned_today(db, seeded):

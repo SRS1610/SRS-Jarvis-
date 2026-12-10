@@ -23,8 +23,8 @@ test.describe("on a phone", () => {
   test("Today: the avatar takes the top 45%, the tabs sit below it, and the dock stays at the bottom", async ({ jarvis, page }) => {
     await jarvis.open("/");
     const view = page.viewportSize()!;
-    const stage = (await page.getByRole("region", { name: "Jarvis", exact: true }).boundingBox())!;
-    const tabs = (await page.getByRole("tablist", { name: "Jarvis panel" }).boundingBox())!;
+    const stage = (await page.getByRole("region", { name: "Argus", exact: true }).boundingBox())!;
+    const tabs = (await page.getByRole("tablist", { name: "Argus panel" }).boundingBox())!;
     const input = (await jarvis.input.boundingBox())!;
 
     expect(stage.width).toBeCloseTo(view.width, 0);
@@ -35,7 +35,7 @@ test.describe("on a phone", () => {
     expect(input.y + input.height).toBeLessThanOrEqual(view.height);
     expect(input.y + input.height).toBeGreaterThan(view.height - 40);
     await expect(page.getByRole("list", { name: "Quick requests" }).getByRole("button", { name: "Brief me" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Talk to Jarvis/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Talk to Argus/ })).toBeVisible();
     expect(await sideways(page)).toBe(0);
     await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
     expect(await accessibility(page)).toEqual([]);
@@ -73,23 +73,23 @@ test.describe("on a phone", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Plan" })).toBeVisible();
   });
 
-  test("away from Today, the round Jarvis button opens a sheet with the avatar, the conversation and the dock", async ({ jarvis, page }) => {
+  test("away from Today, the round Argus button opens a sheet with the avatar, the conversation and the dock", async ({ jarvis, page }) => {
     await jarvis.open("/plan");
-    const button = page.getByRole("button", { name: /^Open Jarvis\. Ready/ });
+    const button = page.getByRole("button", { name: /^Open Argus\. Ready/ });
     await expect(button).toBeVisible();
     await button.tap();
-    const sheet = page.getByRole("dialog", { name: "Jarvis" });
+    const sheet = page.getByRole("dialog", { name: "Argus" });
     await expect(sheet).toBeVisible();
     await expect(sheet.getByRole("status").filter({ hasText: /^Ready$/ })).toBeVisible();
-    await expect(sheet.getByRole("tablist", { name: "Jarvis panel" })).toBeVisible();
+    await expect(sheet.getByRole("tablist", { name: "Argus panel" })).toBeVisible();
     expect(await accessibility(page)).toEqual([]);
 
     await sheet.getByRole("button", { name: "What needs a reply?" }).tap();
-    await expect(sheet.getByRole("button", { name: "Stop Jarvis" })).toHaveCount(0, { timeout: 30_000 });
-    await expect(sheet.getByRole("log", { name: "Conversation with Jarvis" }).getByText("Searched your inbox")).toBeVisible();
+    await expect(sheet.getByRole("button", { name: "Stop Argus" })).toHaveCount(0, { timeout: 30_000 });
+    await expect(sheet.getByRole("log", { name: "Conversation with Argus" }).getByText("Searched your inbox")).toBeVisible();
     expect(await sideways(page)).toBe(0);
 
-    await sheet.getByRole("button", { name: "Close Jarvis" }).last().tap();
+    await sheet.getByRole("button", { name: "Close Argus" }).last().tap();
     await expect(sheet).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Top priorities" })).toBeVisible();
   });
@@ -100,12 +100,12 @@ test.describe("on a phone", () => {
     const message = page.getByRole("article", { name: /Contract renewal/ });
     await expect(message.getByRole("link", { name: "Back to the list" })).toBeVisible();
     await message.getByRole("button", { name: "Draft a reply" }).tap();
-    const sheet = page.getByRole("dialog", { name: "Jarvis" });
+    const sheet = page.getByRole("dialog", { name: "Argus" });
     await expect(sheet).toBeVisible();
     const card = jarvis.card(/^Send email/, sheet);
     await expect(card).toBeVisible({ timeout: 30_000 });
     await card.getByRole("button", { name: "Confirm" }).tap();
-    await page.getByRole("dialog", { name: "Your first email through Jarvis" }).getByRole("button", { name: "Yes, send email" }).tap();
+    await page.getByRole("dialog", { name: "Your first email through Argus" }).getByRole("button", { name: "Yes, send email" }).tap();
     await expect(jarvis.toast(/Email sent/)).toBeVisible();
     expect((await jarvis.actions()).find((a) => a.type === "send_email")?.status).toBe("executed");
   });

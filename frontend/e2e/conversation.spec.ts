@@ -6,7 +6,7 @@ interface Item {
   subject: string | null;
 }
 
-test.describe("talking to Jarvis", () => {
+test.describe("talking to Argus", () => {
   test("“What needs a reply?” is answered in words and with the same messages as cards", async ({ jarvis, page }) => {
     await jarvis.open("/");
     const waiting = (await jarvis.api<{ items: Item[] }>("GET", "/items?filter=needs_reply")).items;
@@ -15,10 +15,10 @@ test.describe("talking to Jarvis", () => {
     await page.getByRole("button", { name: "What needs a reply?" }).click();
     await jarvis.replied();
 
-    // The owner's words and Jarvis's answer are both kept as text.
+    // The owner's words and Argus's answer are both kept as text.
     await expect(jarvis.log.getByText("What needs a reply?", { exact: true })).toBeVisible();
     await expect(jarvis.log.getByText(`${waiting.length} messages need a reply`)).toBeVisible();
-    // What Jarvis did is on show: one tool call, with its result.
+    // What Argus did is on show: one tool call, with its result.
     await expect(jarvis.log.getByText("Searched your inbox")).toBeVisible();
     await expect(jarvis.log.getByText(`Found ${waiting.length} messages`)).toBeVisible();
     // The cards are the first of exactly those messages, in the same order.
@@ -58,7 +58,7 @@ test.describe("talking to Jarvis", () => {
     expect(stored.plan.first_action).toBeTruthy();
   });
 
-  test("a note is kept, and Jarvis says what it did rather than more", async ({ jarvis }) => {
+  test("a note is kept, and Argus says what it did rather than more", async ({ jarvis }) => {
     await jarvis.open("/");
     await jarvis.ask("Note that the board wants the hiring numbers by Monday");
     await expect(jarvis.log.getByText(/Saved a note|Noted/i).first()).toBeVisible();
@@ -84,7 +84,7 @@ test.describe("talking to Jarvis", () => {
     expect(text).toMatch(/messages need a reply/);
   });
 
-  test("when the server cannot be reached, Jarvis says so and claims nothing", async ({ jarvis, page }) => {
+  test("when the server cannot be reached, Argus says so and claims nothing", async ({ jarvis, page }) => {
     await jarvis.open("/");
     await page.route("**/api/chat/stream", (route) => route.abort("connectionrefused"));
     await jarvis.input.fill("Brief me");

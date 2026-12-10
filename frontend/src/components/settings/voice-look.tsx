@@ -1,6 +1,6 @@
 "use client";
 
-// How Jarvis sounds and how it looks.
+// How Argus sounds and how it looks.
 
 import { Volume2 } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -9,7 +9,7 @@ import { useSession } from "@/components/shell/context";
 import { Button } from "@/components/ui/button";
 import { Field, Select, Switch } from "@/components/ui/field";
 import { Panel } from "@/components/ui/panel";
-import { useJarvis } from "@/lib/jarvis";
+import { useArgus } from "@/lib/jarvis";
 import { useVoiceConfig } from "@/lib/queries";
 import type { AvatarStyle, Theme, VoicePrefs } from "@/lib/types";
 import { Choice, Slider, TextSetting, useSave } from "./controls";
@@ -36,8 +36,8 @@ function watchVoices(changed: () => void): () => void {
 const ENGINE: Record<string, string> = { browser: "This device's voice", elevenlabs: "ElevenLabs", openai: "OpenAI" };
 const LISTENING: Record<string, string> = {
   browser: "this browser's speech recognition",
-  deepgram: "Deepgram, streamed through your Jarvis server",
-  openai: "OpenAI transcription, through your Jarvis server",
+  deepgram: "Deepgram, streamed through your Argus server",
+  openai: "OpenAI transcription, through your Argus server",
 };
 
 const SAMPLE = "This is how I sound. I will read your morning brief in this voice.";
@@ -54,10 +54,10 @@ export function SpokenReplies() {
   return (
     <Switch
       label="Spoken replies"
-      hint="When off, Jarvis answers in text only: captions and the conversation, with no sound."
+      hint="When off, Argus answers in text only: captions and the conversation, with no sound."
       checked={!voice.muted}
       onChange={(on) => {
-        useJarvis.getState().setMuted(!on);
+        useArgus.getState().setMuted(!on);
         save({ prefs: { voice: { muted: !on } } });
       }}
     />
@@ -67,7 +67,7 @@ export function SpokenReplies() {
 function HandsFree() {
   const { voice } = useVoiceSetup();
   const { save } = useSave();
-  const canListen = useJarvis((s) => s.canListen);
+  const canListen = useArgus((s) => s.canListen);
   return (
     <Switch
       label="Hands-free conversation"
@@ -75,7 +75,7 @@ function HandsFree() {
       checked={voice.hands_free}
       disabled={!canListen}
       onChange={(on) => {
-        useJarvis.getState().setHandsFree(on);
+        useArgus.getState().setHandsFree(on);
         save({ prefs: { voice: { hands_free: on } } });
       }}
     />
@@ -105,7 +105,7 @@ function EngineField() {
     );
   }
   return (
-    <Field label="Speech engine" hint="Studio engines sound more natural. With one of them, each sentence Jarvis says is sent to that service to be spoken.">
+    <Field label="Speech engine" hint="Studio engines sound more natural. With one of them, each sentence Argus says is sent to that service to be spoken.">
       {(ids) => (
         <Select
           {...ids}
@@ -131,7 +131,7 @@ export function VoiceField() {
   const { save } = useSave();
   const device = useSyncExternalStore(watchVoices, readVoices, () => NONE);
   if (engine === "browser") {
-    // English voices first: Jarvis speaks English.
+    // English voices first: Argus speaks English.
     const sorted = [...device].sort((a, b) => Number(b.lang.startsWith("en")) - Number(a.lang.startsWith("en")) || a.name.localeCompare(b.name));
     if (!sorted.length) {
       return (
@@ -180,11 +180,11 @@ export function VoiceField() {
   );
 }
 
-/** How fast Jarvis talks, and a button to hear it. */
+/** How fast Argus talks, and a button to hear it. */
 export function SpeedAndSample() {
   const { voice } = useVoiceSetup();
   const { save } = useSave();
-  const busy = useJarvis((s) => s.busy || s.speaking || s.listening);
+  const busy = useArgus((s) => s.busy || s.speaking || s.listening);
   return (
     <div className="grid items-end gap-4 @2xl:grid-cols-2">
       <Slider
@@ -198,7 +198,7 @@ export function SpeedAndSample() {
         hint="1.0× is the voice's natural pace."
       />
       <div className="flex flex-wrap items-center gap-3">
-        <Button disabled={voice.muted || busy} onClick={() => useJarvis.getState().announce(SAMPLE)}>
+        <Button disabled={voice.muted || busy} onClick={() => useArgus.getState().announce(SAMPLE)}>
           <Volume2 size={16} aria-hidden />
           Play a sample
         </Button>
@@ -220,7 +220,7 @@ export function Voice() {
       </div>
       <SpeedAndSample />
       <p className="border-t border-line pt-3 text-[0.8125rem] text-fg-3">
-        Listening uses {LISTENING[config?.stt ?? "browser"]}. Everything Jarvis says is also written out, whatever the voice setting.
+        Listening uses {LISTENING[config?.stt ?? "browser"]}. Everything Argus says is also written out, whatever the voice setting.
       </p>
     </Panel>
   );
@@ -344,7 +344,7 @@ export function Look() {
       ) : null}
       <Switch
         label="Reduce motion"
-        hint="Stills the avatar and removes transitions. If this device already asks for less motion, Jarvis follows that without this switch."
+        hint="Stills the avatar and removes transitions. If this device already asks for less motion, Argus follows that without this switch."
         checked={Boolean(owner.prefs.reduced_motion)}
         onChange={(reduced_motion) => save({ prefs: { reduced_motion } })}
       />

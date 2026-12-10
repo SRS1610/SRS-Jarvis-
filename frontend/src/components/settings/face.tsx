@@ -1,6 +1,6 @@
 "use client";
 
-// Jarvis's face: the built-in portrait, or the owner's own photo drawn in its style. The owner marks
+// Argus's face: the built-in portrait, or the owner's own photo drawn in its style. The owner marks
 // their eyes and mouth; the page lines the photo up with the portrait, draws it as a hologram inside the
 // portrait's scene and saves only that finished picture. The photo itself never leaves this device.
 
@@ -12,12 +12,12 @@ import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { api, ApiError } from "@/lib/api";
 import { canWriteWebp, encode, faceSources, guessMarks, marksProblem, renderFace, type Marks, type Point } from "@/lib/avatar/face";
-import { useJarvis } from "@/lib/jarvis";
+import { useArgus } from "@/lib/jarvis";
 import { keys } from "@/lib/queries";
 import type { Me, Owner } from "@/lib/types";
 import { Choice, useSave } from "./controls";
 
-const BUILT_IN = "/avatar/jarvis-portrait.webp";
+const BUILT_IN = "/avatar/argus-portrait.webp";
 /** Photos are scaled down to this on their longer side first: more detail than the portrait can show is wasted. */
 const MAX_SIDE = 2400;
 const MARKS: { key: keyof Marks; label: string; short: string }[] = [
@@ -133,7 +133,7 @@ function Editor({ photo, onSaved, onCancel }: { photo: Photo; onSaved: (owner: O
   return (
     <div className="flex flex-col gap-4">
       <p className="text-[0.8125rem] text-fg-2">
-        Drag the three marks onto your eyes and the middle of your mouth, or select a mark and move it with the arrow keys (Shift moves it further). Jarvis lines your face up with
+        Drag the three marks onto your eyes and the middle of your mouth, or select a mark and move it with the arrow keys (Shift moves it further). Argus lines your face up with
         its own and draws it in its style.
       </p>
       <div className="grid items-start gap-4 @2xl:grid-cols-[minmax(0,1fr)_15rem]">
@@ -166,19 +166,19 @@ function Editor({ photo, onSaved, onCancel }: { photo: Photo; onSaved: (owner: O
           ))}
         </div>
         <div className="flex flex-col gap-2">
-          <p className="text-sm font-medium text-fg">How Jarvis will look</p>
+          <p className="text-sm font-medium text-fg">How Argus will look</p>
           {problem ? (
             <p role="alert" className="rounded-md border border-warn/50 bg-warn/5 px-3 py-2 text-[0.8125rem] text-fg">
               {problem}
             </p>
           ) : (
-            <canvas ref={preview} className="block h-auto w-full rounded-md border border-line" role="img" aria-label="Preview of Jarvis with your face" />
+            <canvas ref={preview} className="block h-auto w-full rounded-md border border-line" role="img" aria-label="Preview of Argus with your face" />
           )}
           <label htmlFor={fitId} className="mt-1 text-[0.8125rem] text-fg-2">
             Outline around your head: {Math.round(fit * 100)}%
           </label>
           <input id={fitId} type="range" min={0.8} max={1.4} step={0.05} value={fit} onChange={(e) => setFit(Number(e.target.value))} className="accent-[var(--color-accent)]" />
-          <p className="text-xs text-fg-3">Larger keeps more hair and ears; smaller shows more of Jarvis&apos;s scene.</p>
+          <p className="text-xs text-fg-3">Larger keeps more hair and ears; smaller shows more of Argus&apos;s scene.</p>
         </div>
       </div>
       {failed ? (
@@ -205,7 +205,7 @@ export function Face() {
   const { owner } = useSession();
   const { save } = useSave();
   const qc = useQueryClient();
-  const toast = useJarvis((s) => s.toast);
+  const toast = useArgus((s) => s.toast);
   const [photo, setPhoto] = useState<Photo | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -230,7 +230,7 @@ export function Face() {
     setRemoving(true);
     try {
       remember((await api<{ owner: Owner }>("/settings/face", { method: "DELETE" })).owner);
-      toast("Your picture is deleted. Jarvis has its own face again.", "ok");
+      toast("Your picture is deleted. Argus has its own face again.", "ok");
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "The picture could not be deleted.", "danger");
     } finally {
@@ -239,10 +239,10 @@ export function Face() {
   };
 
   return (
-    <Panel id="face" title="Jarvis's face" bodyClassName="flex flex-col gap-4 p-4">
+    <Panel id="face" title="Argus's face" bodyClassName="flex flex-col gap-4 p-4">
       <p className="text-[0.8125rem] text-fg-2">
-        Jarvis can wear your face: a photo of you, drawn in its hologram style inside its own scene, blinking and speaking like the built-in portrait. Your photo stays on this device. Only the finished
-        picture is saved, encrypted, on your Jarvis server, and you can delete it here at any time.
+        Argus can wear your face: a photo of you, drawn in its hologram style inside its own scene, blinking and speaking like the built-in portrait. Your photo stays on this device. Only the finished
+        picture is saved, encrypted, on your Argus server, and you can delete it here at any time.
       </p>
 
       {photo ? (
@@ -252,7 +252,7 @@ export function Face() {
           onSaved={(next) => {
             remember(next);
             setPhoto(null);
-            toast("Jarvis has your face now.", "ok");
+            toast("Argus has your face now.", "ok");
           }}
         />
       ) : (
@@ -260,7 +260,7 @@ export function Face() {
           {saved ? (
             <div className="flex flex-wrap items-start gap-4">
               {/* eslint-disable-next-line @next/next/no-img-element -- the owner's own picture, served by the API to the owner alone */}
-              <img src={faceSources({ face: "photo", face_version: owner.prefs.face_version }).small} alt="Jarvis with your face" className="h-40 w-auto rounded-md border border-line" />
+              <img src={faceSources({ face: "photo", face_version: owner.prefs.face_version }).small} alt="Argus with your face" className="h-40 w-auto rounded-md border border-line" />
               <Choice<"builtin" | "photo">
                 className="min-w-56 flex-1"
                 legend="Face"
@@ -268,7 +268,7 @@ export function Face() {
                 onChange={(face) => save({ prefs: { face } })}
                 options={[
                   { id: "photo", label: "Yours" },
-                  { id: "builtin", label: "Jarvis's own" },
+                  { id: "builtin", label: "Argus's own" },
                 ]}
               />
             </div>

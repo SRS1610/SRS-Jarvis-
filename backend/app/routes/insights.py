@@ -46,7 +46,7 @@ def patch_fact(fact_id: str, body: FactPatch, owner: Owner = Depends(security.re
     f = _fact(db, owner, fact_id)
     if body.statement is not None:
         if learning.is_sensitive(body.statement):
-            raise HTTPException(422, "Jarvis does not store facts about health, religion, politics, sexuality, finances or relationships.")
+            raise HTTPException(422, "Argus does not store facts about health, religion, politics, sexuality, finances or relationships.")
         f.statement = body.statement.strip()
     if body.params is not None:
         try:

@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* Jarvis: a calm heads-up display. Dark by default, light available, both AA. */
+/* Argus: a calm heads-up display. Dark by default, light available, both AA. */
 
 :root,
 [data-theme="dark"] {

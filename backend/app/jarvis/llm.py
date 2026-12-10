@@ -109,12 +109,12 @@ class AnthropicProvider:
             try:
                 with client().beta.messages.stream(
                     model=s.smart_model,
-                    max_tokens=s.jarvis_max_tokens,
+                    max_tokens=s.argus_max_tokens,
                     system=system,
                     messages=messages,
                     tools=wire_tools,
                     thinking={"type": "adaptive"},
-                    output_config={"effort": s.jarvis_effort},
+                    output_config={"effort": s.argus_effort},
                     **_fallback_kwargs(s.smart_model),
                 ) as stream:
                     for event in stream:

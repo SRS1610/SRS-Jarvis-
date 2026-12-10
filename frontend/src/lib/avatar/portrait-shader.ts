@@ -1,6 +1,6 @@
-// Jarvis portrait shader.
+// Argus portrait shader.
 //
-// The owner supplied a hologram image and asked for it to be Jarvis. This shader brings that
+// The owner supplied a hologram image and asked for it to be Argus. This shader brings that
 // single image to life: the mouth opens for lip sync, the eyelids blink, the eyes follow the
 // pointer, the head sways and turns by depth parallax, and the rings, circuitry and chest
 // emblem pulse with the voice. Every landmark below is measured in pixels of the original
@@ -251,7 +251,7 @@ void main() {
   float bar = smoothstep(0.3 - barW, 0.3, bf) * (1.0 - smoothstep(0.7, 0.7 + barW, bf));
   bar *= smoothstep(115.0 - aa, 115.0, re) * (1.0 - smoothstep(115.0 + barLen, 115.0 + barLen + aa, re));
   col += mix(BASE, GLOW, 0.7) * bar * 0.62 * max(uSpeak, uListen);
-  // rings leaving the emblem while Jarvis speaks
+  // rings leaving the emblem while Argus speaks
   for (int i = 0; i < 2; i++) {
     float ph = fract(t * 0.7 + float(i) * 0.5);
     float rr = mix(120.0, 215.0, ph);

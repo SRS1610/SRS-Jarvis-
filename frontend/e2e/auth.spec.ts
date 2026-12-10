@@ -4,7 +4,7 @@ test.describe("signing in", () => {
   test("a visitor without a session is sent to sign in, behind a strict content policy", async ({ page }) => {
     const response = await page.goto("/plan");
     await expect(page).toHaveURL(/\/login$/);
-    await expect(page.getByRole("heading", { level: 1, name: "Jarvis" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Argus" })).toBeVisible();
 
     const headers = response?.headers() ?? {};
     const csp = headers["content-security-policy"] ?? "";

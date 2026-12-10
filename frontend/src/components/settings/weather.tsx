@@ -1,6 +1,6 @@
 "use client";
 
-// The one place whose weather Jarvis reports. Opt-in: with no place, there is no weather and nothing
+// The one place whose weather Argus reports. Opt-in: with no place, there is no weather and nothing
 // is looked up.
 
 import { MapPin } from "lucide-react";
@@ -100,7 +100,7 @@ export function Weather() {
   return (
     <Panel id="weather" title="Weather">
       <p className="text-[0.8125rem] text-fg-2">
-        Jarvis tells you the weather for one place: in your update for the day, on Today, and whenever you ask. With no place chosen, there is no weather and nothing is looked up.
+        Argus tells you the weather for one place: in your update for the day, on Today, and whenever you ask. With no place chosen, there is no weather and nothing is looked up.
       </p>
       {source ? <p className="mt-1.5 text-[0.8125rem] text-fg-3">{SOURCE_NOTE[source]}</p> : null}
       {source === "off" ? null : w.place && !changing ? (

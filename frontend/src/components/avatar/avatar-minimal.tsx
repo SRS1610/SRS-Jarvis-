@@ -83,7 +83,7 @@ export function AvatarMinimal({ read, live }: { read: () => AvatarInput; live: b
         g.stroke();
       }
 
-      // The voice: bars around the ring, Jarvis's while speaking, the owner's while listening.
+      // The voice: bars around the ring, Argus's while speaking, the owner's while listening.
       if (voice > 0.01) {
         g.lineWidth = 2;
         g.strokeStyle = ink(0.9 * voice);
@@ -98,7 +98,7 @@ export function AvatarMinimal({ read, live }: { read: () => AvatarInput; live: b
           g.stroke();
         }
       }
-      // Listening: ripples travel inward, toward Jarvis.
+      // Listening: ripples travel inward, toward Argus.
       if (p.listen > 0.01) {
         g.lineWidth = 1.5;
         for (let i = 0; i < 2; i++) {

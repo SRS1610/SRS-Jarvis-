@@ -7,7 +7,7 @@ import "./globals.css";
 import { Providers } from "./providers";
 
 export const metadata: Metadata = {
-  title: { default: "Jarvis", template: "%s · Jarvis" },
+  title: { default: "Argus", template: "%s · Argus" },
   description: "Your private AI chief of staff.",
   robots: { index: false, follow: false },
 };

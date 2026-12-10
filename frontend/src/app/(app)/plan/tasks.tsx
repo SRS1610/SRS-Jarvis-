@@ -1,7 +1,7 @@
 "use client";
 
-// The owner's own list: what Jarvis ranks the day's priorities from. Tasks are added, changed and
-// finished here by the owner. Jarvis has no tool that edits them; what it is asked to remember
+// The owner's own list: what Argus ranks the day's priorities from. Tasks are added, changed and
+// finished here by the owner. Argus has no tool that edits them; what it is asked to remember
 // arrives as a note, which one click turns into a task. Changing the list never moves today's
 // blocks by itself: the panel says when the plan is behind the list and offers a re-plan.
 
@@ -17,7 +17,7 @@ import { Field, Input, Select } from "@/components/ui/field";
 import { ErrorNote, Panel, Skeleton } from "@/components/ui/panel";
 import { ApiError } from "@/lib/api";
 import { ago, dayKey, day as dayLabel, dueText, duration, fromLocalInput, time, toLocalInput } from "@/lib/format";
-import { useJarvis } from "@/lib/jarvis";
+import { useArgus } from "@/lib/jarvis";
 import { useAddTask, useDeleteNote, useDeleteTask, useEditTask, useNoteToTask, useNotes, useSetTaskStatus, useTasks, type TaskFields } from "@/lib/queries";
 import type { Plan, Task } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -188,7 +188,7 @@ interface RowProps {
 
 function TaskRow({ task, plan, now, onChanged, onTicked, boxRef }: RowProps) {
   const tz = useTz();
-  const toast = useJarvis((s) => s.toast);
+  const toast = useArgus((s) => s.toast);
   const status = useSetTaskStatus();
   const edit = useEditTask();
   const remove = useDeleteTask();
@@ -297,7 +297,7 @@ function TaskRow({ task, plan, now, onChanged, onTicked, boxRef }: RowProps) {
 function Finished({ open, setOpen }: { open: boolean; setOpen: (open: boolean) => void }) {
   const tz = useTz();
   const now = useNow(60_000);
-  const toast = useJarvis((s) => s.toast);
+  const toast = useArgus((s) => s.toast);
   const done = useTasks("done");
   const status = useSetTaskStatus();
   const list = (done.data?.tasks ?? []).slice(0, 6);
@@ -371,7 +371,7 @@ interface TasksProps {
 
 export function Tasks({ plan, onReplan, replanning, className, ref }: TasksProps) {
   const now = useNow();
-  const toast = useJarvis((s) => s.toast);
+  const toast = useArgus((s) => s.toast);
   const tasks = useTasks("open");
   const add = useAddTask();
   const hasNotes = Boolean(useNotes().data?.notes.length);
@@ -488,7 +488,7 @@ export function Tasks({ plan, onReplan, replanning, className, ref }: TasksProps
         <div className="py-3 text-sm text-fg-2">
           <p className="font-medium text-fg">Nothing on your list.</p>
           <p className="mt-1">
-            Add what you need to get done. Jarvis ranks the top three by due time, importance, length and fit with your best hours, and blocks time for them around your meetings.
+            Add what you need to get done. Argus ranks the top three by due time, importance, length and fit with your best hours, and blocks time for them around your meetings.
           </p>
           {adding ? null : (
             <Button variant="primary" size="sm" className="mt-3" onClick={() => setAdding(true)}>
@@ -503,7 +503,7 @@ export function Tasks({ plan, onReplan, replanning, className, ref }: TasksProps
 
       {hasNotes ? null : (
         <p className="mt-3 border-t border-line pt-3 text-xs text-fg-3">
-          Jarvis does not add tasks by itself. Say or type “Note that …” and the note is kept here, where one click turns it into a task.
+          Argus does not add tasks by itself. Say or type “Note that …” and the note is kept here, where one click turns it into a task.
         </p>
       )}
     </Panel>
@@ -512,10 +512,10 @@ export function Tasks({ plan, onReplan, replanning, className, ref }: TasksProps
 
 // ---- notes --------------------------------------------------------------------------------------
 
-/** What Jarvis was asked to note. Shown only when there is something. */
+/** What Argus was asked to note. Shown only when there is something. */
 export function Notes({ className }: { className?: string }) {
   const now = useNow(60_000);
-  const toast = useJarvis((s) => s.toast);
+  const toast = useArgus((s) => s.toast);
   const notes = useNotes();
   const toTask = useNoteToTask();
   const remove = useDeleteNote();

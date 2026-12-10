@@ -1,4 +1,4 @@
-# Jarvis API, worker and scheduler: one image, three commands (see docker-compose.yml).
+# Argus API, worker and scheduler: one image, three commands (see docker-compose.yml).
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

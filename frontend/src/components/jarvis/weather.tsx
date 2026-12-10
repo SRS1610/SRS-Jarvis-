@@ -1,6 +1,6 @@
 "use client";
 
-// The day's weather, as a small chip on the Today stage. Tapping it asks Jarvis for the forecast aloud.
+// The day's weather, as a small chip on the Today stage. Tapping it asks Argus for the forecast aloud.
 
 import { Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudMoon, CloudRain, CloudSnow, CloudSun, Moon, Sun, type LucideProps } from "lucide-react";
 import { useAsk } from "@/components/shell/context";
@@ -63,7 +63,7 @@ export function WeatherChip({ className }: { className?: string }) {
         {Math.round(f.low)}–{degrees(f.high, f.unit)}
       </span>
       <span className="sr-only">
-        {f.summary} Ask Jarvis about the weather.
+        {f.summary} Ask Argus about the weather.
       </span>
     </button>
   );

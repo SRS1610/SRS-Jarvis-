@@ -7,7 +7,7 @@ import { CornerDownLeft, MessageSquare, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useMemo, useState, type KeyboardEvent } from "react";
 import { useFocusReturn } from "@/components/ui/dialog";
-import { useJarvis } from "@/lib/jarvis";
+import { useArgus } from "@/lib/jarvis";
 import { useGeneratePlan, useSaveSettings } from "@/lib/queries";
 import { signOut } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -23,8 +23,8 @@ interface Command {
 }
 
 export function CommandBar() {
-  const open = useJarvis((s) => s.commandOpen);
-  const setOpen = useJarvis((s) => s.setCommandOpen);
+  const open = useArgus((s) => s.commandOpen);
+  const setOpen = useArgus((s) => s.setCommandOpen);
   const focusReturn = useFocusReturn();
   return (
     <D.Root open={open} onOpenChange={setOpen}>
@@ -47,14 +47,14 @@ function Palette({ close }: { close: () => void }) {
   const generate = useGeneratePlan();
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
-  const muted = useJarvis((s) => s.muted);
+  const muted = useArgus((s) => s.muted);
 
   const commands = useMemo<Command[]>(() => {
-    const s = useJarvis.getState();
+    const s = useArgus.getState();
     const ask = (text: string) => () => void s.send(text, "text");
     return [
-      ...CHIPS.map((c) => ({ id: `ask-${c}`, label: c, group: "Ask Jarvis", run: ask(c) })),
-      { id: "ask-calendar", label: "What is on my calendar today?", group: "Ask Jarvis", run: ask("What is on my calendar today?") },
+      ...CHIPS.map((c) => ({ id: `ask-${c}`, label: c, group: "Ask Argus", run: ask(c) })),
+      { id: "ask-calendar", label: "What is on my calendar today?", group: "Ask Argus", run: ask("What is on my calendar today?") },
       ...NAV.map((n) => ({ id: `go-${n.href}`, label: `Go to ${n.label}`, group: "Go to", run: () => router.push(n.href) })),
       { id: "replan", label: "Re-plan my day from now", group: "Do", run: () => generate.mutate(undefined, { onSuccess: () => s.toast("The plan has been rebuilt from now.", "ok") }) },
       {
@@ -79,8 +79,8 @@ function Palette({ close }: { close: () => void }) {
 
   const q = query.trim().toLowerCase();
   const matches = q ? commands.filter((c) => c.label.toLowerCase().includes(q)) : commands;
-  // Anything typed can always be sent to Jarvis as it is.
-  const options: Command[] = q ? [...matches, { id: "free", label: `Ask Jarvis: “${query.trim()}”`, group: "Ask Jarvis", run: () => void useJarvis.getState().send(query.trim(), "text") }] : matches;
+  // Anything typed can always be sent to Argus as it is.
+  const options: Command[] = q ? [...matches, { id: "free", label: `Ask Argus: “${query.trim()}”`, group: "Ask Argus", run: () => void useArgus.getState().send(query.trim(), "text") }] : matches;
   const active = Math.min(cursor, options.length - 1);
 
   const choose = (c: Command | undefined) => {
@@ -137,7 +137,7 @@ function Palette({ close }: { close: () => void }) {
                 onClick={() => choose(c)}
                 className={cn("flex h-10 cursor-pointer items-center gap-3 rounded-md px-3 text-sm", i === active ? "bg-accent-soft text-fg" : "text-fg-2")}
               >
-                {c.group === "Ask Jarvis" ? <MessageSquare size={15} className="shrink-0 text-fg-3" aria-hidden /> : <span className="w-[15px]" />}
+                {c.group === "Ask Argus" ? <MessageSquare size={15} className="shrink-0 text-fg-3" aria-hidden /> : <span className="w-[15px]" />}
                 <span className="min-w-0 flex-1 truncate">{c.label}</span>
                 {i === active ? <CornerDownLeft size={14} className="text-fg-3" aria-hidden /> : null}
               </div>

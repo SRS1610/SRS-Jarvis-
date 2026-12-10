@@ -1,11 +1,11 @@
 "use client";
 
-// The dock: talk or type to Jarvis from anywhere in the app.
+// The dock: talk or type to Argus from anywhere in the app.
 
 import { ArrowUp, Ear, Mic, Square, Volume2, VolumeX } from "lucide-react";
 import { useId, useRef, useState, type PointerEvent } from "react";
 import { Kbd } from "@/components/ui/panel";
-import { useJarvis } from "@/lib/jarvis";
+import { useArgus } from "@/lib/jarvis";
 import { useSaveSettings } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { useIsDesktop } from "./context";
@@ -14,9 +14,9 @@ export const CHIPS = ["Brief me", "What needs a reply?", "Plan my afternoon"];
 
 /** Hold to talk, or tap to start and tap again to stop. */
 function MicButton() {
-  const listening = useJarvis((s) => s.listening);
-  const can = useJarvis((s) => s.canListen);
-  const { startListening, stopListening } = useJarvis.getState();
+  const listening = useArgus((s) => s.listening);
+  const can = useArgus((s) => s.canListen);
+  const { startListening, stopListening } = useArgus.getState();
   const pressedAt = useRef(0);
   const wasListening = useRef(false);
 
@@ -38,7 +38,7 @@ function MicButton() {
   return (
     <button
       type="button"
-      aria-label={listening ? "Stop listening" : "Talk to Jarvis: hold to talk, or tap to start"}
+      aria-label={listening ? "Stop listening" : "Talk to Argus: hold to talk, or tap to start"}
       aria-pressed={listening}
       disabled={!can}
       title={can ? undefined : "Voice input is not available in this browser. You can type instead."}
@@ -81,20 +81,20 @@ function Toggle({ on, onChange, label, children, disabled }: { on: boolean; onCh
 
 /** Voice off (text only) and hands-free: used at once and kept as the owner's preference. */
 export function useVoiceToggles() {
-  const muted = useJarvis((s) => s.muted);
-  const handsFree = useJarvis((s) => s.handsFree);
-  const can = useJarvis((s) => s.canListen);
+  const muted = useArgus((s) => s.muted);
+  const handsFree = useArgus((s) => s.handsFree);
+  const can = useArgus((s) => s.canListen);
   const save = useSaveSettings();
   return {
     muted,
     handsFree,
     can,
     setMuted: (on: boolean) => {
-      useJarvis.getState().setMuted(on);
+      useArgus.getState().setMuted(on);
       save.mutate({ prefs: { voice: { muted: on } } });
     },
     setHandsFree: (on: boolean) => {
-      const jarvis = useJarvis.getState();
+      const jarvis = useArgus.getState();
       jarvis.setHandsFree(on);
       save.mutate({ prefs: { voice: { hands_free: on } } });
       if (on) void jarvis.startListening();
@@ -112,12 +112,12 @@ interface DockProps {
 export function Dock({ className, inputRef, chips = true }: DockProps) {
   const id = useId();
   const [text, setText] = useState("");
-  const busy = useJarvis((s) => s.busy);
-  const speaking = useJarvis((s) => s.speaking);
-  const listening = useJarvis((s) => s.listening);
+  const busy = useArgus((s) => s.busy);
+  const speaking = useArgus((s) => s.speaking);
+  const listening = useArgus((s) => s.listening);
   const desktop = useIsDesktop();
   const { muted, handsFree, can, setMuted, setHandsFree } = useVoiceToggles();
-  const { send, stop } = useJarvis.getState();
+  const { send, stop } = useArgus.getState();
   const active = busy || speaking;
 
   const submit = () => {
@@ -154,7 +154,7 @@ export function Dock({ className, inputRef, chips = true }: DockProps) {
         <MicButton />
         <div className="relative min-w-0 flex-1">
           <label htmlFor={id} className="sr-only">
-            Message Jarvis
+            Message Argus
           </label>
           <input
             id={id}
@@ -162,7 +162,7 @@ export function Dock({ className, inputRef, chips = true }: DockProps) {
             data-dock-input
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder={listening ? "Listening… speak now" : desktop ? "Ask Jarvis, or tell it what to prepare" : "Ask Jarvis"}
+            placeholder={listening ? "Listening… speak now" : desktop ? "Ask Argus, or tell it what to prepare" : "Ask Argus"}
             autoComplete="off"
             enterKeyHint="send"
             className="h-12 w-full rounded-full border border-line bg-bg px-5 text-[0.9375rem] text-fg placeholder:text-fg-3 hover:border-line-strong focus-visible:border-accent lg:pr-12"
@@ -175,7 +175,7 @@ export function Dock({ className, inputRef, chips = true }: DockProps) {
           <button
             type="button"
             onClick={stop}
-            aria-label="Stop Jarvis"
+            aria-label="Stop Argus"
             className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-danger/70 text-danger hover:bg-danger/10"
           >
             <Square size={16} fill="currentColor" aria-hidden />

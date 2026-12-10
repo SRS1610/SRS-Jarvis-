@@ -1,4 +1,4 @@
-"""owner_file: the owner's own picture for Jarvis's face
+"""owner_file: the owner's own picture for Argus's face
 
 Revision ID: 0002
 Revises: 0001

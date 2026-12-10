@@ -1,4 +1,4 @@
-# Jarvis web app. Built as a standalone Next.js server: the final image holds no node_modules
+# Argus web app. Built as a standalone Next.js server: the final image holds no node_modules
 # beyond what the server traces as needed, and no source.
 
 FROM node:22-slim AS deps

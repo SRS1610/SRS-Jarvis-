@@ -692,7 +692,7 @@ def review(db: Session, owner: Owner, day: dt.date) -> dict[str, Any]:
 
 
 def submit_review(db: Session, owner: Owner, day: dt.date, slips: dict[str, str], now: dt.datetime | None = None) -> dict[str, Any]:
-    """Owner tags why each unfinished item slipped; Jarvis proposes adjustments for tomorrow."""
+    """Owner tags why each unfinished item slipped; Argus proposes adjustments for tomorrow."""
     now = now or utcnow()
     items = db.execute(select(PlanItem).where(PlanItem.owner_id == owner.id, PlanItem.day == day)).scalars().all()
     counts: dict[str, int] = {}

@@ -429,8 +429,8 @@ class JobRun(Base):
 
 
 class OwnerFile(Base):
-    """A file the owner gave Jarvis, sealed with the vault. Today one kind: "face", the owner's own picture
-    drawn in Jarvis's style (made in the browser; the original photo never reaches the server)."""
+    """A file the owner gave Argus, sealed with the vault. Today one kind: "face", the owner's own picture
+    drawn in Argus's style (made in the browser; the original photo never reaches the server)."""
 
     __tablename__ = "owner_file"
     __table_args__ = (UniqueConstraint("owner_id", "kind"),)

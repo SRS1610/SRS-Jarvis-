@@ -1,11 +1,11 @@
 # Decisions
 
-Every architectural choice in Jarvis and the reason for it. Section 0 is the plan written before any
+Every architectural choice in Argus and the reason for it. Section 0 is the plan written before any
 code; the numbered records after it were added as each part was built.
 
 ## 0. Plan, assumptions and questions (written before coding)
 
-**What is being built.** A private web app for one owner: an animated avatar ("Jarvis") that talks and
+**What is being built.** A private web app for one owner: an animated avatar ("Argus") that talks and
 listens, reads the owner's Gmail, Google Calendar, WhatsApp Business and SMS, plans the day, learns
 work patterns from metadata, and turns every side effect into a card the owner must confirm.
 
@@ -101,7 +101,7 @@ third-party content does not accumulate in context.
 
 **D10. Draft-first is enforced by the server, not by the prompt.** The model has exactly the nine
 contract tools. The only tool that can lead to a side effect, `propose_action`, inserts a row with
-status `pending`. (`plan_day` and `log_note` write only Jarvis's own records: a new suggested plan,
+status `pending`. (`plan_day` and `log_note` write only Argus's own records: a new suggested plan,
 a note.)
 Executors are reachable from one place: `POST /actions/{id}/confirm`, which requires the owner's
 session and CSRF token, re-validates the payload and live state, claims the row atomically (no
@@ -169,12 +169,12 @@ reply batches and a 15 % buffer are plain functions with tests. Conflicts become
 `move_event` / `decline_event` actions (the owner's own meeting moves; an invitation is declined)
 and are never applied. The model presents the plan; it does not compute it.
 
-Asking Jarvis to "create a schedule" or "plan my afternoon" runs the same planner through the
+Asking Argus to "create a schedule" or "plan my afternoon" runs the same planner through the
 `plan_day` tool, exactly as the Re-plan button does. Planning from another time can find a
 different fix for the same clash (move the meeting to 13:00 instead of 12:25). The planner then
 withdraws its own earlier, still-pending fix for those meetings, with an audit record saying it
 was replaced, so the owner is never offered two different moves of one meeting. Proposals made by
-Jarvis in conversation or edited by the owner are never withdrawn this way.
+Argus in conversation or edited by the owner are never withdrawn this way.
 
 **D17. Learning uses metadata only, with a whitelist.** Activity events accept a fixed set of kinds
 and scalar properties; anything else (subjects, bodies, free text) is dropped at the door. Candidate
@@ -211,7 +211,7 @@ is like and wants to know whether the day is sunny and bright or gloomy.
   never from the browser's location. Coordinates are rounded to two decimals (about a kilometre)
   before they are stored or sent, along with the time zone. Turning it off clears the place.
 - **In words, not numbers.** The forecast's weather codes become plain labels (sunny, overcast,
-  light rain) and a feel: sunny or mostly sunny is "bright", overcast or fog is "gloomy". Jarvis
+  light rain) and a feel: sunny or mostly sunny is "bright", overcast or fog is "gloomy". Argus
   says the day's opening, the range, the temperature now, at most two changes through the day, and
   "Take an umbrella" when rain is likely. It is said straight after the greeting in the update for
   the day, and shown as a chip on Today and a morning/afternoon/evening card.
@@ -224,25 +224,25 @@ is like and wants to know whether the day is sunny and bright or gloomy.
 
 **D45. Calls to the WhatsApp Business number.** The owner asked how many people called their
 WhatsApp number. Only the official Cloud API can see calls, and only to a business number with
-calling switched on, through the `calls` webhook field. Jarvis records a call once it has ended
+calling switched on, through the `calls` webhook field. Argus records a call once it has ended
 (the `terminate` event): ringing calls and calls the business placed are ignored. A call with no
 talking time is a missed call; it waits in the reply queue, because the useful follow-up is a
-message, which Jarvis drafts and the owner confirms as with any other. Calls are searchable
+message, which Argus drafts and the owner confirms as with any other. Calls are searchable
 (`is:call`, `is:missed`) and shown with a phone icon. Calls to a personal WhatsApp or an ordinary
-phone line cannot be seen, and Jarvis neither places nor answers calls. The webhook parsing
+phone line cannot be seen, and Argus neither places nor answers calls. The webhook parsing
 follows Meta's documented payload (`id`, `from`, `event`, `direction`, `timestamp`, `start_time`,
 `duration`) and is tested with a hand-made payload in that shape. Meta's documentation could not
 be opened from the build machine to recheck it, and no real number has sent one, so these field
 names are the first thing to check on a live account.
 
 **D46. Email goes to the owner only: sign-in links, one welcome, a test.** The owner asked for an
-email when a new user is created. Jarvis has one owner by design (§1), so that means one welcome,
+email when a new user is created. Argus has one owner by design (§1), so that means one welcome,
 when the owner account is new, rather than sign-up for other people, which stays out of scope.
 
 - **Through the owner's own mail server** (`SMTP_URL`, any SMTP provider), not a sending service
   with its own account and key. Sign-in links, the welcome and the test share one sender.
 - **The welcome carries no sign-in link.** A link that expires in minutes is useless in a welcome
-  read later, and the mailbox then holds no credential. It says where Jarvis is and what to do first.
+  read later, and the mailbox then holds no credential. It says where Argus is and what to do first.
 - **Sent by the scheduler, not by the request that creates the account**, so a slow or broken mail
   server never holds up a sign-in. One attempt a day for the first week; a server set up a day
   later still gets the welcome out, and one that keeps failing is not hammered. Never in demo mode.
@@ -266,14 +266,14 @@ check: the API authenticates every request.
 **D22. Server data in TanStack Query; conversation, voice and avatar in one Zustand store.** What
 the server owns is fetched and invalidated per resource. What only exists in the tab (the streaming
 turn, the tool timeline, captions, the microphone and the avatar's state) is one store that the
-avatar, the dock and the conversation all read, so they cannot disagree about what Jarvis is doing.
+avatar, the dock and the conversation all read, so they cannot disagree about what Argus is doing.
 The chat stream is server-sent events read from `fetch`, which carries the CSRF header (an
 `EventSource` cannot). Signing out loads the sign-in page afresh, so nothing of the session stays in
 memory.
 
 **D23. The avatar is the owner's portrait, animated by a shader, not a rigged GLB.** The first build
 followed the brief literally: an original head generated in code, with ARKit-named morph targets.
-The owner rejected how it looked, supplied an image, and asked for that image to be Jarvis. It was
+The owner rejected how it looked, supplied an image, and asked for that image to be Argus. It was
 upscaled 2x with Real-ESRGAN and cleaned on the build machine (it was not sent to any service) and
 is now animated by one fragment shader on a full-screen quad through React Three Fiber: the mouth
 opens and shapes for speech, the eyelids blink, the eyes follow the pointer, the head turns by depth
@@ -284,7 +284,7 @@ parallax, and the rings and emblem pulse with the voice. Consequences:
   (`lib/avatar/lipsync.ts`) know nothing about rendering, so a rigged GLB can be added later as one
   more renderer.
 - The face landmarks are measured in pixels of the source image and live at the top of
-  `lib/avatar/portrait-shader.ts`. Replacing `public/avatar/jarvis-portrait.webp` (and the `-sm`
+  `lib/avatar/portrait-shader.ts`. Replacing `public/avatar/argus-portrait.webp` (and the `-sm`
   copy) with an image framed differently means measuring them again.
 - **Rights.** The brief says: original or licensed, and never a real person's likeness without
   written permission. With an image supplied by the owner, meeting that rule is the owner's
@@ -346,19 +346,19 @@ the same cue list, which the avatar samples every frame.
   `NEXT_PUBLIC_API_WS_URL` exists.
 - "auto" means the best engine that has a key. The owner can pick another in Settings.
 - Answers are spoken a sentence at a time as they stream, so the first word does not wait for the
-  last. Starting to talk, pressing the microphone or Esc stops Jarvis (barge-in). Stop also clears
+  last. Starting to talk, pressing the microphone or Esc stops Argus (barge-in). Stop also clears
   the caption. An answer that runs past 20 seconds offers Pause.
 - Every spoken sentence is also a caption and stays in the conversation as text. Voice can be
   muted, which leaves a text-only app.
 
 **D29. Layout.** The drawer has two tabs, Now and Conversation. Now is ordered by what waits on the
-owner: pending actions first, then notices from Jarvis, the next meeting with its prep notes, then
-the plan. On a phone the avatar takes the top of Today, other screens keep a round Jarvis button
+owner: pending actions first, then notices from Argus, the next meeting with its prep notes, then
+the plan. On a phone the avatar takes the top of Today, other screens keep a round Argus button
 that opens the same panel as a bottom sheet, the tabs also answer to a sideways swipe, and the quick
 requests appear only on Today and in the sheet so the content keeps its height.
 
 **D30. The calendar is read-only; changes are proposals.** There is no drag-to-move. A change is
-asked of Jarvis or taken from a proposed fix, and either way it becomes a pending action with a
+asked of Argus or taken from a proposed fix, and either way it becomes a pending action with a
 card. A second, silent way to change the calendar would have gone around the confirmation record.
 
 **D31. Settings save as you go.** There is no Save button: each control saves when it changes or
@@ -374,8 +374,8 @@ Trends use a true date axis (a day without data is a gap, not a shorter line), r
 hovered or focused point, and each has a table view. Figures that are single numbers are tiles, not
 charts.
 
-**D33. The owner keeps the task list; Jarvis keeps notes.** The tool contract has no create-task
-tool, so what Jarvis is asked to remember is saved as a note, and a note becomes a task with one
+**D33. The owner keeps the task list; Argus keeps notes.** The tool contract has no create-task
+tool, so what Argus is asked to remember is saved as a note, and a note becomes a task with one
 click on the Plan page. Changing the list never moves today's schedule by itself: a banner offers a
 re-plan. Finishing a task closes today's blocks for it and records one completion; reopening
 restores them.
@@ -418,11 +418,11 @@ by keyboard-only tests of the core loop.
 
 **D37. Onboarding reuses the real controls.** The five steps are the Connections and Settings
 controls themselves, save as the owner goes, and survive a reload or the Google round trip. Every
-connection is optional. Setup counts as done once the first brief is requested, and Jarvis's
+connection is optional. Setup counts as done once the first brief is requested, and Argus's
 introduction is an ordinary conversation turn, captioned like any other.
 
 **D38. Failures are explained where they happen.** A screen that fails is replaced by a short
-explanation with Try again while the rail, the dock and Jarvis stay. An unknown address is a real
+explanation with Try again while the rail, the dock and Argus stay. An unknown address is a real
 404 with one way back. A sign-in link that is malformed, expired or used reads the same way.
 
 **D42. Nothing jumps when data arrives.** A loading state has the size of what replaces it, and
@@ -456,8 +456,8 @@ page, and after a first round of fixes still 0.04 on Today and 0.03 on Inbox, fr
 portrait and the late proposal, and then 0.004 on Insights, from the page scrollbar. It now
 measures 0 on the sign-in page and on all seven screens.
 
-**D47. Jarvis can wear the owner's face, drawn into the built-in portrait's scene.** The owner sent a
-photo of themselves and asked for it to be rendered like the Jarvis portrait. Settings → Jarvis's
+**D47. Argus can wear the owner's face, drawn into the built-in portrait's scene.** The owner sent a
+photo of themselves and asked for it to be rendered like the Argus portrait. Settings → Argus's
 face does that:
 
 - **The photo never leaves the owner's device.** The owner marks both eyes and the middle of the
@@ -524,7 +524,7 @@ own copy of the context. Spans around a stream are now started and ended without
   microphone. Accessibility is checked with axe after animations have finished; measured mid-fade,
   text looks as if it had too little contrast.
 - The test browser is started with a software renderer on every machine, so a run does not depend
-  on the graphics chip it happens to have. On "automatic" Jarvis therefore shows the simple
+  on the graphics chip it happens to have. On "automatic" Argus therefore shows the simple
   portrait, and that is how most tests run. The avatar tests and the phone tests fix the portrait's
   quality first, as an owner can in Settings, and so run with the living portrait; one test slows
   the browser's frames down to check the measured hand-over.
@@ -534,12 +534,12 @@ own copy of the context. Spans around a stream are now started and ended without
   taller or wider than the window.
 - The Playwright version is pinned exactly, so the browser a machine already has keeps matching.
 - Test runs are configured by their environment alone. The API does not read a `.env` under
-  `ENV=test` or when `JARVIS_NO_ENV_FILE` is set, and the end-to-end run blanks every provider key
+  `ENV=test` or when `ARGUS_NO_ENV_FILE` is set, and the end-to-end run blanks every provider key
   it might inherit from the shell. A developer's real keys can neither change a result nor be
   spent by a test.
 - Not covered by any test here: live provider accounts, and the avatar's frame rate on a real GPU.
 
-**D43. Jarvis for Mac.** The owner asked for an app they can open on their Mac. It is the same
+**D43. Argus for Mac.** The owner asked for an app they can open on their Mac. It is the same
 application, packaged; nothing in the API or the web app differs.
 
 - **Built on GitHub's Macs.** An app bundle and a disk image need Apple's tools (`swiftc`,
@@ -565,12 +565,12 @@ application, packaged; nothing in the API or the web app differs.
   servers a crashed launcher left behind, but only processes started from its own bundle.
 - **Fixed addresses on 127.0.0.1.** The web app is always <http://localhost:3765> and the API
   127.0.0.1:8765: sign-in cookies, `FRONTEND_URL` and Google's registered redirect URI all depend
-  on the address, so it cannot change from one start to the next. If a port is taken, Jarvis
+  on the address, so it cannot change from one start to the next. If a port is taken, Argus
   says so rather than choosing another. Nothing listens on the network.
 - **`ENV=dev`.** The pages are served over plain HTTP on localhost, where Safari refuses Secure
   cookies, and without `SMTP_URL` the sign-in link can only be read from the log. Both servers
   listen on the loopback address only, so what `dev` relaxes is reachable from this Mac alone.
-- **The master key lives in the login keychain** (service `Jarvis`, account `master-key`),
+- **The master key lives in the login keychain** (service `Argus`, account `master-key`),
   created on first start, never in the settings file. If the keychain refuses, the key is
   written to a file only the owner can read, next to the database. A keychain that exists but
   cannot be read stops the start with a message instead: a new key would make every saved
@@ -579,16 +579,16 @@ application, packaged; nothing in the API or the web app differs.
   its configuration from the environment. The launcher passes the servers only that file's values
   and a short fixed list (a minimal `PATH`, `HOME`, the language), never the variables of whatever
   started it.
-- **The browser, not a window inside the app.** The app opens Jarvis in Chrome when it is
+- **The browser, not a window inside the app.** The app opens Argus in Chrome when it is
   installed, otherwise in the default browser. Voice without a speech key relies on the browser's
   speech recognition, which macOS's built-in web view does not offer and Chrome does best.
 - **Signed ad hoc, not notarised.** Notarisation needs a paid Apple Developer ID, so the first
   start needs Open Anyway in System Settings (the README and the disk image say how). With an ID,
   the build's `codesign` step takes the identity and the hardened runtime, and a `notarytool`
   submission and `stapler` follow; nothing else changes.
-- **The bundle identifier is `io.github.srs1610.jarvis`.** Changing it later makes macOS treat
-  Jarvis as a different app: the keychain asks again before handing over the key. That is why it
-  is recorded here.
+- **The bundle identifier is `io.github.srs1610.argus`** (it was `io.github.srs1610.jarvis` until the
+  rename in D48). Changing it makes macOS treat the app as a different one: the keychain asks again
+  before handing over the key. That is why it is recorded here.
 - **Tried on every build.** The workflow opens each image, copies the app out, checks its
   signature, starts it with a temporary data folder and keychain entry, signs in to the demo and
   asks "What appointments do I have?" through the web app, checks that the database and the
@@ -596,3 +596,24 @@ application, packaged; nothing in the API or the web app differs.
   running, and starts it again with the same key and data. What it cannot try: a person's first
   start through Gatekeeper, the microphone, and running on a Mac older than the runners' macOS 15
   (the build only checks that nothing in the app asks for one).
+
+**D48. The assistant is called Argus (it was Jarvis).** The owner renamed it. Everything a person
+sees or hears says Argus: the screens, what it says about itself, the welcome email, the downloaded
+files (`argus-export.json`, `argus-transcript.txt`), the Mac app (`Argus.app`, `Argus-<version>-<kind>.dmg`,
+bundle `io.github.srs1610.argus`), the docs, and the badge in the built-in portrait (repainted to read
+A.R.G.U.S.; the files are now `argus-portrait*.webp`, so no browser keeps showing the old one).
+- **What an existing install keeps.** The Mac app, on its first start, moves `Application
+  Support/Jarvis` to `Application Support/Argus`, `jarvis.env` to `argus.env` and `jarvis.db` to
+  `argus.db`, and keeps the key from the keychain item "Jarvis" under "Argus", so saved connections
+  stay readable. macOS asks once whether Argus may use the "Jarvis" item. The smoke test on every
+  build checks this move with a made-up Jarvis folder and key. `JARVIS_EFFORT` and
+  `JARVIS_MAX_TOKENS` still work as the old names of `ARGUS_EFFORT` and `ARGUS_MAX_TOKENS`.
+- **What keeps the old name, on purpose.** Names no person sees, whose change would sign the owner
+  out, lose data or break a running install: the session, CSRF and OAuth cookies (`jarvis_*`), the
+  browser's saved preferences (`jarvis-theme` and the like), the labels that bind the vault's
+  encryption and the derived keys (`jarvis-dek`, `jarvis-csrf:`, `jarvis-stt:`; changing them would
+  make every stored token unreadable), the default SQLite file name and the PostgreSQL user and
+  database in Compose and CI (an existing volume holds them), the Compose project name (its volumes
+  are named after it), the export format id `jarvis-export-v1`, the actor value `jarvis` in the audit
+  log, log and queue names, and the code's own module names (`app/jarvis`, `components/jarvis`).
+  The GitHub repository keeps its name; renaming it is the owner's choice in GitHub's settings.

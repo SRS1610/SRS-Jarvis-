@@ -1,6 +1,6 @@
 "use client";
 
-// The live session with Jarvis: what the avatar is doing, the conversation timeline, and the
+// The live session with Argus: what the avatar is doing, the conversation timeline, and the
 // voice in both directions. Components read this store; the speech engines live beside it.
 
 import { create, type StoreApi, type UseBoundStore } from "zustand";
@@ -29,7 +29,7 @@ export interface Toast {
   text: string;
 }
 
-interface JarvisState {
+interface ArgusState {
   avatar: AvatarState;
   emotion: Emotion;
   caption: string;
@@ -64,7 +64,7 @@ interface JarvisState {
   configureVoice: (config: VoiceConfig, prefs: VoicePrefs) => void;
   hydrate: (conversationId: string | null, messages: ChatMessage[]) => void;
   greet: () => void;
-  /** Jarvis says one line of its own: a notice, or a voice test. Never over the owner or an answer. */
+  /** Argus says one line of its own: a notice, or a voice test. Never over the owner or an answer. */
   announce: (text: string) => void;
   setDrawerTab: (tab: "now" | "conversation") => void;
   setCommandOpen: (open: boolean) => void;
@@ -85,8 +85,8 @@ export function onWorkspaceChange(fn: () => void): void {
   workspaceChanged = fn;
 }
 
-const set = (partial: Partial<JarvisState> | ((s: JarvisState) => Partial<JarvisState>)): void => useJarvis.setState(partial);
-const get = (): JarvisState => useJarvis.getState();
+const set = (partial: Partial<ArgusState> | ((s: ArgusState) => Partial<ArgusState>)): void => useArgus.setState(partial);
+const get = (): ArgusState => useArgus.getState();
 
 function patchReply(id: string, patch: (t: Turn) => Partial<Turn>): void {
   set((s) => ({ turns: s.turns.map((t) => (t.id === id ? { ...t, ...patch(t) } : t)) }));
@@ -119,7 +119,7 @@ const speaker = new Speaker({
     // The note about a missing voice belongs to the answer it explains, and leaves with its caption.
     captionTimer = setTimeout(() => set({ caption: "", voiceNote: null }), 6000);
     settle(s.avatar === "error" ? 2500 : 0);
-    // Hands-free: once Jarvis has finished, the microphone opens again.
+    // Hands-free: once Argus has finished, the microphone opens again.
     if (s.handsFree && !s.muted && !s.busy && s.avatar !== "error") void get().startListening();
   },
   onNote: (voiceNote) => set({ voiceNote }),
@@ -148,7 +148,7 @@ export const voiceBus = {
   level: (): number => (listener.listening ? listener.level() : speaker.level()),
 };
 
-export const useJarvis: UseBoundStore<StoreApi<JarvisState>> = create<JarvisState>(() => ({
+export const useArgus: UseBoundStore<StoreApi<ArgusState>> = create<ArgusState>(() => ({
   avatar: "idle",
   emotion: "neutral",
   caption: "",
@@ -273,7 +273,7 @@ export const useJarvis: UseBoundStore<StoreApi<JarvisState>> = create<JarvisStat
       return;
     }
     if (s.listening) return;
-    // Barge-in: the moment the owner starts talking, Jarvis stops.
+    // Barge-in: the moment the owner starts talking, Argus stops.
     if (s.speaking || s.busy) s.stop();
     speaker.unlock();
     listener.continuous = s.handsFree;

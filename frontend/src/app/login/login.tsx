@@ -75,7 +75,7 @@ export function Login({ demo }: { demo: boolean | null }) {
         <div className="flex items-center gap-3">
           <Mark size={40} />
           <div>
-            <h1 className="text-2xl font-semibold leading-none">Jarvis</h1>
+            <h1 className="text-2xl font-semibold leading-none">Argus</h1>
             <p className="label mt-1.5">Single-owner workspace</p>
           </div>
         </div>
@@ -95,7 +95,7 @@ export function Login({ demo }: { demo: boolean | null }) {
           <form onSubmit={sendLink} className="flex flex-col gap-4">
             <div>
               <h2 className="text-lg font-semibold">Sign in</h2>
-              <p className="mt-1 text-sm text-fg-2">Enter the owner&apos;s email address and Jarvis will send a one-time sign-in link. There is no password.</p>
+              <p className="mt-1 text-sm text-fg-2">Enter the owner&apos;s email address and Argus will send a one-time sign-in link. There is no password.</p>
             </div>
             <Field label="Email address" error={error}>
               {(ids) => <Input {...ids} type="email" name="email" autoComplete="email" inputMode="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />}

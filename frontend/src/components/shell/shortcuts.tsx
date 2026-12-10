@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { useJarvis } from "@/lib/jarvis";
+import { useArgus } from "@/lib/jarvis";
 
 const TYPING = /^(INPUT|TEXTAREA|SELECT)$/;
 const ACTIVATES_ON_SPACE = "button, a, summary, [role='button'], [role='tab'], [role='switch'], [role='checkbox'], [role='option']";
@@ -18,9 +18,9 @@ export function Shortcuts({ stopOnly = false }: { stopOnly?: boolean }) {
 
     const down = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const s = useJarvis.getState();
+      const s = useArgus.getState();
       if (e.key === "Escape") {
-        // Dialogs close themselves on Escape; otherwise it silences Jarvis.
+        // Dialogs close themselves on Escape; otherwise it silences Argus.
         if (inDialog()) return;
         if (s.listening) s.stopListening();
         if (s.speaking || s.busy) s.stop();
@@ -41,12 +41,12 @@ export function Shortcuts({ stopOnly = false }: { stopOnly?: boolean }) {
     const up = (e: KeyboardEvent) => {
       if (e.code !== "Space" || !talking) return;
       talking = false;
-      useJarvis.getState().stopListening();
+      useArgus.getState().stopListening();
     };
     const blur = () => {
       if (talking) {
         talking = false;
-        useJarvis.getState().stopListening();
+        useArgus.getState().stopListening();
       }
     };
     window.addEventListener("keydown", down);

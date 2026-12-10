@@ -22,7 +22,7 @@ _NOW = re.compile(r"Current local time: \w+ (\d{2} \w+ \d{4}), (\d{2}:\d{2})")
 GREETING_MARK = "Ask me for your update for the day"
 FALLBACK_MARK = "offline demo mode without a language model"
 
-INTRODUCTION = ("I am Jarvis, your chief of staff. I read your messages and calendar, plan your day and draft replies. "
+INTRODUCTION = ("I am Argus, your chief of staff. I read your messages and calendar, plan your day and draft replies. "
                 "Nothing is sent or changed until you confirm it. Here is your first brief.")
 
 
@@ -316,7 +316,7 @@ class ScriptedProvider:
                     f"The strongest one: {facts[0]['statement']} "
                     "I suggest reviewing the suggested ones on the Insights page, since I only use what you confirm."), []
 
-        # --- a new schedule: rebuilds only Jarvis's own plan, nothing is sent or moved
+        # --- a new schedule: rebuilds only Argus's own plan, nothing is sent or moved
         part = re.search(r"\bplan (?:my|the) (afternoon|evening|rest|day)\b", q)
         if (part or re.search(r"\b(create|make|build|redo|rebuild|draw up|set up|give me|new|fresh)\b.{0,30}\b(schedule|plan|timetable)\b", q)
                 or re.search(r"\bre-?plan\b", q)):
@@ -374,7 +374,7 @@ class ScriptedProvider:
             if d.get("weather"):  # the weather goes straight after the greeting
                 hello, _, rest = speech.partition(". ")
                 speech = f"{hello}. {d['weather']} {rest}" if rest else f"{speech} {d['weather']}"
-            if re.search(r"\bintroduce yourself\b", q):  # the first session: who Jarvis is, right after the greeting
+            if re.search(r"\bintroduce yourself\b", q):  # the first session: who Argus is, right after the greeting
                 hello, _, rest = speech.partition(". ")
                 speech = f"{hello}. {INTRODUCTION} {rest}" if rest else f"{INTRODUCTION} {speech}"
                 emo = "warm"
@@ -383,7 +383,7 @@ class ScriptedProvider:
         how = re.search(r"\bhow are (you|things)\b|\bhow('?s| is) it going\b|\bhow are you doing\b", q)
         if how or re.search(r"\b(hello|hi|hey|good (morning|afternoon|evening))\b", q):
             fine = " I am doing well, thank you for asking." if how else ""
-            return (f"[emotion:warm] Hello.{fine} I am Jarvis, your chief of staff. Ask me for your update for the day, "
+            return (f"[emotion:warm] Hello.{fine} I am Argus, your chief of staff. Ask me for your update for the day, "
                     "what needs a reply, your appointments, or to make you a schedule."), []
         return ("[emotion:neutral] I am running in offline demo mode without a language model, so I only understand a few requests. "
                 "Try: brief me, what needs a reply, draft a reply to someone, what is on my calendar, or what have you learned."), []

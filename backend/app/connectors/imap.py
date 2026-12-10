@@ -86,7 +86,7 @@ class ImapClient:
         try:
             typ, _ = m.select("INBOX", readonly=True)
             if typ != "OK":
-                raise ConnectorError("The mailbox has no inbox Jarvis can open.")
+                raise ConnectorError("The mailbox has no inbox Argus can open.")
         finally:
             _close(m)
 
@@ -96,7 +96,7 @@ class ImapClient:
         try:
             typ, _ = m.select("INBOX", readonly=True)
             if typ != "OK":
-                raise ConnectorError("The mailbox has no inbox Jarvis can open.")
+                raise ConnectorError("The mailbox has no inbox Argus can open.")
             validity = _first(m.response("UIDVALIDITY")[1])
             last = int(state.get("last_uid") or 0) if state.get("uidvalidity") == validity else 0
             if last:

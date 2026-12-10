@@ -43,8 +43,8 @@ async function standInPhoto(page: import("@playwright/test").Page): Promise<Buff
   return Buffer.from(data, "base64");
 }
 
-test.describe("Jarvis's face", () => {
-  test("the owner's photo becomes Jarvis's face, is shown everywhere, and can be deleted", async ({ jarvis, page }) => {
+test.describe("Argus's face", () => {
+  test("the owner's photo becomes Argus's face, is shown everywhere, and can be deleted", async ({ jarvis, page }) => {
     await jarvis.open("/settings");
     const panel = page.locator("#face");
     await expect(panel.getByText("Your photo stays on this device")).toBeVisible();
@@ -74,13 +74,13 @@ test.describe("Jarvis's face", () => {
     for (let i = 0; i < 12; i++) await page.keyboard.press("Shift+ArrowUp");
     await expect(panel.getByRole("alert")).toContainText("mouth");
     for (let i = 0; i < 12; i++) await page.keyboard.press("Shift+ArrowDown");
-    await expect(panel.getByRole("img", { name: "Preview of Jarvis with your face" })).toBeVisible();
+    await expect(panel.getByRole("img", { name: "Preview of Argus with your face" })).toBeVisible();
 
     await panel.getByRole("button", { name: "Use this face" }).click();
-    await expect(page.getByText("Jarvis has your face now.")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText("Argus has your face now.")).toBeVisible({ timeout: 20_000 });
     const me = await jarvis.api<{ owner: { prefs: { face: string; face_version: string } } }>("GET", "/auth/me");
     expect(me.owner.prefs.face).toBe("photo");
-    await expect(panel.getByRole("img", { name: "Jarvis with your face" })).toHaveAttribute("src", `/api/settings/face?v=${me.owner.prefs.face_version}`);
+    await expect(panel.getByRole("img", { name: "Argus with your face" })).toHaveAttribute("src", `/api/settings/face?v=${me.owner.prefs.face_version}`);
 
     // The saved picture is the finished portrait, not the photo: the portrait's shape and size.
     const size = await page.evaluate(async (url) => {
@@ -95,14 +95,14 @@ test.describe("Jarvis's face", () => {
     if (process.env.FACE_OUT) (await import("node:fs")).writeFileSync(process.env.FACE_OUT, await saved.body());
     await test.info().attach("rendered face", { body: await saved.body(), contentType: saved.headers()["content-type"] });
 
-    // Jarvis wears it on Today, whichever portrait draws it.
+    // Argus wears it on Today, whichever portrait draws it.
     await jarvis.open("/");
     await expect.poll(() => page.locator('img[src^="/api/settings/face"]').count()).toBeGreaterThan(0);
     await page.screenshot({ path: "test-results/face-today.png" });
 
-    // Back to Jarvis's own face, then the picture is deleted.
+    // Back to Argus's own face, then the picture is deleted.
     await jarvis.open("/settings");
-    await panel.getByText("Jarvis's own", { exact: true }).click();
+    await panel.getByText("Argus's own", { exact: true }).click();
     await expect.poll(async () => (await jarvis.api<{ owner: { prefs: { face: string } } }>("GET", "/auth/me")).owner.prefs.face).toBe("builtin");
     await panel.getByRole("button", { name: "Delete my picture" }).click();
     await expect(page.getByText("Your picture is deleted.")).toBeVisible();

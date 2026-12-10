@@ -31,7 +31,7 @@ for (const theme of ["dark", "light"] as const) {
         await PREPARE[screen.name]?.(page);
         await check(page);
         await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-        await expect(page).toHaveTitle(`${screen.name} · Jarvis`);
+        await expect(page).toHaveTitle(`${screen.name} · Argus`);
         // Landmarks: one main, a named navigation, the conversation beside it.
         await expect(page.getByRole("main")).toHaveCount(1);
         await expect(page.getByRole("navigation", { name: "Main" })).toHaveCount(1);
@@ -58,7 +58,7 @@ for (const theme of ["dark", "light"] as const) {
       const card = jarvis.card(/^Send email/, jarvis.log);
 
       await card.getByRole("button", { name: "Confirm" }).click();
-      const first = page.getByRole("dialog", { name: "Your first email through Jarvis" });
+      const first = page.getByRole("dialog", { name: "Your first email through Argus" });
       await expect(first).toBeVisible();
       await check(page);
       // Focus is inside the dialog, Esc closes it, and focus goes back to where it came from.
@@ -108,7 +108,7 @@ for (const theme of ["dark", "light"] as const) {
 test.describe("WCAG 2.2 AA, outside the app", () => {
   test("sign-in, the sign-in link sent, and a wrong link", async ({ page }) => {
     await page.goto("/login");
-    await expect(page.getByRole("heading", { level: 1, name: "Jarvis" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Argus" })).toBeVisible();
     await check(page);
     await page.getByLabel("Email address").fill("someone@example.com");
     await page.getByRole("button", { name: "Email me a sign-in link" }).click();
@@ -173,7 +173,7 @@ test.describe("keyboard", () => {
     const card = jarvis.card(/^Send email/, jarvis.log);
     await card.getByRole("button", { name: "Confirm" }).focus();
     await page.keyboard.press("Enter");
-    const dialog = page.getByRole("dialog", { name: "Your first email through Jarvis" });
+    const dialog = page.getByRole("dialog", { name: "Your first email through Argus" });
     await expect(dialog).toBeVisible();
     // The safe choice has the focus: pressing Enter by reflex does not send.
     await expect(dialog.getByRole("button", { name: "Not yet" })).toBeFocused();

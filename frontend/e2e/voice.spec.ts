@@ -1,4 +1,4 @@
-import { expect, test, type Jarvis } from "./fixtures";
+import { expect, test, type Argus } from "./fixtures";
 import { fakeMicrophone, fakeVoice } from "./voice-stubs";
 import type { Page } from "@playwright/test";
 
@@ -10,10 +10,10 @@ const captions = (page: Page) => page.getByTestId("captions").first();
 const spoken = (page: Page) => page.evaluate(() => window.__spoken);
 const voiceBusy = (page: Page) => page.evaluate(() => (window.speechSynthesis as unknown as { speaking: boolean }).speaking);
 const squash = (text: string) => text.replace(/\s+/g, " ").trim();
-const lastReply = (jarvis: Jarvis) => jarvis.log.locator("p.whitespace-pre-wrap").last();
+const lastReply = (jarvis: Argus) => jarvis.log.locator("p.whitespace-pre-wrap").last();
 
-/** Type a request and return as soon as Jarvis has started to answer aloud. */
-async function askAloud(jarvis: Jarvis, text: string): Promise<void> {
+/** Type a request and return as soon as Argus has started to answer aloud. */
+async function askAloud(jarvis: Argus, text: string): Promise<void> {
   await jarvis.input.fill(text);
   await jarvis.input.press("Enter");
   await expect(jarvis.status("Speaking")).toBeVisible({ timeout: 15_000 });
@@ -63,7 +63,7 @@ test.describe("voice", () => {
     await page.addInitScript(fakeMicrophone);
     await page.addInitScript(fakeVoice, 12);
     await jarvis.open("/");
-    await page.getByRole("button", { name: /^Talk to Jarvis/ }).click();
+    await page.getByRole("button", { name: /^Talk to Argus/ }).click();
     const live = page.getByRole("button", { name: "Stop listening" });
     await expect(live).toHaveAttribute("aria-pressed", "true");
     await expect(jarvis.status("Listening")).toBeVisible();
@@ -75,17 +75,17 @@ test.describe("voice", () => {
     await expect(jarvis.status("Ready")).toBeVisible();
   });
 
-  test("Esc and the Stop button silence Jarvis at once; the words stay in the conversation", async ({ jarvis, page }) => {
+  test("Esc and the Stop button silence Argus at once; the words stay in the conversation", async ({ jarvis, page }) => {
     await page.addInitScript(fakeVoice, 60);
     await jarvis.open("/");
 
     await askAloud(jarvis, "Brief me");
-    await expect(page.getByRole("button", { name: "Stop Jarvis" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Stop Argus" })).toBeVisible();
     expect(await voiceBusy(page)).toBe(true);
     await page.keyboard.press("Escape");
     await expect(jarvis.status("Ready")).toBeVisible();
     expect(await voiceBusy(page)).toBe(false);
-    await expect(page.getByRole("button", { name: "Stop Jarvis" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Stop Argus" })).toHaveCount(0);
     // Stop means stop: the caption goes too, and no further sentence starts.
     await expect(captions(page)).toContainText("to talk");
     const said = (await spoken(page)).length;
@@ -94,12 +94,12 @@ test.describe("voice", () => {
     expect(squash(await lastReply(jarvis).innerText()).split(" ").length).toBeGreaterThan(20);
 
     await askAloud(jarvis, "What needs a reply?");
-    await page.getByRole("region", { name: "Jarvis", exact: true }).getByRole("button", { name: /^Stop/ }).click();
+    await page.getByRole("region", { name: "Argus", exact: true }).getByRole("button", { name: /^Stop/ }).click();
     await expect(jarvis.status("Ready")).toBeVisible();
     expect(await voiceBusy(page)).toBe(false);
   });
 
-  test("barge-in: when the owner starts to talk, Jarvis stops and listens", async ({ jarvis, page }) => {
+  test("barge-in: when the owner starts to talk, Argus stops and listens", async ({ jarvis, page }) => {
     await page.addInitScript(fakeMicrophone);
     await page.addInitScript(fakeVoice, 60);
     await jarvis.open("/");
@@ -125,8 +125,8 @@ test.describe("voice", () => {
     await page.addInitScript(fakeVoice, 120);
     await jarvis.open("/");
     await askAloud(jarvis, "Brief me");
-    const stage = page.getByRole("region", { name: "Jarvis", exact: true });
-    // Pause is there from the start; after 20 seconds of speech Jarvis points it out.
+    const stage = page.getByRole("region", { name: "Argus", exact: true });
+    // Pause is there from the start; after 20 seconds of speech Argus points it out.
     await expect(stage.getByRole("button", { name: "Pause" })).toBeVisible();
     await expect(stage.getByText("This is a long answer.")).toHaveCount(0);
     await expect(stage.getByText("This is a long answer.")).toBeVisible({ timeout: 45_000 });
@@ -169,7 +169,7 @@ test.describe("voice", () => {
     await page.keyboard.press("Escape");
   });
 
-  test("hands-free: a pause ends the sentence, and the microphone reopens when Jarvis has finished", async ({ jarvis, page }) => {
+  test("hands-free: a pause ends the sentence, and the microphone reopens when Argus has finished", async ({ jarvis, page }) => {
     await page.addInitScript(fakeMicrophone);
     await page.addInitScript(fakeVoice, 12);
     await jarvis.open("/");
@@ -211,7 +211,7 @@ test.describe("voice", () => {
     await page.addInitScript(fakeMicrophone, "not-allowed");
     await page.addInitScript(fakeVoice, 12);
     await jarvis.open("/");
-    await page.getByRole("button", { name: /^Talk to Jarvis/ }).click();
+    await page.getByRole("button", { name: /^Talk to Argus/ }).click();
     await expect(jarvis.toast("The microphone is blocked for this site. Allow it in the browser's site settings, or type instead.")).toBeVisible();
     await expect(jarvis.status("Ready")).toBeVisible();
     await askAloud(jarvis, "What needs a reply?");

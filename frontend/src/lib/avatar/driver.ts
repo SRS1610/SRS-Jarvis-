@@ -1,4 +1,4 @@
-// The avatar's behaviour: one state machine that turns "what Jarvis is doing" into a pose.
+// The avatar's behaviour: one state machine that turns "what Argus is doing" into a pose.
 // It knows nothing about rendering; the 3D portrait and the 2D fallback both read its output.
 
 import { CLOSED, levelToMouth, type MouthShape } from "./lipsync";
@@ -12,7 +12,7 @@ export interface AvatarInput {
   emotion: Emotion;
   /** Mouth shape from the lip-sync timeline, or null to derive it from the audio level. */
   mouth: MouthShape | null;
-  /** Loudness 0..1: Jarvis's own voice while speaking, the microphone while listening. */
+  /** Loudness 0..1: Argus's own voice while speaking, the microphone while listening. */
   level: number;
   /** Pointer position relative to the stage centre, -1..1 on each axis; null to face the camera. */
   pointer: { x: number; y: number } | null;

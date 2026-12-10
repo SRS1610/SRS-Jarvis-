@@ -216,7 +216,7 @@ def get_settings_route(owner: Owner = Depends(security.require_owner)) -> dict[s
 
 
 def mail_status() -> dict[str, Any]:
-    """Whether Jarvis can email the owner, and through which server (never its user name or password)."""
+    """Whether Argus can email the owner, and through which server (never its user name or password)."""
     s = get_settings()
     return {"configured": mail.configured(), "server": mail.server_label(), "from": s.mail_from if mail.configured() else ""}
 
@@ -225,7 +225,7 @@ def mail_status() -> dict[str, Any]:
 def test_email(owner: Owner = Depends(security.require_owner), db: Session = Depends(get_db)) -> dict[str, Any]:
     """Send the owner a test message, so a mail server can be checked before a sign-in link depends on it."""
     if not mail.configured():
-        raise HTTPException(409, "No mail server is set. Set SMTP_URL, then restart Jarvis.")
+        raise HTTPException(409, "No mail server is set. Set SMTP_URL, then restart Argus.")
     if not security.limiter.allow(f"owner:{owner.id}", "test-email", 3, window=600):
         raise HTTPException(429, "Three test emails in ten minutes is enough. Try again later.")
     try:
@@ -292,7 +292,7 @@ def _plain(row: Any, skip: tuple[str, ...] = ()) -> dict[str, Any]:
 
 @router.get("/settings/export")
 def export(owner: Owner = Depends(security.require_owner), db: Session = Depends(get_db)) -> Response:
-    """Everything Jarvis holds about the owner, as one JSON document. Secrets are never exported."""
+    """Everything Argus holds about the owner, as one JSON document. Secrets are never exported."""
     m = models
     items = []
     for it in _rows(db, m.Item, owner):
@@ -320,7 +320,7 @@ def export(owner: Owner = Depends(security.require_owner), db: Session = Depends
     audit.record(db, owner.id, "owner", "data", "export", {"items": len(items)})
     db.commit()
     return Response(json.dumps(data, indent=1, default=str), media_type="application/json",
-                    headers={"Content-Disposition": 'attachment; filename="jarvis-export.json"'})
+                    headers={"Content-Disposition": 'attachment; filename="argus-export.json"'})
 
 
 class DeleteIn(BaseModel):

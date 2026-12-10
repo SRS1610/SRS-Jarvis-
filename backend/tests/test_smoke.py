@@ -42,7 +42,7 @@ def test_a_developers_env_file_is_read_by_the_app_but_never_by_a_test_run(tmp_pa
 
     monkeypatch.setenv("ENV", "dev")
     assert fresh().retention_days == 1 and fresh().openai_api_key == "sk-from-a-real-env-file"
-    monkeypatch.setenv("JARVIS_NO_ENV_FILE", "1")  # what the end-to-end run sets for its API process
+    monkeypatch.setenv("ARGUS_NO_ENV_FILE", "1")  # what the end-to-end run sets for its API process
     assert fresh().retention_days == 30 and fresh().openai_api_key is None
 
 

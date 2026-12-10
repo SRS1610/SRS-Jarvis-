@@ -8,7 +8,7 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { api, ApiError } from "@/lib/api";
-import { useJarvis } from "@/lib/jarvis";
+import { useArgus } from "@/lib/jarvis";
 import { useSimple } from "@/lib/queries";
 import { leave } from "@/lib/session";
 import type { Provider } from "@/lib/types";
@@ -25,7 +25,7 @@ export const MISSING: Record<Provider["provider"], string> = {
   twilio_sms: "The server is not set up for SMS yet.",
 };
 
-/** Permissions that let Jarvis act, not only read. They are only ever used for a confirmed action. */
+/** Permissions that let Argus act, not only read. They are only ever used for a confirmed action. */
 export const acts = (scope: string) => /send|events|messaging/.test(scope);
 
 interface ConnectResult {
@@ -34,7 +34,7 @@ interface ConnectResult {
 }
 
 export function CopyLine({ label, value }: { label: string; value: string }) {
-  const toast = useJarvis((s) => s.toast);
+  const toast = useArgus((s) => s.toast);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(value);
@@ -58,7 +58,7 @@ export function CopyLine({ label, value }: { label: string; value: string }) {
 
 /** `done` is announced as a toast; pass null where the page itself shows the result. */
 export function useConnect(done: string | null) {
-  const toast = useJarvis((s) => s.toast);
+  const toast = useArgus((s) => s.toast);
   const [problem, setProblem] = useState<string | null>(null);
   const run = useSimple((v: { path: string; body: Record<string, unknown> }) => api<ConnectResult>(v.path, { body: v.body }));
   const connect = (path: string, body: Record<string, unknown>, after?: () => void) => {
@@ -91,7 +91,7 @@ export function Problem({ text }: { text: string | null }) {
   ) : null;
 }
 
-const READ_ONLY = "Starts read-only: Jarvis can read your Gmail and your calendar, nothing more. Sending email and changing events are separate permissions you can add afterwards.";
+const READ_ONLY = "Starts read-only: Argus can read your Gmail and your calendar, nothing more. Sending email and changing events are separate permissions you can add afterwards.";
 
 interface ConnectGoogleProps {
   ready: boolean;

@@ -92,16 +92,16 @@ def transcript(conversation_id: str | None = None, format: str = "txt", owner: O
             {"role": m.role, "text": m.text, "at": iso(m.created_at),
              "tools": [{"name": t.get("name"), "summary": t.get("summary"), "ok": t.get("ok")} for t in (m.timeline or [])]} for m in rows]}
         return Response(json.dumps(data, indent=1), media_type="application/json",
-                        headers={"Content-Disposition": 'attachment; filename="jarvis-transcript.json"'})
-    lines = [f"Jarvis transcript ({owner.timezone})", ""]
+                        headers={"Content-Disposition": 'attachment; filename="argus-transcript.json"'})
+    lines = [f"Argus transcript ({owner.timezone})", ""]
     for m in rows:
-        who = "You" if m.role == "user" else "Jarvis"
+        who = "You" if m.role == "user" else "Argus"
         for t in m.timeline or []:
             lines.append(f"        [tool] {t.get('name')}: {t.get('summary')}")
         if m.text:
             lines.append(f"[{fmt_local(owner, m.created_at)}] {who}: {m.text}")
     return Response("\n".join(lines) + "\n", media_type="text/plain; charset=utf-8",
-                    headers={"Content-Disposition": 'attachment; filename="jarvis-transcript.txt"'})
+                    headers={"Content-Disposition": 'attachment; filename="argus-transcript.txt"'})
 
 
 # ----------------------------------------------------------------------- voice

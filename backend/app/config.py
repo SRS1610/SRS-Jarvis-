@@ -8,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from pydantic import model_validator
+from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 log = logging.getLogger("jarvis.config")
@@ -37,13 +37,14 @@ class Settings(BaseSettings):
     session_days: int = 14
     magic_link_minutes: int = 15
     smtp_url: str | None = None  # smtp://user:pass@host:587 ; unset => link is logged (dev only)
-    mail_from: str = "jarvis@localhost"
+    mail_from: str = "argus@localhost"
 
     anthropic_api_key: str | None = None
     fast_model: str = "claude-haiku-5-5"  # triage / classification
     smart_model: str = "claude-opus-5-5"  # planning / conversation
-    jarvis_effort: str = "low"  # voice-first: favour time-to-first-token; raise to "medium" for harder work
-    jarvis_max_tokens: int = 32000  # ceiling only; thinking counts toward it
+    # Named JARVIS_* before the rename to Argus; the old names still work.
+    argus_effort: str = Field(default="low", validation_alias=AliasChoices("ARGUS_EFFORT", "JARVIS_EFFORT", "argus_effort"))  # voice-first: favour time-to-first-token; raise to "medium" for harder work
+    argus_max_tokens: int = Field(default=32000, validation_alias=AliasChoices("ARGUS_MAX_TOKENS", "JARVIS_MAX_TOKENS", "argus_max_tokens"))  # ceiling only; thinking counts toward it
     llm_provider: str = "auto"  # auto | anthropic | scripted (offline rules, used by DEMO and tests)
     llm_triage: bool = True  # refine heuristic triage with the fast model when a key is configured
     llm_refusal_fallback: bool = True  # server-side fallback when a safety classifier declines
@@ -129,6 +130,6 @@ class _EnvironmentOnly(Settings):
 def get_settings() -> Settings:
     # Test runs are configured by their environment alone. A developer's own .env (real keys, another
     # owner, a mail server) must not change what the tests check or let them reach a real service.
-    if os.environ.get("ENV") == "test" or os.environ.get("JARVIS_NO_ENV_FILE"):
+    if os.environ.get("ENV") == "test" or os.environ.get("ARGUS_NO_ENV_FILE") or os.environ.get("JARVIS_NO_ENV_FILE"):
         return _EnvironmentOnly()
     return Settings()

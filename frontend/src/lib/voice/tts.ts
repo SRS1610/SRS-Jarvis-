@@ -1,4 +1,4 @@
-// Jarvis's voice. Text arrives a sentence at a time and is spoken in order by the best engine
+// Argus's voice. Text arrives a sentence at a time and is spoken in order by the best engine
 // available: the server's speech provider (audio plus timestamps), the browser's own voices,
 // or, when neither can make a sound, a silent timeline so captions and lip sync still run.
 

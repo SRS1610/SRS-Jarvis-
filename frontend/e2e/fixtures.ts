@@ -8,7 +8,7 @@ export interface Options {
   spoken: boolean;
   /**
    * The test browser draws on the processor: it has no graphics chip. With quality on "automatic",
-   * Jarvis shows the simple portrait on such a machine, and that is how most tests run. "living"
+   * Argus shows the simple portrait on such a machine, and that is how most tests run. "living"
    * fixes the portrait's quality on this device first, as an owner can in Settings, for the tests
    * that are about the living portrait.
    */
@@ -37,7 +37,7 @@ export interface Action {
 }
 
 /** The signed-in owner's view of the app, with a few helpers that read like the things a person does. */
-export class Jarvis {
+export class Argus {
   constructor(
     readonly page: Page,
     private readonly headers: Record<string, string>,
@@ -69,11 +69,11 @@ export class Jarvis {
     return this.page.getByRole("status").filter({ hasText: new RegExp(`^${text}$`) }).first();
   }
 
-  /** Open a screen and wait until Jarvis has finished starting up. */
+  /** Open a screen and wait until Argus has finished starting up. */
   async open(path = "/"): Promise<void> {
     await this.page.goto(path);
-    // On a phone, away from Today, the status is carried by the round Jarvis button.
-    const button = this.page.getByRole("button", { name: /^Open Jarvis\. Ready/ });
+    // On a phone, away from Today, the status is carried by the round Argus button.
+    const button = this.page.getByRole("button", { name: /^Open Argus\. Ready/ });
     await expect(this.status("Ready").or(button).first()).toBeVisible({ timeout: 30_000 });
   }
 
@@ -83,11 +83,11 @@ export class Jarvis {
   }
 
   get log(): Locator {
-    return this.page.getByRole("log", { name: "Conversation with Jarvis" });
+    return this.page.getByRole("log", { name: "Conversation with Argus" });
   }
 
   get input(): Locator {
-    return this.page.getByLabel("Message Jarvis");
+    return this.page.getByLabel("Message Argus");
   }
 
   /** Type a request and wait until the reply is complete. */
@@ -99,7 +99,7 @@ export class Jarvis {
 
   /** The reply has finished streaming (the Stop button in the dock is gone again). */
   async replied(): Promise<void> {
-    await expect(this.page.getByRole("button", { name: "Stop Jarvis" })).toHaveCount(0, { timeout: 30_000 });
+    await expect(this.page.getByRole("button", { name: "Stop Argus" })).toHaveCount(0, { timeout: 30_000 });
     await expect(this.log.getByText("Thinking…")).toHaveCount(0);
   }
 
@@ -113,7 +113,7 @@ export class Jarvis {
   }
 }
 
-export const test = base.extend<Options & { jarvis: Jarvis }>({
+export const test = base.extend<Options & { jarvis: Argus }>({
   workspace: ["connected", { option: true }],
   spoken: [false, { option: true }],
   portrait: ["automatic", { option: true }],
@@ -131,7 +131,7 @@ export const test = base.extend<Options & { jarvis: Jarvis }>({
     expect(signIn.ok(), `demo sign-in answered ${signIn.status()}`).toBeTruthy();
     const { csrf_token } = (await signIn.json()) as { csrf_token: string };
     const headers = { origin, "x-csrf-token": csrf_token };
-    const jarvis = new Jarvis(page, headers);
+    const jarvis = new Argus(page, headers);
     // Every test starts from the same made-up world.
     await jarvis.api("POST", "/demo/reset");
     if (workspace === "connected") await jarvis.api("POST", "/demo/seed");

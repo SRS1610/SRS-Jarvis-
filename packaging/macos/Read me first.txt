@@ -1,19 +1,23 @@
-Jarvis for Mac
+Argus for Mac
 
-1. Drag Jarvis into the Applications folder.
-2. Open Jarvis from Applications. It starts Jarvis on this Mac and opens it in your browser
+1. Drag Argus into the Applications folder.
+2. Open Argus from Applications. It starts Argus on this Mac and opens it in your browser
    (Google Chrome if you have it, because its voice recognition is the most dependable).
-3. The first time, macOS may say it cannot check Jarvis for malicious software, because this
+3. The first time, macOS may say it cannot check Argus for malicious software, because this
    build is not signed with an Apple developer certificate. If you trust where you got it:
    open System Settings > Privacy & Security, scroll down, and choose "Open Anyway" next to
-   Jarvis. You only do this once.
+   Argus. You only do this once.
 
-Talking to Jarvis: hold the Space bar (or click the microphone), speak, and let go. The browser
+Talking to Argus: hold the Space bar (or click the microphone), speak, and let go. The browser
 asks once for permission to use the microphone.
 
-Jarvis starts in demo mode, with a made-up day. To use your own accounts and to let Claude
-answer anything, choose Jarvis > Edit Settings…, fill in what you need, and choose
-Jarvis > Restart Jarvis.
+Argus starts in demo mode, with a made-up day. To use your own accounts and to let Claude
+answer anything, choose Argus > Edit Settings…, fill in what you need, and choose
+Argus > Restart Argus.
 
-Quitting Jarvis (Command-Q) stops it. Your data stays on this Mac, in
-~/Library/Application Support/Jarvis, and the key that protects it is in your keychain.
+Quitting Argus (Command-Q) stops it. Your data stays on this Mac, in
+~/Library/Application Support/Argus, and the key that protects it is in your keychain.
+
+Coming from Jarvis (Argus's old name): quit Jarvis first, then open Argus. Argus takes over
+Jarvis's data and key on its first start; when macOS asks whether Argus may use the "Jarvis"
+keychain item, choose Always Allow. Then move the old Jarvis app to the Bin.

@@ -132,7 +132,7 @@ export default function PortraitCanvas({ frame, read, active, onReady, onLost, o
   const [scale, setScale] = useState(FRESH.scale); // lowered when the device cannot hold the frame rate
   const [fps] = useState(targetFps);
   const stats = useRef({ frames: 0, seconds: 0, slow: 0, hopeless: 0, stalls: 0, windows: 0, ready: false, resumed: false, done: false });
-  // A tier the owner pinned in Settings is used as is; on "auto" Jarvis picks one and corrects it.
+  // A tier the owner pinned in Settings is used as is; on "auto" Argus picks one and corrects it.
   const choice = useQualityChoice();
   const auto = choice === "auto";
   const tier = auto ? detected : choice;

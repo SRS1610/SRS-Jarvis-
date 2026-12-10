@@ -1,4 +1,4 @@
-"""The Jarvis tool contract (spec section 4). The model can call these tools and nothing else.
+"""The Argus tool contract (spec section 4). The model can call these tools and nothing else.
 
 Every handler validates its input, returns data for the model plus cards for the UI, and is
 recorded in the audit log by the conversation loop. Side effects exist only as PENDING actions.
@@ -42,7 +42,7 @@ TOOL_SPECS: list[dict[str, Any]] = [
         "name": "plan_day",
         "description": "Build a new time-blocked schedule for the rest of today, from now or from a later time today, "
                        "out of the calendar, open tasks, the reply queue and what the owner confirmed about how they "
-                       "work. It replaces only Jarvis's own suggested plan: nothing is sent and no calendar event "
+                       "work. It replaces only Argus's own suggested plan: nothing is sent and no calendar event "
                        "changes. Call this when the owner asks you to create, make or redo a schedule or a plan, or to "
                        "plan the rest of the day. Returns the same data as get_today_brief.",
         "input_schema": {

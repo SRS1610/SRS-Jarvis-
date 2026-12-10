@@ -31,7 +31,7 @@ test.describe("one inbox for every channel", () => {
     await expect(list.getByRole("img", { name: "Email" })).toHaveCount(0);
   });
 
-  test("calls to the WhatsApp number show as calls, a missed one waits for a reply, and Jarvis counts them", async ({ jarvis, page }) => {
+  test("calls to the WhatsApp number show as calls, a missed one waits for a reply, and Argus counts them", async ({ jarvis, page }) => {
     await jarvis.open("/inbox");
     const waiting = page.getByRole("list", { name: /^Needs reply, \d+ messages?$/ });
     const miguel = waiting.getByRole("listitem").filter({ has: page.getByRole("img", { name: "Missed WhatsApp call" }) }).filter({ hasText: "Miguel Torres" });

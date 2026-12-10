@@ -18,7 +18,7 @@ test.describe("nothing happens without Confirm", () => {
     await expect(card.getByText("Needs your OK")).toBeVisible();
     await expect(card.getByText("maria.santos@northwind.example")).toBeVisible();
     for (const name of ["Confirm", "Edit", "Dismiss"]) await expect(card.getByRole("button", { name })).toBeVisible();
-    // Jarvis says it drafted, not that it sent.
+    // Argus says it drafted, not that it sent.
     await expect(jarvis.log.getByText(/sent/i).filter({ hasNotText: /not|until|only|before|when you/i })).toHaveCount(0);
 
     let action = (await jarvis.actions()).find((a) => a.type === "send_email");
@@ -29,7 +29,7 @@ test.describe("nothing happens without Confirm", () => {
 
     // First use of email: one more question. Saying "Not yet" sends nothing.
     await card.getByRole("button", { name: "Confirm" }).click();
-    const dialog = page.getByRole("dialog", { name: "Your first email through Jarvis" });
+    const dialog = page.getByRole("dialog", { name: "Your first email through Argus" });
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Not yet" }).click();
     await expect(dialog).toHaveCount(0);
@@ -123,7 +123,7 @@ test.describe("nothing happens without Confirm", () => {
     const card = jarvis.card(/^Send WhatsApp message/, jarvis.log);
     await expect(card.getByText("+15550100123")).toBeVisible();
     await card.getByRole("button", { name: "Confirm" }).click();
-    await expect(page.getByRole("dialog", { name: "Your first WhatsApp message through Jarvis" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Your first WhatsApp message through Argus" })).toBeVisible();
     await page.getByRole("button", { name: "Yes, send whatsapp message" }).click();
     await expect(jarvis.toast(/WhatsApp message sent/)).toBeVisible();
     const [sent] = (await jarvis.actions()).filter((a) => a.type === "send_whatsapp");
@@ -144,7 +144,7 @@ test.describe("nothing happens without Confirm", () => {
     expect((await events()).find((e) => e.id === before!.id)?.start).toBe(before!.start);
 
     await card.getByRole("button", { name: "Confirm" }).click();
-    await page.getByRole("dialog", { name: "Your first calendar change through Jarvis" }).getByRole("button", { name: "Yes, move event" }).click();
+    await page.getByRole("dialog", { name: "Your first calendar change through Argus" }).getByRole("button", { name: "Yes, move event" }).click();
     await expect(jarvis.toast(/Event moved/)).toBeVisible();
     const after = (await events()).find((e) => e.id === before!.id);
     expect(after?.start).not.toBe(before!.start);

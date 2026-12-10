@@ -1,4 +1,4 @@
-// Makes the app icon: the Jarvis portrait in the macOS icon tile (an 824-point rounded square on a
+// Makes the app icon: the Argus portrait in the macOS icon tile (an 824-point rounded square on a
 // 1024-point canvas). usage: swift make-icon.swift <portrait image> <out.png>
 import AppKit
 

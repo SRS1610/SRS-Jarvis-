@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "jarvis-backend"
 version = "0.1.0"
-description = "Jarvis — private AI chief-of-staff (backend)"
+description = "Argus — private AI chief-of-staff (backend)"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.115",

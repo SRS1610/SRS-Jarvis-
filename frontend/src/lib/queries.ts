@@ -4,7 +4,7 @@
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api, setCsrfToken } from "./api";
-import { useJarvis } from "./jarvis";
+import { useArgus } from "./jarvis";
 import type {
   MailStatus,
   ActionsResponse, AuditRow, CalendarResponse, ChatMessage, ConnectionsResponse, Contact, Fact, ItemDetail, ItemsResponse, Me, Metrics,
@@ -51,7 +51,7 @@ export function useMe() {
       const me = await api<Me>("/auth/me");
       setCsrfToken(me.csrf_token);
       // The app shows the server's clock (demo mode runs on a fixed one), so learn it first.
-      useJarvis.getState().setClock(me.server_now);
+      useArgus.getState().setClock(me.server_now);
       return me;
     },
     staleTime: 60_000,
@@ -131,12 +131,12 @@ export function useTasks(status: "open" | "done" | "all" = "open") {
   return useQuery({ queryKey: keys.tasks(status), queryFn: () => api<{ tasks: Task[] }>(`/tasks?status=${status}`) });
 }
 
-/** What the owner asked Jarvis to note, newest first. */
+/** What the owner asked Argus to note, newest first. */
 export function useNotes() {
   return useQuery({ queryKey: keys.notes, queryFn: () => api<{ notes: Note[] }>("/notes") });
 }
 
-/** Notices Jarvis has raised and the owner has not dealt with yet (brief ready, patterns found, a check-in). */
+/** Notices Argus has raised and the owner has not dealt with yet (brief ready, patterns found, a check-in). */
 export function useNotifications(enabled = true) {
   return useQuery({
     queryKey: keys.notifications,
@@ -194,7 +194,7 @@ export function useVoiceConfig(enabled = true) {
   return useQuery({ queryKey: keys.voice, queryFn: () => api<VoiceConfig>("/voice/config"), staleTime: 5 * 60_000, enabled });
 }
 
-/** Whether Jarvis can email the owner, and through which server. */
+/** Whether Argus can email the owner, and through which server. */
 export function useMailStatus() {
   return useQuery({ queryKey: keys.mail, queryFn: async () => (await api<{ mail: MailStatus }>("/settings")).mail });
 }

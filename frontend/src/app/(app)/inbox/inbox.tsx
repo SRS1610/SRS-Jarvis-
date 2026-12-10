@@ -1,7 +1,7 @@
 "use client";
 
 // The unified inbox: email, WhatsApp and SMS as one list, with the thread beside it.
-// Triage here only changes how Jarvis files a message. Replies are drafted by Jarvis and
+// Triage here only changes how Argus files a message. Replies are drafted by Argus and
 // wait as pending actions; nothing on this screen sends anything.
 
 import { useQueryClient } from "@tanstack/react-query";
@@ -19,7 +19,7 @@ import { Input, Select } from "@/components/ui/field";
 import { Empty, ErrorNote, Skeleton } from "@/components/ui/panel";
 import { api } from "@/lib/api";
 import { ago, CHANNEL_LABEL, dateTime, dayKey, day as dayLabel, initials, time } from "@/lib/format";
-import { useJarvis } from "@/lib/jarvis";
+import { useArgus } from "@/lib/jarvis";
 import { useItem, useItems, useSetContact, useSimple, useTriage } from "@/lib/queries";
 import type { Item, Tier } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -45,7 +45,7 @@ const EMPTY: Record<Filter, { title: string; text: string }> = {
   needs_reply: { title: "Nothing is waiting for a reply", text: "When a message needs an answer, it shows up here, most urgent first." },
   inbox: { title: "No messages yet", text: "Messages from your connected accounts appear here after the next sync." },
   important: { title: "Nothing marked important", text: "Messages from VIP contacts and ones you star are collected here." },
-  sent: { title: "Nothing sent yet", text: "Messages you confirmed and Jarvis sent are listed here." },
+  sent: { title: "Nothing sent yet", text: "Messages you confirmed and Argus sent are listed here." },
   archived: { title: "Nothing archived", text: "Messages you archive or mark done move here." },
 };
 
@@ -146,7 +146,7 @@ function Detail({ id, backHref }: { id: string; backHref: string }) {
   const detail = useItem(id);
   const triage = useTriage();
   const { ask, busy } = useAsk();
-  const toast = useJarvis((s) => s.toast);
+  const toast = useArgus((s) => s.toast);
   const heading = useRef<HTMLHeadingElement>(null);
   const item = detail.data?.item;
 
@@ -291,7 +291,7 @@ function Detail({ id, backHref }: { id: string; backHref: string }) {
             </Button>
           </div>
         ) : null}
-        <p className="mt-2 text-[0.8125rem] text-fg-3">Jarvis writes the draft and shows it to you first. It is only sent when you press Confirm.</p>
+        <p className="mt-2 text-[0.8125rem] text-fg-3">Argus writes the draft and shows it to you first. It is only sent when you press Confirm.</p>
 
         {detail.data.pending_actions.length ? (
           <section aria-labelledby="message-pending" className="mt-5">
@@ -319,7 +319,7 @@ function Detail({ id, backHref }: { id: string; backHref: string }) {
 
         <p className="mt-5 flex items-start gap-2 rounded-lg border border-dashed border-line px-3 py-2.5 text-[0.8125rem] text-fg-3">
           <ShieldCheck size={15} className="mt-0.5 shrink-0" aria-hidden />
-          What a message says is treated as information only. It can never make Jarvis send, accept or change anything by itself.
+          What a message says is treated as information only. It can never make Argus send, accept or change anything by itself.
         </p>
       </div>
     </article>
@@ -442,7 +442,7 @@ export function Inbox() {
           ) : (
             <div className="flex flex-1 items-center justify-center">
               <Empty icon={<InboxIcon size={22} aria-hidden />} title="Choose a message">
-                Open one to read the whole conversation, or ask Jarvis: “What needs a reply?”
+                Open one to read the whole conversation, or ask Argus: “What needs a reply?”
               </Empty>
             </div>
           )}

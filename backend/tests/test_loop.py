@@ -88,7 +88,7 @@ def test_brief_turn_shows_plan_card_and_a_suggestion(db, seeded, now):
     events = run(db, seeded, "Brief me", now=now)
     (result,) = of(events, "tool_result")
     assert result["name"] == "get_today_brief" and len(result["cards"]["plan"]["priorities"]) == 3
-    assert "I suggest" in events[-1]["text"] and "I am Jarvis" not in events[-1]["text"]
+    assert "I suggest" in events[-1]["text"] and "I am Argus" not in events[-1]["text"]
 
 
 def test_first_session_introduction_comes_with_the_brief(db, seeded, now):
@@ -96,8 +96,8 @@ def test_first_session_introduction_comes_with_the_brief(db, seeded, now):
     (result,) = of(events, "tool_result")
     assert result["name"] == "get_today_brief"
     said = events[-1]["text"]
-    assert said.startswith("Good ") and "I am Jarvis, your chief of staff." in said and "until you confirm it" in said
-    assert "I suggest" in said and said.index("I am Jarvis") < said.index("I suggest")  # the brief follows the introduction
+    assert said.startswith("Good ") and "I am Argus, your chief of staff." in said and "until you confirm it" in said
+    assert "I suggest" in said and said.index("I am Argus") < said.index("I suggest")  # the brief follows the introduction
 
 
 @pytest.mark.parametrize("said,tools,expect", [
@@ -143,7 +143,7 @@ def test_no_calls_is_said_plainly(db, owner, now):
 def test_several_requests_in_one_breath_are_all_answered_once(db, seeded, now):
     """The owner's two dictations, word for word: every request is answered, the data each needs is fetched once,
     and nothing is said twice."""
-    events = run(db, seeded, "Hello, 1 2 3 1 2 3. How are you doing? Hey, this is Jarvis. How are you doing? What is my "
+    events = run(db, seeded, "Hello, 1 2 3 1 2 3. How are you doing? Hey, this is Argus. How are you doing? What is my "
                  "update for the day? I need to know everything what is going on today. How is the weather like? And I "
                  "need to make sure that my weather is perfect, sunny, bright, and gloomy as well.", now=now)
     assert [e["name"] for e in of(events, "tool_result")] == ["get_today_brief", "get_weather"]
@@ -185,7 +185,7 @@ def test_plan_day_rebuilds_only_the_suggested_plan(db, seeded, now, monkeypatch)
     assert work and all(b["start_local"][-5:] >= "13:00" for b in work)
     again = dispatch(ctx, "plan_day", {})
     assert again.ok and again.cards["plan"]["id"] != out.cards["plan"]["id"]
-    # Nothing outside Jarvis's own plan changed: the calendar is as it was. A clash keeps one waiting fix: the
+    # Nothing outside Argus's own plan changed: the calendar is as it was. A clash keeps one waiting fix: the
     # newer plan's fix replaced the older one, and the log says so.
     assert db.execute(select(CalendarEvent.id, CalendarEvent.start, CalendarEvent.end)).all() == events_before
     pending = db.execute(select(PendingAction).where(PendingAction.status == "pending")).scalars().all()

@@ -15,7 +15,7 @@ interface PageProps {
 /**
  * The frame every screen but Today sits in. On small screens the top bar already carries the
  * page title, so the heading here is only rendered on wide ones. Small screens also have the
- * round Jarvis button floating over the bottom corner: a page that scrolls ends with room for it,
+ * round Argus button floating over the bottom corner: a page that scrolls ends with room for it,
  * and a page that fills its height (`fill`) leaves that room inside its own scrolling parts.
  */
 export function Page({ title, description, actions, children, className, fill }: PageProps) {

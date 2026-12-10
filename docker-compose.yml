@@ -1,4 +1,4 @@
-# Jarvis, self-hosted: web app, API, worker, scheduler, PostgreSQL 16 + pgvector, Redis.
+# Argus, self-hosted: web app, API, worker, scheduler, PostgreSQL 16 + pgvector, Redis.
 #
 #   cp .env.example .env      # then fill in MASTER_KEY, POSTGRES_PASSWORD and the URLs
 #   docker compose up --build
@@ -7,8 +7,8 @@
 # origin (and one TLS certificate on your reverse proxy) covers the browser, the Google OAuth
 # redirect and the WhatsApp and Twilio webhooks. In .env:
 #
-#   FRONTEND_URL=https://jarvis.example.com
-#   BASE_URL=https://jarvis.example.com/api
+#   FRONTEND_URL=https://argus.example.com
+#   BASE_URL=https://argus.example.com/api
 #
 # For a look around on one machine, the defaults (http://localhost:3000, DEMO_MODE=true) work
 # as they are.

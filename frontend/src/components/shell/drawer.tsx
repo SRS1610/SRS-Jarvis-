@@ -4,7 +4,7 @@ import { useRef, useState, type TouchEvent } from "react";
 import { Conversation } from "@/components/jarvis/conversation";
 import { NowPanel } from "@/components/jarvis/now-panel";
 import { TabPanel, Tabs, type TabItem } from "@/components/ui/tabs";
-import { useJarvis } from "@/lib/jarvis";
+import { useArgus } from "@/lib/jarvis";
 import { useActions, useNotifications } from "@/lib/queries";
 import { ownsSidewaysTouch, swipeDirection } from "@/lib/swipe";
 import { cn } from "@/lib/utils";
@@ -14,8 +14,8 @@ const ORDER: Tab[] = ["now", "conversation"];
 
 /** Now (what needs attention) and Conversation (the transcript), as tabs. On a touch screen a sideways swipe changes the tab too. */
 export function DrawerTabs({ idBase, className }: { idBase: string; className?: string }) {
-  const tab = useJarvis((s) => s.drawerTab);
-  const setTab = useJarvis((s) => s.setDrawerTab);
+  const tab = useArgus((s) => s.drawerTab);
+  const setTab = useArgus((s) => s.setDrawerTab);
   const pending = useActions("pending").data?.actions.length ?? 0;
   const notices = useNotifications().data?.notifications.length ?? 0;
   const tabs: TabItem<Tab>[] = [
@@ -46,7 +46,7 @@ export function DrawerTabs({ idBase, className }: { idBase: string; className?: 
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col", className)}>
       <Tabs
-        label="Jarvis panel"
+        label="Argus panel"
         idBase={idBase}
         tabs={tabs}
         value={tab}

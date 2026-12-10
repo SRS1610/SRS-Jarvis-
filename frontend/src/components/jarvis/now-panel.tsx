@@ -1,6 +1,6 @@
 "use client";
 
-// The "Now" side of the drawer: what is waiting for a confirmation, what Jarvis raised on its own,
+// The "Now" side of the drawer: what is waiting for a confirmation, what Argus raised on its own,
 // the next meeting with its prep notes, and today's plan at a glance.
 
 import { ArrowRight, MapPin, TriangleAlert, Users } from "lucide-react";
@@ -48,7 +48,7 @@ function Pending() {
           ))}
         </div>
       ) : (
-        <p className="rounded-lg border border-dashed border-line px-3 py-3 text-[0.8125rem] text-fg-3">Nothing is waiting. Jarvis never sends or changes anything until you confirm it here.</p>
+        <p className="rounded-lg border border-dashed border-line px-3 py-3 text-[0.8125rem] text-fg-3">Nothing is waiting. Argus never sends or changes anything until you confirm it here.</p>
       )}
     </section>
   );

@@ -17,7 +17,7 @@ const SECTIONS = [
   { id: "weather", label: "Weather" },
   { id: "voice", label: "Voice" },
   { id: "look", label: "Look" },
-  { id: "face", label: "Jarvis's face" },
+  { id: "face", label: "Argus's face" },
   { id: "checkins", label: "Check-ins" },
   { id: "email", label: "Email" },
   { id: "data", label: "Privacy and data" },
@@ -31,7 +31,7 @@ export function Settings() {
   const sections = demo ? [...SECTIONS, { id: "demo", label: "Demo" }] : SECTIONS;
   return (
     <SaveProvider>
-      <Page title="Settings" description="How Jarvis works for you." actions={<SaveStatus />}>
+      <Page title="Settings" description="How Argus works for you." actions={<SaveStatus />}>
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 @3xl:grid-cols-[10.5rem_minmax(0,1fr)]">
           <nav aria-label="Settings sections" className="min-w-0 @3xl:sticky @3xl:top-5">
             <ul className="flex gap-1 overflow-x-auto pb-1 [scrollbar-width:none] @3xl:flex-col @3xl:overflow-visible @3xl:pb-0">

@@ -1,4 +1,4 @@
-"""Notifications. During quiet hours Jarvis never speaks unprompted: the notification is text only."""
+"""Notifications. During quiet hours Argus never speaks unprompted: the notification is text only."""
 from __future__ import annotations
 
 import datetime as dt

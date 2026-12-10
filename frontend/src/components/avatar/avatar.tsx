@@ -67,7 +67,7 @@ interface Attempt {
 }
 
 /**
- * Jarvis, in the style the owner chose. Purely visual: the status line and captions next to it
+ * Argus, in the style the owner chose. Purely visual: the status line and captions next to it
  * carry the same information as text.
  */
 export function Avatar({ frame, style, override, className }: Props) {

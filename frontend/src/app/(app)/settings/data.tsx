@@ -1,6 +1,6 @@
 "use client";
 
-// What Jarvis keeps, where the owner is signed in, and the record of everything that was done.
+// What Argus keeps, where the owner is signed in, and the record of everything that was done.
 
 import { Download, LogOut, Monitor, RotateCcw, ShieldAlert, ShieldCheck, Smartphone, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -13,7 +13,7 @@ import { Field, Input, Select } from "@/components/ui/field";
 import { ErrorNote, Kbd, Panel, Skeleton } from "@/components/ui/panel";
 import { api, ApiError } from "@/lib/api";
 import { ago, dateTime, day } from "@/lib/format";
-import { useJarvis } from "@/lib/jarvis";
+import { useArgus } from "@/lib/jarvis";
 import { keys, useAudit, useSessions, useSimple } from "@/lib/queries";
 import { leave, signOut } from "@/lib/session";
 import type { AuditRow } from "@/lib/types";
@@ -59,7 +59,7 @@ function DeleteWorkspace() {
       <Dialog open={open} onOpenChange={(o) => (busy ? undefined : setOpen(o))}>
         <DialogContent
           title="Delete everything?"
-          description="Jarvis revokes each connection, then deletes every message, event, plan, learned pattern, the conversation and the audit log, and signs you out. This cannot be undone."
+          description="Argus revokes each connection, then deletes every message, event, plan, learned pattern, the conversation and the audit log, and signs you out. This cannot be undone."
         >
           <form
             onSubmit={(e) => {
@@ -106,21 +106,21 @@ export function Data() {
         <ul className="flex flex-col gap-1.5 text-[0.8125rem] text-fg-2">
           <li>Message text and access tokens are stored encrypted.</li>
           <li>Card numbers, ID numbers, passwords and one-time codes are masked before any text reaches the language model.</li>
-          <li>Jarvis learns from when and how you work, never from sensitive topics such as health, money, religion or politics.</li>
+          <li>Argus learns from when and how you work, never from sensitive topics such as health, money, religion or politics.</li>
         </ul>
       </div>
       <div className="border-t border-line pt-4">
         <p className="text-sm font-medium text-fg">Take your data with you</p>
-        <p className="mt-0.5 text-[0.8125rem] text-fg-3">One file with everything Jarvis holds about you: messages, events, plans, learned patterns, the conversation and the audit log. Access tokens are never included.</p>
+        <p className="mt-0.5 text-[0.8125rem] text-fg-3">One file with everything Argus holds about you: messages, events, plans, learned patterns, the conversation and the audit log. Access tokens are never included.</p>
         <div className="mt-3 flex flex-wrap gap-2">
           <Button asChild>
-            <a href="/api/settings/export" download="jarvis-export.json">
+            <a href="/api/settings/export" download="argus-export.json">
               <Download size={16} aria-hidden />
               Export everything
             </a>
           </Button>
           <Button asChild variant="ghost">
-            <a href="/api/chat/transcript?format=txt" download="jarvis-transcript.txt">
+            <a href="/api/chat/transcript?format=txt" download="argus-transcript.txt">
               <Download size={16} aria-hidden />
               Export the conversation as text
             </a>
@@ -145,7 +145,7 @@ function describeAgent(ua: string): { name: string; phone: boolean } {
 export function Devices() {
   const tz = useTz();
   const now = useNow(60_000);
-  const toast = useJarvis((s) => s.toast);
+  const toast = useArgus((s) => s.toast);
   const sessions = useSessions();
   const revoke = useSimple((id: string) => api(`/auth/sessions/${id}`, { method: "DELETE" }), [keys.sessions, ["audit"]]);
   const [leaving, setLeaving] = useState(false);
@@ -216,13 +216,13 @@ type Filter = "all" | "actions" | "tools" | "connections" | "data" | "auth";
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "Everything" },
   { id: "actions", label: "Messages and calendar changes" },
-  { id: "tools", label: "What Jarvis looked up" },
+  { id: "tools", label: "What Argus looked up" },
   { id: "connections", label: "Connections" },
   { id: "data", label: "Data and settings" },
   { id: "auth", label: "Sign-ins" },
 ];
 
-const ACTOR: Record<string, string> = { owner: "You", jarvis: "Jarvis", system: "System" };
+const ACTOR: Record<string, string> = { owner: "You", jarvis: "Argus", system: "System" };
 
 const STEP: Record<string, string> = {
   action_proposed: "Prepared, waiting for your OK",
@@ -304,7 +304,7 @@ export function AuditLog() {
     >
       <div className="flex flex-wrap items-end justify-between gap-3 px-4 pt-4">
         <p className="max-w-xl text-[0.8125rem] text-fg-2">
-          Everything Jarvis looked up, prepared and carried out, and everything you decided. Each record is chained to the one before it, so a change or a gap shows. Nothing is sent or changed without a “Confirmed” record from you.
+          Everything Argus looked up, prepared and carried out, and everything you decided. Each record is chained to the one before it, so a change or a gap shows. Nothing is sent or changed without a “Confirmed” record from you.
         </p>
         <Field label="Show" className="w-64">
           {(ids) => (
@@ -388,9 +388,9 @@ export function AuditLog() {
 
 export function Keyboard() {
   const keysList: { keys: string; does: string }[] = [
-    { keys: "Space", does: "Hold to talk to Jarvis, release to send" },
+    { keys: "Space", does: "Hold to talk to Argus, release to send" },
     { keys: "/", does: "Open the command bar" },
-    { keys: "Esc", does: "Stop Jarvis speaking or listening" },
+    { keys: "Esc", does: "Stop Argus speaking or listening" },
   ];
   return (
     <Panel id="keyboard" title="Keyboard">
@@ -412,7 +412,7 @@ export function Keyboard() {
 export function DemoTools() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const toast = useJarvis((s) => s.toast);
+  const toast = useArgus((s) => s.toast);
   const reset = async () => {
     setBusy(true);
     try {

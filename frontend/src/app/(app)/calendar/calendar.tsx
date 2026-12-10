@@ -1,7 +1,7 @@
 "use client";
 
 // The calendar: a week (or one day) as a time grid, with today's planned blocks drawn beside the
-// meetings. It is read-only. Changes are proposed by Jarvis and wait for a Confirm.
+// meetings. It is read-only. Changes are proposed by Argus and wait for a Confirm.
 
 import { CalendarX2, ChevronLeft, ChevronRight, MapPin, TriangleAlert, Users } from "lucide-react";
 import Link from "next/link";
@@ -41,7 +41,7 @@ function rangeLabel(first: string, last: string): string {
 
 // ---- layout -------------------------------------------------------------------------------------
 
-/** Something drawn in a day column: a calendar event, or a block Jarvis planned. */
+/** Something drawn in a day column: a calendar event, or a block Argus planned. */
 interface Entry {
   id: string;
   title: string;
@@ -338,17 +338,17 @@ function EventDialog({ event, conflict, onClose }: { event: CalendarEvent; confl
               <p className="text-sm text-fg">
                 Overlaps {conflict.titles.filter((t) => t !== event.title).map((t) => `“${t}”`).join(" and ") || "another event"} by {duration(conflict.overlap_minutes)}.
               </p>
-              <p className="mt-1 text-[0.8125rem] text-fg-2">Jarvis suggests: {conflict.suggestion} It stays a suggestion until you confirm it.</p>
+              <p className="mt-1 text-[0.8125rem] text-fg-2">Argus suggests: {conflict.suggestion} It stays a suggestion until you confirm it.</p>
               {fix ? <ActionCard action={fix} className="mt-3" /> : null}
             </div>
           ) : null}
-          <p className="text-[0.8125rem] text-fg-3">Jarvis can only propose a change to an event. Nothing is moved, declined or answered until you confirm it.</p>
+          <p className="text-[0.8125rem] text-fg-3">Argus can only propose a change to an event. Nothing is moved, declined or answered until you confirm it.</p>
         </div>
         <DialogFooter>
           {event.response_status !== "declined" && !event.all_day ? (
             <Button onClick={() => ask(`Decline the ${event.title}`)} disabled={busy}>
               <CalendarX2 size={15} aria-hidden />
-              Ask Jarvis to decline
+              Ask Argus to decline
             </Button>
           ) : null}
           <Button variant="primary" onClick={onClose}>
@@ -468,7 +468,7 @@ export function Calendar() {
         ))}
         <li className="flex items-center gap-1.5">
           <span aria-hidden className="h-3 w-3 rounded-sm border border-dashed border-line-strong" />
-          Planned by Jarvis
+          Planned by Argus
         </li>
         <li className="flex items-center gap-1.5">
           <TriangleAlert size={12} className="text-warn" aria-hidden />
@@ -494,7 +494,7 @@ export function Calendar() {
         )}
       </div>
       {/* On a phone the grid needs this line's height; every event's own dialog says the same. */}
-      <p className="shrink-0 text-[0.8125rem] text-fg-3 max-lg:hidden">Jarvis reads your calendar. Moving, creating or declining an event is always a proposal you confirm first.</p>
+      <p className="shrink-0 text-[0.8125rem] text-fg-3 max-lg:hidden">Argus reads your calendar. Moving, creating or declining an event is always a proposal you confirm first.</p>
 
       {open ? <EventDialog event={open} conflict={conflictOf(open)} onClose={() => setOpen(null)} /> : null}
     </Page>

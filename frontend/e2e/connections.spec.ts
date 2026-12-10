@@ -1,4 +1,4 @@
-import { expect, test, type Jarvis } from "./fixtures";
+import { expect, test, type Argus } from "./fixtures";
 
 interface Provider {
   provider: string;
@@ -7,8 +7,8 @@ interface Provider {
   last_revoked: { revoked_at: string | null; purged_at: string | null; purge_deadline: string | null } | null;
 }
 
-const providers = async (jarvis: Jarvis) => (await jarvis.api<{ providers: Provider[] }>("GET", "/connections")).providers;
-const count = async (jarvis: Jarvis, source: string) =>
+const providers = async (jarvis: Argus) => (await jarvis.api<{ providers: Provider[] }>("GET", "/connections")).providers;
+const count = async (jarvis: Argus, source: string) =>
   (await jarvis.api<{ items: unknown[] }>("GET", `/items?filter=inbox&source=${source}`)).items.length;
 
 test.describe("connections", () => {
@@ -21,7 +21,7 @@ test.describe("connections", () => {
       await expect(card.getByRole("heading", { level: 2, name: p.name })).toBeVisible();
       await expect(card.getByText("Connected", { exact: true })).toBeVisible();
       await expect(card.getByText(p.connection!.account_label)).toBeVisible();
-      await expect(card.getByRole("heading", { name: "What Jarvis may do" })).toBeVisible();
+      await expect(card.getByRole("heading", { name: "What Argus may do" })).toBeVisible();
       for (const scope of p.connection!.scopes) await expect(card.getByText(scope.label).first()).toBeVisible();
       expect(p.connection!.last_sync_at, `${p.name} has synced`).not.toBeNull();
       await expect(card.getByText("Not synced yet")).toHaveCount(0);
@@ -32,7 +32,7 @@ test.describe("connections", () => {
     await expect(google.getByRole("heading", { name: "Not allowed yet" })).toBeVisible();
     const rules = page.locator("section[aria-labelledby='conn-rules']");
     await expect(rules.getByRole("heading", { name: "How your data is handled" })).toBeVisible();
-    await expect(rules.getByText("Jarvis never sends a message or changes your calendar on its own.", { exact: false })).toBeVisible();
+    await expect(rules.getByText("Argus never sends a message or changes your calendar on its own.", { exact: false })).toBeVisible();
   });
 
   test("a permission is added only when the owner asks for it", async ({ jarvis, page }) => {

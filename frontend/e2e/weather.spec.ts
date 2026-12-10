@@ -1,14 +1,14 @@
-import { expect, test, type Jarvis } from "./fixtures";
+import { expect, test, type Argus } from "./fixtures";
 
 interface WeatherBody {
   set: boolean;
   source: string;
   forecast: { place: string; summary: string; unit: string } | null;
 }
-const weather = (jarvis: Jarvis) => jarvis.api<WeatherBody>("GET", "/weather");
+const weather = (jarvis: Argus) => jarvis.api<WeatherBody>("GET", "/weather");
 
 test.describe("weather", () => {
-  test("Today shows the weather, and a tap has Jarvis say the forecast", async ({ jarvis, page }) => {
+  test("Today shows the weather, and a tap has Argus say the forecast", async ({ jarvis, page }) => {
     await jarvis.open("/");
     const body = await weather(jarvis);
     expect(body.source).toBe("demo");
@@ -51,7 +51,7 @@ test.describe("weather", () => {
     await expect(page.locator("#weather").getByLabel("Find your town")).toBeVisible();
     await expect.poll(async () => (await weather(jarvis)).set).toBe(false);
     await jarvis.go("Today");
-    await expect(page.getByRole("button", { name: /Ask Jarvis about the weather/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Ask Argus about the weather/ })).toHaveCount(0);
     await jarvis.ask("How is the weather like?");
     await expect(jarvis.log.getByText(/Choose your town in Settings, under Weather/)).toBeVisible();
     // Every change is on the record, without the place itself.

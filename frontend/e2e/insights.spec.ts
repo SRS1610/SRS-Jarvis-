@@ -1,4 +1,4 @@
-import { expect, test, type Jarvis } from "./fixtures";
+import { expect, test, type Argus } from "./fixtures";
 
 interface Fact {
   id: string;
@@ -10,7 +10,7 @@ interface Fact {
   confidence: number;
 }
 
-const facts = async (jarvis: Jarvis) => (await jarvis.api<{ facts: Fact[] }>("GET", "/insights/facts")).facts;
+const facts = async (jarvis: Argus) => (await jarvis.api<{ facts: Fact[] }>("GET", "/insights/facts")).facts;
 
 test.describe("insights and learning", () => {
   test("plan adherence, priorities completed and time to reply are shown as trends, each also as a table", async ({ jarvis, page }) => {
@@ -84,7 +84,7 @@ test.describe("insights and learning", () => {
     await expect(inUse.getByText(focus.statement, { exact: true })).toBeVisible();
 
     await card(rejected).getByRole("button", { name: "Reject" }).click();
-    await expect(jarvis.toast("Rejected. Jarvis will not use it.")).toBeVisible();
+    await expect(jarvis.toast("Rejected. Argus will not use it.")).toBeVisible();
     await expect(page.locator("section[aria-labelledby='facts-rejected']").getByText(rejected.statement, { exact: true })).toBeVisible();
 
     if (corrected.id !== rejected.id) {

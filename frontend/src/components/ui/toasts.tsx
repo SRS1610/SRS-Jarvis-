@@ -1,15 +1,15 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useJarvis } from "@/lib/jarvis";
+import { useArgus } from "@/lib/jarvis";
 import { cn } from "@/lib/utils";
 
 const TONE = { info: "border-line-strong", ok: "border-ok/60", warn: "border-warn/60", danger: "border-danger/70" } as const;
 
 /** Short confirmations and warnings; announced politely, never stealing focus. */
 export function Toasts() {
-  const toasts = useJarvis((s) => s.toasts);
-  const dismiss = useJarvis((s) => s.dismissToast);
+  const toasts = useArgus((s) => s.toasts);
+  const dismiss = useArgus((s) => s.dismissToast);
   return (
     <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-3 bottom-28 z-[60] flex flex-col items-center gap-2 sm:inset-x-auto sm:right-5 sm:items-end lg:bottom-5">
       {toasts.map((t) => (

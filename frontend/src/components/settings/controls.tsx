@@ -7,7 +7,7 @@ import { Check, CircleAlert, LoaderCircle } from "lucide-react";
 import { createContext, useContext, useId, useMemo, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { Field, Input } from "@/components/ui/field";
 import { ApiError } from "@/lib/api";
-import { useJarvis } from "@/lib/jarvis";
+import { useArgus } from "@/lib/jarvis";
 import { useSaveSettings, type SettingsPatch } from "@/lib/queries";
 import type { Hours } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -23,7 +23,7 @@ const SaveContext = createContext<Saver | null>(null);
 
 export function SaveProvider({ children }: { children: ReactNode }) {
   const mutation = useSaveSettings();
-  const toast = useJarvis((s) => s.toast);
+  const toast = useArgus((s) => s.toast);
   const { mutate, status } = mutation;
   const saver = useMemo<Saver>(
     () => ({

@@ -432,7 +432,7 @@ def test_chat_stream_actions_confirm_flow_and_transcript(api, db, seeded):
     msgs = api.get("/chat/messages").json()
     assert [m["role"] for m in msgs["messages"]] == ["user", "assistant"] and msgs["messages"][1]["timeline"]
     txt = api.get("/chat/transcript").text
-    assert "You: Draft a reply to Maria" in txt and "Jarvis: " in txt and "[tool] propose_action" in txt
+    assert "You: Draft a reply to Maria" in txt and "Argus: " in txt and "[tool] propose_action" in txt
     assert api.get("/chat/transcript", params={"format": "json"}).json()["messages"][1]["tools"][0]["name"] == "search_inbox"
     assert api.post("/chat/stream", json={"text": ""}).status_code == 422
 

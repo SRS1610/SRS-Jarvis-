@@ -1,4 +1,4 @@
-"""Jarvis API entry point: `uvicorn app.main:app`."""
+"""Argus API entry point: `uvicorn app.main:app`."""
 from __future__ import annotations
 
 import logging
@@ -39,7 +39,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 def create_app() -> FastAPI:
     s = get_settings()
     setup_logging()
-    app = FastAPI(title="Jarvis API", version="0.1.0", lifespan=lifespan, docs_url=None, redoc_url=None,
+    app = FastAPI(title="Argus API", version="0.1.0", lifespan=lifespan, docs_url=None, redoc_url=None,
                   openapi_url=None if s.is_prod else "/openapi.json")
     app.add_middleware(SecurityMiddleware)
     app.add_middleware(RequestLogMiddleware)

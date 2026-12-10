@@ -1,7 +1,7 @@
 "use client";
 
 // Today's plan in full: what matters most and why, the time-blocked day, who is waiting for a
-// reply, what to know before each meeting, calendar clashes with the fix Jarvis proposes, and the
+// reply, what to know before each meeting, calendar clashes with the fix Argus proposes, and the
 // end-of-day review. Ticking something off is the only change made here directly. Anything that
 // touches the calendar or sends a message stays a proposal to confirm.
 
@@ -21,7 +21,7 @@ import { Empty, ErrorNote, Panel, Skeleton } from "@/components/ui/panel";
 import { MeterList, StatRow, StatTile } from "@/components/viz/figures";
 import { ApiError } from "@/lib/api";
 import { dueText, duration, longDay, people, time } from "@/lib/format";
-import { useJarvis } from "@/lib/jarvis";
+import { useArgus } from "@/lib/jarvis";
 import { useActions, useCompletePlanItem, useFacts, useGeneratePlan, useNotes, usePlan, useReview, useSubmitReview, useTickPriority } from "@/lib/queries";
 import type { Block, Plan, Review, ReviewEntry, SlipReason } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -102,7 +102,7 @@ function Priorities({ plan, now, onAdd }: { plan: Plan; now: number; onAdd: () =
   const tz = useTz();
   const { tick, can, pending } = useTickPriority();
   return (
-    <Panel title="Top priorities" aside={<span className="text-xs text-fg-3">Ranked by Jarvis, decided by you</span>}>
+    <Panel title="Top priorities" aside={<span className="text-xs text-fg-3">Ranked by Argus, decided by you</span>}>
       {plan.priorities.length ? (
         <ol className="flex flex-col gap-2.5">
           {plan.priorities.map((p) => {
@@ -146,7 +146,7 @@ function Priorities({ plan, now, onAdd }: { plan: Plan; now: number; onAdd: () =
       ) : (
         <div className="text-sm text-fg-2">
           <p className="font-medium text-fg">Nothing to rank yet.</p>
-          <p className="mt-1">Jarvis picks the top three from your task list and from messages that carry a deadline. Add what you need to get done, then re-plan.</p>
+          <p className="mt-1">Argus picks the top three from your task list and from messages that carry a deadline. Add what you need to get done, then re-plan.</p>
           <Button size="sm" className="mt-3" onClick={onAdd}>
             <Plus size={14} aria-hidden />
             Add a task
@@ -256,7 +256,7 @@ function Clashes({ plan }: { plan: Plan }) {
                 </span>
               </p>
               <p className="mt-1 pl-6 text-[0.8125rem] text-fg-2">
-                {fix ? `Jarvis suggests: ${c.suggestion} Nothing moves until you confirm.` : `Jarvis suggests: ${c.suggestion}`}
+                {fix ? `Argus suggests: ${c.suggestion} Nothing moves until you confirm.` : `Argus suggests: ${c.suggestion}`}
               </p>
               {fix ? <ActionCard action={fix} className="mt-3" /> : null}
             </li>
@@ -426,7 +426,7 @@ function Basis({ plan }: { plan: Plan }) {
           <li>
             No learned patterns were used. Only ones you confirm count:{" "}
             <Link href="/insights" className="font-medium text-accent underline-offset-2 hover:underline">
-              review what Jarvis has noticed
+              review what Argus has noticed
             </Link>
             .
           </li>
@@ -446,7 +446,7 @@ function DayReview({ now }: { now: number }) {
   const tz = useTz();
   const review = useReview();
   const submit = useSubmitReview();
-  const toast = useJarvis((s) => s.toast);
+  const toast = useArgus((s) => s.toast);
   const [open, setOpen] = useState(false);
   const [slips, setSlips] = useState<Record<string, SlipReason>>({});
   const data: Review | null | undefined = review.data?.review;
@@ -578,7 +578,7 @@ function DayReview({ now }: { now: number }) {
           ) : (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <p className="min-w-0 flex-1 basis-72 text-sm text-fg-2">
-                Your last planned block ends at {time(new Date(lastEnd).toISOString(), tz)}. After that, Jarvis asks what was done, what slipped and why, and proposes changes for tomorrow.
+                Your last planned block ends at {time(new Date(lastEnd).toISOString(), tz)}. After that, Argus asks what was done, what slipped and why, and proposes changes for tomorrow.
               </p>
               <Button size="sm" onClick={() => setOpen(true)}>
                 Review early
@@ -598,7 +598,7 @@ export function PlanScreen() {
   const now = useNow();
   const plan = usePlan();
   const generate = useGeneratePlan();
-  const toast = useJarvis((s) => s.toast);
+  const toast = useArgus((s) => s.toast);
   const { ask, busy } = useAsk();
   const tasks = useRef<TasksHandle>(null);
   const hasNotes = Boolean(useNotes().data?.notes.length);
@@ -674,7 +674,7 @@ export function PlanScreen() {
       ) : (
         <div className="hud">
           <Empty title="No plan for today yet" icon={<CalendarClock size={28} aria-hidden />}>
-            <p>Jarvis builds one each morning. You can also ask for it now.</p>
+            <p>Argus builds one each morning. You can also ask for it now.</p>
             <Button variant="primary" className="mt-4" disabled={generate.isPending} onClick={replan}>
               {generate.isPending ? "Planning…" : "Plan my day"}
             </Button>

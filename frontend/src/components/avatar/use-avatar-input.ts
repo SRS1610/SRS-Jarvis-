@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 import type { AvatarInput, AvatarState } from "@/lib/avatar/driver";
-import { useJarvis, voiceBus } from "@/lib/jarvis";
+import { useArgus, voiceBus } from "@/lib/jarvis";
 import type { Emotion } from "@/lib/types";
 import { clamp } from "@/lib/utils";
 
@@ -16,7 +16,7 @@ export interface AvatarOverride {
 const FOLLOW_MS = 3500;
 
 /**
- * Returns a function the render loop calls every frame to learn what Jarvis is doing: the session
+ * Returns a function the render loop calls every frame to learn what Argus is doing: the session
  * state, the voice, where the pointer is, and whether motion should be reduced.
  */
 export function useAvatarInput(target: RefObject<HTMLElement | null>, override?: AvatarOverride): () => AvatarInput {
@@ -66,7 +66,7 @@ export function useAvatarInput(target: RefObject<HTMLElement | null>, override?:
   }, [target]);
 
   return useCallback(() => {
-    const session = useJarvis.getState();
+    const session = useArgus.getState();
     const f = forced.current;
     const i = input.current;
     i.state = f?.state ?? session.avatar;

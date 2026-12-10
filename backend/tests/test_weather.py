@@ -168,7 +168,7 @@ def test_get_weather_tool_and_the_day_update(db, seeded, now):
     assert said.count("Today in Manila") == 1
 
 
-def test_without_a_place_jarvis_says_where_to_set_one(db, owner, now):
+def test_without_a_place_argus_says_where_to_set_one(db, owner, now):
     ctx = ToolContext(db=db, owner=owner, now=now)
     out = dispatch(ctx, "get_weather", {})
     assert out.ok and out.data["set"] is False and "Settings" in out.data["note"]

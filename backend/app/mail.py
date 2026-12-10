@@ -79,11 +79,11 @@ def welcome(name: str, email: str) -> tuple[str, str]:
     """The welcome sent once when the owner account is new. No sign-in link: one that expires in minutes
     is no use in a welcome, and the mailbox keeps no credential."""
     s = get_settings()
-    return ("Welcome to Jarvis", f"""Hello {name},
+    return ("Welcome to Argus", f"""Hello {name},
 
-Jarvis is set up for {email} and ready at {s.frontend_url}
+Argus is set up for {email} and ready at {s.frontend_url}
 
-To sign in, open that address and enter this email address. Jarvis sends you a sign-in link that
+To sign in, open that address and enter this email address. Argus sends you a sign-in link that
 works once and expires in {s.magic_link_minutes} minutes. Nobody else can sign in.
 
 Your first steps:
@@ -91,17 +91,17 @@ Your first steps:
 - Choose your town in Settings, under Weather.
 - Ask "What is my update for the day?"
 
-Jarvis never sends a message, answers an invitation or changes your calendar until you confirm it.
+Argus never sends a message, answers an invitation or changes your calendar until you confirm it.
 
-If you did not set up Jarvis, ignore this email and tell whoever runs this server.
+If you did not set up Argus, ignore this email and tell whoever runs this server.
 """)  # noqa: S608 - an email; the words "update ... set" are not SQL
 
 
 def test_message(name: str) -> tuple[str, str]:
     s = get_settings()
-    return ("Jarvis test email", f"""Hello {name},
+    return ("Argus test email", f"""Hello {name},
 
-This is the test email you asked for in Settings. Your mail server works: Jarvis can send you
+This is the test email you asked for in Settings. Your mail server works: Argus can send you
 sign-in links.
 
 Sent from {s.mail_from} through {server_label()}.
@@ -110,6 +110,6 @@ Sent from {s.mail_from} through {server_label()}.
 
 def sign_in_link(link: str) -> tuple[str, str]:
     s = get_settings()
-    return ("Your Jarvis sign-in link",
-            f"Open this link to sign in to Jarvis. It works once and expires in {s.magic_link_minutes} minutes.\n\n{link}\n\n"
+    return ("Your Argus sign-in link",
+            f"Open this link to sign in to Argus. It works once and expires in {s.magic_link_minutes} minutes.\n\n{link}\n\n"
             "If you did not ask for it, ignore this email.")

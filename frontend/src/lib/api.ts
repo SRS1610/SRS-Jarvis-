@@ -1,4 +1,4 @@
-// The one way the browser talks to the Jarvis API: same origin, cookie session, CSRF header.
+// The one way the browser talks to the Argus API: same origin, cookie session, CSRF header.
 
 import type { StreamEvent } from "./types";
 

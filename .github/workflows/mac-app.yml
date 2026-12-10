@@ -1,6 +1,6 @@
 name: Mac app
 
-# Builds Jarvis for Mac on GitHub's Mac machines (Apple silicon and Intel), opens each build and talks
+# Builds Argus for Mac on GitHub's Mac machines (Apple silicon and Intel), opens each build and talks
 # to it (packaging/macos/smoke-test.sh), and publishes the disk images on the "mac-latest" release.
 
 on:
@@ -40,13 +40,13 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - uses: astral-sh/setup-uv@v6
-      - name: Build Jarvis.app and the disk image
+      - name: Build Argus.app and the disk image
         run: packaging/macos/build.sh "0.1.${{ github.run_number }}"
-      - name: Open the app, talk to Jarvis, quit, open again
-        run: packaging/macos/smoke-test.sh dist/macos/Jarvis-*.dmg
+      - name: Open the app, talk to Argus, quit, open again
+        run: packaging/macos/smoke-test.sh dist/macos/Argus-*.dmg
       - uses: actions/upload-artifact@v4
         with:
-          name: Jarvis-${{ matrix.kind }}
+          name: Argus-${{ matrix.kind }}
           path: dist/macos/*.dmg
           if-no-files-found: error
           compression-level: 0
@@ -68,7 +68,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: Jarvis-*
+          pattern: Argus-*
           merge-multiple: true
           path: dmg
       - name: Publish the disk images that passed
@@ -80,15 +80,19 @@ jobs:
           files=(dmg/*.dmg)
           if [ ${#files[@]} -eq 0 ]; then echo "::error::No build passed its test; nothing to publish."; exit 1; fi
           cat > notes.md <<EOF
-          Jarvis for Mac, built from ${GITHUB_SHA::7} on ${GITHUB_REF_NAME}.
+          Argus for Mac, built from ${GITHUB_SHA::7} on ${GITHUB_REF_NAME}.
 
           - **Apple silicon** (M1 and later): the file ending in \`apple-silicon.dmg\`.
           - **Intel**: the file ending in \`intel.dmg\`.
             Not sure which Mac you have? Apple menu > About This Mac: "Chip: Apple M…" means Apple silicon.
 
-          Open the disk image, drag Jarvis into Applications, and open it. This build is not signed with an
+          Argus is the new name of Jarvis. Coming from Jarvis: quit Jarvis, drag Argus into Applications,
+          open it, and move the old Jarvis app to the Bin. Argus takes over Jarvis's data and key on its
+          first start (macOS asks once whether Argus may use the "Jarvis" keychain item: choose Always Allow).
+
+          Open the disk image, drag Argus into Applications, and open it. This build is not signed with an
           Apple developer certificate, so the first time macOS may refuse to open it: go to System Settings >
-          Privacy & Security and choose **Open Anyway** next to Jarvis. The disk image's "Read me first" file
+          Privacy & Security and choose **Open Anyway** next to Argus. The disk image's "Read me first" file
           says more.
 
           Each build was opened on a GitHub Mac, asked about the day's appointments in demo mode, quit and
@@ -96,4 +100,4 @@ jobs:
           EOF
           gh release delete mac-latest --yes --cleanup-tag || true
           gh release create mac-latest "${files[@]}" --prerelease --target "$GITHUB_SHA" \
-            --title "Jarvis for Mac (latest build)" --notes-file notes.md
+            --title "Argus for Mac (latest build)" --notes-file notes.md

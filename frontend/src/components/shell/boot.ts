@@ -2,11 +2,11 @@
 
 import { useEffect } from "react";
 import { useNoticeAlerts } from "@/components/jarvis/notices";
-import { useJarvis } from "@/lib/jarvis";
+import { useArgus } from "@/lib/jarvis";
 import { useMessages, useVoiceConfig } from "@/lib/queries";
 import type { Me } from "@/lib/types";
 
-/** Applies the owner's saved preferences to the page and gets the session with Jarvis ready. */
+/** Applies the owner's saved preferences to the page and gets the session with Argus ready. */
 export function useBoot(me: Me | undefined): void {
   const signedIn = Boolean(me?.authenticated);
   const voice = useVoiceConfig(signedIn).data;
@@ -18,11 +18,11 @@ export function useBoot(me: Me | undefined): void {
   const voicePrefs = prefs?.voice;
 
   useEffect(() => {
-    if (voice && voicePrefs) useJarvis.getState().configureVoice(voice, voicePrefs);
+    if (voice && voicePrefs) useArgus.getState().configureVoice(voice, voicePrefs);
   }, [voice, voicePrefs]);
 
   useEffect(() => {
-    if (messages) useJarvis.getState().hydrate(messages.conversation_id, messages.messages);
+    if (messages) useArgus.getState().hydrate(messages.conversation_id, messages.messages);
   }, [messages]);
 
   useEffect(() => {
@@ -48,8 +48,8 @@ export function useBoot(me: Me | undefined): void {
     }
   }, [reduced]);
 
-  // Jarvis materialises once per visit.
+  // Argus materialises once per visit.
   useEffect(() => {
-    if (signedIn) useJarvis.getState().greet();
+    if (signedIn) useArgus.getState().greet();
   }, [signedIn]);
 }

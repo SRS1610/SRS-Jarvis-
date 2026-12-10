@@ -17,6 +17,6 @@ describe("navigation", () => {
   it("names the page for the small-screen title bar", () => {
     expect(pageTitle("/")).toBe("Today");
     expect(pageTitle("/plan")).toBe("Plan");
-    expect(pageTitle("/somewhere-else")).toBe("Jarvis");
+    expect(pageTitle("/somewhere-else")).toBe("Argus");
   });
 });

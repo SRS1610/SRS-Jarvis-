@@ -12,7 +12,7 @@ export default function NotFound() {
       <Mark size={56} />
       <p className="label">Page not found</p>
       <h1 className="text-xl font-semibold">There is nothing at this address</h1>
-      <p className="max-w-md text-sm text-fg-2">The link may be old or mistyped. Every part of Jarvis can be reached from Today.</p>
+      <p className="max-w-md text-sm text-fg-2">The link may be old or mistyped. Every part of Argus can be reached from Today.</p>
       <Button asChild variant="primary">
         <Link href="/">Go to Today</Link>
       </Button>

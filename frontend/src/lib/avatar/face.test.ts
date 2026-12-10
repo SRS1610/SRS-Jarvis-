@@ -52,14 +52,14 @@ describe("the hologram look", () => {
     expect(figureMask(...ANCHORS.mouth)).toBe(1);
     expect(figureMask(414, 1000)).toBeGreaterThan(0.5); // chest
     expect(figureMask(40, 200)).toBe(0); // panels top left
-    expect(figureMask(675, 190)).toBe(0); // the JARVIS badge
+    expect(figureMask(675, 190)).toBe(0); // the ARGUS badge
     expect(figureMask(414 + 200, 430, 1.3)).toBeGreaterThan(figureMask(414 + 200, 430, 1)); // a larger outline for hair
   });
 });
 
 it("draws the face the owner chose", () => {
-  expect(faceSources(undefined).full).toBe("/avatar/jarvis-portrait.webp");
-  expect(faceSources({ face: "photo" }).full).toBe("/avatar/jarvis-portrait.webp"); // nothing saved yet
+  expect(faceSources(undefined).full).toBe("/avatar/argus-portrait.webp");
+  expect(faceSources({ face: "photo" }).full).toBe("/avatar/argus-portrait.webp"); // nothing saved yet
   expect(faceSources({ face: "photo", face_version: "abc" })).toEqual({ full: "/api/settings/face?v=abc", small: "/api/settings/face?v=abc" });
-  expect(faceSources({ face: "builtin", face_version: "abc" }).small).toBe("/avatar/jarvis-portrait-sm.webp");
+  expect(faceSources({ face: "builtin", face_version: "abc" }).small).toBe("/avatar/argus-portrait-sm.webp");
 });

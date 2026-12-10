@@ -1,4 +1,4 @@
-"""Pending actions: the only path by which Jarvis can cause a side effect.
+"""Pending actions: the only path by which Argus can cause a side effect.
 
 propose()  -> stores a PENDING card. Nothing leaves the system.
 confirm()  -> owner-initiated. Re-validates the payload against current state, records the
@@ -250,7 +250,7 @@ def propose(
 
 
 def _new_recipient(db: Session, owner: Owner, type_: str, p: dict[str, Any]) -> bool:
-    """Prompt-injection tripwire: an outbound message proposed after Jarvis read third-party content, addressed
+    """Prompt-injection tripwire: an outbound message proposed after Argus read third-party content, addressed
     to anyone other than the person being replied to, needs an explicit extra acknowledgement."""
     if type_ not in ("send_email", "send_whatsapp", "send_sms"):
         return False
@@ -287,7 +287,7 @@ def edit(db: Session, owner: Owner, action_id: str, payload: dict[str, Any]) -> 
 
 def withdraw_replaced(db: Session, owner: Owner, keep: PendingAction, event_ids: list[str], now: dt.datetime) -> None:
     """A newer planner fix for a calendar clash replaces the planner's older ones for the same events, so the
-    owner is never offered two different moves of one meeting. Proposals from Jarvis or the owner are untouched."""
+    owner is never offered two different moves of one meeting. Proposals from Argus or the owner are untouched."""
     older = db.execute(select(PendingAction).where(
         PendingAction.owner_id == owner.id, PendingAction.status == "pending", PendingAction.created_by == "planner",
         PendingAction.type.in_(("move_event", "decline_event")), PendingAction.id != keep.id)).scalars().all()
@@ -323,7 +323,7 @@ def confirm(
     if a.needs_extra_ack and not external_ack:
         raise ActionError("external_ack_required",
                           "This message goes to someone other than the person you are replying to, and it was "
-                          "proposed after Jarvis read third-party content. Check the recipients, then confirm.", 428)
+                          "proposed after Argus read third-party content. Check the recipients, then confirm.", 428)
 
     # Server-side re-validation at confirmation time.
     clean = validate_payload(a.type, a.payload)

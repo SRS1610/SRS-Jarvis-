@@ -1,11 +1,11 @@
-import { expect, test, type Jarvis } from "./fixtures";
+import { expect, test, type Argus } from "./fixtures";
 
 test.use({ workspace: "empty" });
 
 interface Me {
   owner: { prefs: { onboarded: boolean; onboarding_step: number; working_hours: { start: string } } };
 }
-const prefs = async (jarvis: Jarvis) => (await jarvis.api<Me>("GET", "/auth/me")).owner.prefs;
+const prefs = async (jarvis: Argus) => (await jarvis.api<Me>("GET", "/auth/me")).owner.prefs;
 
 test.describe("first-run setup", () => {
   test("five steps from an empty workspace to the first brief", async ({ jarvis, page }) => {
@@ -49,26 +49,26 @@ test.describe("first-run setup", () => {
     await page.getByRole("button", { name: "Continue" }).click();
     await page.getByRole("button", { name: "Continue" }).click();
 
-    // 5. The first brief: Jarvis introduces itself, says how it works, then goes through the day.
+    // 5. The first brief: Argus introduces itself, says how it works, then goes through the day.
     await expect(page.getByRole("heading", { level: 1, name: "Your first brief" })).toBeFocused();
     await expect(page.getByText("Step 5 of 5")).toBeVisible();
-    await expect(page.getByText("Jarvis can now read Google and WhatsApp Business.", { exact: false })).toBeVisible();
+    await expect(page.getByText("Argus can now read Google and WhatsApp Business.", { exact: false })).toBeVisible();
     await expect(page.getByText("It drafts. Nothing is sent and no event is changed until you press Confirm on that action.")).toBeVisible();
-    await page.getByRole("button", { name: "Meet Jarvis and hear the brief" }).click();
-    const brief = page.getByRole("log", { name: "Jarvis's introduction and first brief" });
-    await expect(brief.getByText("I am Jarvis, your chief of staff.", { exact: false })).toBeVisible({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Meet Argus and hear the brief" }).click();
+    const brief = page.getByRole("log", { name: "Argus's introduction and first brief" });
+    await expect(brief.getByText("I am Argus, your chief of staff.", { exact: false })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole("button", { name: /^Stop/ })).toHaveCount(0, { timeout: 30_000 });
     await expect(brief).toContainText(/priorit/i);
     expect((await prefs(jarvis)).onboarded).toBe(true);
     const plan = (await jarvis.api<{ plan: { priorities: unknown[] } | null }>("GET", "/plan/today")).plan;
     expect(plan?.priorities.length).toBeGreaterThan(0);
 
-    await page.getByRole("button", { name: "Open Jarvis" }).click();
+    await page.getByRole("button", { name: "Open Argus" }).click();
     await expect(page).toHaveURL(/\/$/);
     await expect(jarvis.status("Ready")).toBeVisible({ timeout: 30_000 });
-    // The introduction is in the conversation, like anything else Jarvis has said.
+    // The introduction is in the conversation, like anything else Argus has said.
     await page.getByRole("tab", { name: "Conversation" }).click();
-    await expect(jarvis.log.getByText("I am Jarvis, your chief of staff.", { exact: false })).toBeVisible();
+    await expect(jarvis.log.getByText("I am Argus, your chief of staff.", { exact: false })).toBeVisible();
 
     // Setup does not come back.
     await page.goto("/onboarding");
@@ -83,7 +83,7 @@ test.describe("first-run setup", () => {
       await page.getByRole("button", { name: /^(Continue|Skip for now)$/ }).last().click();
     }
     await expect(page.getByRole("heading", { level: 1, name: "Your first brief" })).toBeVisible();
-    await expect(page.getByText("Nothing is connected yet, so Jarvis has little to work with.", { exact: false })).toBeVisible();
+    await expect(page.getByText("Nothing is connected yet, so Argus has little to work with.", { exact: false })).toBeVisible();
     const connections = await jarvis.api<{ providers: { connection: unknown }[] }>("GET", "/connections");
     expect(connections.providers.every((p) => p.connection === null)).toBe(true);
   });

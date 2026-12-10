@@ -1,7 +1,7 @@
 "use client";
 
 // First-run setup, in five steps. Every step can be skipped and changed later, and nothing here
-// sends anything. It ends with Jarvis introducing itself and giving the first brief.
+// sends anything. It ends with Argus introducing itself and giving the first brief.
 
 import { ArrowLeft, ArrowRight, Check, CircleAlert, LoaderCircle, LogOut, Mail, MessageCircle, ShieldCheck, Sparkles } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -21,7 +21,7 @@ import { Shortcuts } from "@/components/shell/shortcuts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ErrorNote, Skeleton } from "@/components/ui/panel";
-import { useJarvis } from "@/lib/jarvis";
+import { useArgus } from "@/lib/jarvis";
 import { useConnections, useMe } from "@/lib/queries";
 import { signOut } from "@/lib/session";
 import type { Connection, Provider } from "@/lib/types";
@@ -44,7 +44,7 @@ function SetupStage({ line }: { line: string }) {
   const { owner } = useSession();
   const desktop = useIsDesktop();
   return (
-    <section aria-label="Jarvis" data-theme="dark" className="relative h-[26dvh] min-h-44 shrink-0 overflow-hidden text-fg lg:h-auto lg:min-h-0">
+    <section aria-label="Argus" data-theme="dark" className="relative h-[26dvh] min-h-44 shrink-0 overflow-hidden text-fg lg:h-auto lg:min-h-0">
       <Avatar frame={desktop ? "stage" : "bust"} style={owner.prefs.avatar_style} className="absolute inset-0" />
       <StatusPill className="absolute left-3 top-3 lg:left-6 lg:top-6" />
       <div className="absolute inset-x-3 bottom-3 flex flex-col items-center gap-2 lg:inset-x-8 lg:bottom-8 lg:gap-3">
@@ -174,7 +174,7 @@ function GoogleStep({ provider, demo, failure }: { provider: Provider; demo: boo
   const connection = provider.connection;
   return (
     <>
-      <p className="text-fg-2">Jarvis reads your Gmail and Google Calendar so it can tell you what needs a reply and plan around your meetings.</p>
+      <p className="text-fg-2">Argus reads your Gmail and Google Calendar so it can tell you what needs a reply and plan around your meetings.</p>
       {failure && !connection ? (
         <p role="alert" className="flex items-start gap-2 rounded-lg border border-danger/60 bg-danger/5 px-4 py-3 text-sm text-fg">
           <CircleAlert size={16} className="mt-0.5 shrink-0 text-danger" aria-hidden />
@@ -185,7 +185,7 @@ function GoogleStep({ provider, demo, failure }: { provider: Provider; demo: boo
         <>
           <ConnectedNote provider={provider} connection={connection} icon={<Mail size={18} aria-hidden />} />
           <p className="text-[0.8125rem] text-fg-2">
-            Sending email and changing events are separate permissions. Jarvis asks for one the first time you confirm an action that needs it, or you can add them on the Connections page.
+            Sending email and changing events are separate permissions. Argus asks for one the first time you confirm an action that needs it, or you can add them on the Connections page.
           </p>
         </>
       ) : (
@@ -213,7 +213,7 @@ function WhatsAppStep({ provider, demo, webhook }: { provider: Provider; demo: b
   return (
     <>
       <p className="text-fg-2">
-        If customers or colleagues write to a business number, Jarvis can bring those conversations into the same inbox. It works through the official WhatsApp Business Cloud API only: personal WhatsApp
+        If customers or colleagues write to a business number, Argus can bring those conversations into the same inbox. It works through the official WhatsApp Business Cloud API only: personal WhatsApp
         accounts are not supported.
       </p>
       {connection ? (
@@ -237,7 +237,7 @@ function WhatsAppStep({ provider, demo, webhook }: { provider: Provider; demo: b
 function DayStep() {
   return (
     <>
-      <p className="text-fg-2">Jarvis plans your tasks inside your working hours, protects time for deep work, and stays quiet when you ask it to.</p>
+      <p className="text-fg-2">Argus plans your tasks inside your working hours, protects time for deep work, and stays quiet when you ask it to.</p>
       <ProfileFields />
       <div className="border-t border-line pt-5">
         <ScheduleFields />
@@ -249,7 +249,7 @@ function DayStep() {
 function VoiceStep() {
   return (
     <>
-      <p className="text-fg-2">Jarvis answers aloud and shows the same words as captions. You can switch the voice off and read instead, here or at any time from the dock.</p>
+      <p className="text-fg-2">Argus answers aloud and shows the same words as captions. You can switch the voice off and read instead, here or at any time from the dock.</p>
       <SpokenReplies />
       <VoiceField />
       <SpeedAndSample />
@@ -263,19 +263,19 @@ function VoiceStep() {
 }
 
 function BriefStep({ connected, asked, starting, begin }: { connected: string[]; asked: boolean; starting: boolean; begin: () => void }) {
-  const turn = useJarvis((s) => s.turns.findLast((t) => t.role === "assistant"));
-  const muted = useJarvis((s) => s.muted);
+  const turn = useArgus((s) => s.turns.findLast((t) => t.role === "assistant"));
+  const muted = useArgus((s) => s.muted);
   return (
     <>
       {asked || starting ? null : (
         <>
           <p className="text-fg-2">
             {connected.length
-              ? `Jarvis can now read ${connected.join(" and ")}. It will introduce itself, then go through today: your top three priorities, your schedule, and what needs a reply.`
-              : "Nothing is connected yet, so Jarvis has little to work with. It will still introduce itself and plan the day from what it has. You can connect accounts later on the Connections page."}
+              ? `Argus can now read ${connected.join(" and ")}. It will introduce itself, then go through today: your top three priorities, your schedule, and what needs a reply.`
+              : "Nothing is connected yet, so Argus has little to work with. It will still introduce itself and plan the day from what it has. You can connect accounts later on the Connections page."}
           </p>
           <div className="rounded-lg border border-line px-4 py-3.5">
-            <h2 className="text-sm font-medium text-fg">How Jarvis works with you</h2>
+            <h2 className="text-sm font-medium text-fg">How Argus works with you</h2>
             <ul className="mt-2 flex flex-col gap-1.5 text-sm text-fg-2">
               {[
                 "It drafts. Nothing is sent and no event is changed until you press Confirm on that action.",
@@ -292,21 +292,21 @@ function BriefStep({ connected, asked, starting, begin }: { connected: string[];
           <div>
             <Button variant="primary" size="lg" onClick={begin}>
               <Sparkles size={18} aria-hidden />
-              Meet Jarvis and hear the brief
+              Meet Argus and hear the brief
             </Button>
-            <p className="mt-2 text-[0.8125rem] text-fg-3">{muted ? "Spoken replies are off, so the brief arrives as text." : "Jarvis will speak. The same words appear as captions and below."}</p>
+            <p className="mt-2 text-[0.8125rem] text-fg-3">{muted ? "Spoken replies are off, so the brief arrives as text." : "Argus will speak. The same words appear as captions and below."}</p>
           </div>
         </>
       )}
       {starting && !turn ? (
         <p role="status" className="flex items-center gap-2 text-sm text-fg-2">
           <LoaderCircle size={16} className="animate-spin" aria-hidden />
-          Jarvis is starting up…
+          Argus is starting up…
         </p>
       ) : null}
       {asked && turn ? (
         // With the voice on, the reply is being spoken; announce the text only in text-only mode.
-        <div role="log" aria-live={muted ? "polite" : "off"} aria-label="Jarvis's introduction and first brief" className="hud px-4 py-4">
+        <div role="log" aria-live={muted ? "polite" : "off"} aria-label="Argus's introduction and first brief" className="hud px-4 py-4">
           <TurnView turn={turn} />
         </div>
       ) : null}
@@ -322,7 +322,7 @@ function Flow({ onFinish }: { onFinish: () => void }) {
   const router = useRouter();
   const params = useSearchParams();
   const connections = useConnections();
-  const hasReply = useJarvis((s) => s.turns.some((t) => t.role === "assistant"));
+  const hasReply = useArgus((s) => s.turns.some((t) => t.role === "assistant"));
   const [starting, setStarting] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -365,15 +365,15 @@ function Flow({ onFinish }: { onFinish: () => void }) {
   const connected = providers.filter((p) => p.connection).map((p) => p.name);
   const asked = hasReply || owner.prefs.onboarded;
 
-  /** Setup is complete from here: Jarvis materialises, greets, then introduces itself and briefs. */
+  /** Setup is complete from here: Argus materialises, greets, then introduces itself and briefs. */
   const begin = () => {
     onFinish();
     save({ prefs: { onboarded: true, onboarding_step: STEPS.length } });
     setStarting(true);
-    useJarvis.getState().greet();
+    useArgus.getState().greet();
     timer.current = setTimeout(() => {
       setStarting(false);
-      void useJarvis.getState().send(INTRODUCTION);
+      void useArgus.getState().send(INTRODUCTION);
     }, 2400);
   };
 
@@ -395,7 +395,7 @@ function Flow({ onFinish }: { onFinish: () => void }) {
           <div className="mx-auto flex max-w-2xl items-center gap-3">
             <Mark size={28} />
             <p className="min-w-0 flex-1 text-sm font-semibold text-fg">
-              Set up Jarvis
+              Set up Argus
               {demo ? (
                 <Badge tone="warn" className="ml-2 align-middle">
                   Demo
@@ -455,7 +455,7 @@ function Flow({ onFinish }: { onFinish: () => void }) {
               {step === LAST ? (
                 asked || starting ? (
                   <Button variant="primary" onClick={open}>
-                    Open Jarvis
+                    Open Argus
                     <ArrowRight size={16} aria-hidden />
                   </Button>
                 ) : (
@@ -484,7 +484,7 @@ export function Onboarding() {
   const owner = me.data?.owner;
   const signedOut = me.data ? !me.data.authenticated : false;
   const done = Boolean(owner?.prefs.onboarded);
-  // Finishing setup on this page must not bounce the owner away while Jarvis is still talking.
+  // Finishing setup on this page must not bounce the owner away while Argus is still talking.
   const [finishedHere, setFinishedHere] = useState(false);
 
   useEffect(() => {

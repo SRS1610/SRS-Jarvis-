@@ -1,7 +1,7 @@
-"""Jarvis's face drawn from the owner's own picture.
+"""Argus's face drawn from the owner's own picture.
 
 The browser does the work: the owner marks their eyes and mouth on a photo, and the page lines the photo up
-with the built-in portrait, draws it in Jarvis's hologram style and blends it into that portrait's scene.
+with the built-in portrait, draws it in Argus's hologram style and blends it into that portrait's scene.
 Only that finished picture is sent here. It is sealed with the vault, served to the signed-in owner alone,
 and removed with the account. The original photo never leaves the owner's device.
 """
@@ -61,7 +61,7 @@ async def save_face(request: Request, owner: Owner = Depends(security.require_ow
         raise HTTPException(415, "Send the finished picture as PNG or WebP.")
     kind, w, h = found
     if not (400 <= w <= 2600) or abs(w / max(h, 1) - FRAME) > 0.01:
-        raise HTTPException(422, "The picture must have the shape of Jarvis's portrait (831 by 1233, or that shape at another size).")
+        raise HTTPException(422, "The picture must have the shape of Argus's portrait (831 by 1233, or that shape at another size).")
     row = _file(db, owner)
     if row is None:
         row = OwnerFile(id=uid(), owner_id=owner.id, kind=KIND, content_type=kind, ciphertext=b"")

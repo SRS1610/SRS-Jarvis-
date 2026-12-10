@@ -1,4 +1,4 @@
-import { expect, test, type Jarvis } from "./fixtures";
+import { expect, test, type Argus } from "./fixtures";
 
 interface Prefs {
   working_hours: { start: string; end: string };
@@ -13,7 +13,7 @@ interface Prefs {
   importance_weights: Record<string, number>;
   voice: { muted: boolean; rate: number; hands_free: boolean };
 }
-const owner = async (jarvis: Jarvis) => (await jarvis.api<{ owner: { name: string; prefs: Prefs } }>("GET", "/auth/me")).owner;
+const owner = async (jarvis: Argus) => (await jarvis.api<{ owner: { name: string; prefs: Prefs } }>("GET", "/auth/me")).owner;
 
 test.describe("settings", () => {
   test("changes are saved as they are made and are still there after a reload", async ({ jarvis, page }) => {
@@ -122,7 +122,7 @@ test.describe("settings", () => {
   test("without a mail server the Email section says how to set one, and a test email is refused with a reason", async ({ jarvis, page }) => {
     await jarvis.open("/settings");
     const email = page.getByRole("region", { name: "Email" });
-    await expect(email.getByText(/No mail server is set, so Jarvis cannot email you/)).toBeVisible();
+    await expect(email.getByText(/No mail server is set, so Argus cannot email you/)).toBeVisible();
     await expect(email.getByText("SMTP_URL", { exact: true })).toBeVisible();
     await expect(email.getByRole("button", { name: "Send a test email" })).toHaveCount(0);
     await expect(page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Email" })).toHaveAttribute("href", "#email");

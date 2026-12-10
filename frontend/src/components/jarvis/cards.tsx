@@ -1,6 +1,6 @@
 "use client";
 
-// The things Jarvis shows next to what it says: messages, events, the brief, drafts, learned facts.
+// The things Argus shows next to what it says: messages, events, the brief, drafts, learned facts.
 
 import { ArrowRight, NotebookPen, TriangleAlert } from "lucide-react";
 import Link from "next/link";

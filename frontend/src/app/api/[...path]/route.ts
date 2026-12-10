@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { API_ORIGIN as API } from "@/lib/server/api-origin";
 
-// Same-origin gateway to the Jarvis API. The browser only ever talks to this app's origin, so
+// Same-origin gateway to the Argus API. The browser only ever talks to this app's origin, so
 // the session cookie stays first-party, the CSP can say connect-src 'self', and the API needs
 // no CORS. Bodies are streamed in both directions (server-sent events included).
 
@@ -37,7 +37,7 @@ async function forward(request: NextRequest, context: { params: Promise<{ path: 
   try {
     upstream = await fetch(url, init);
   } catch {
-    return Response.json({ detail: "The Jarvis API is not reachable.", code: "api_unreachable" }, { status: 502 });
+    return Response.json({ detail: "The Argus API is not reachable.", code: "api_unreachable" }, { status: 502 });
   }
 
   const out = new Headers();

@@ -1,4 +1,4 @@
-"""Jarvis's face from the owner's own picture: stored sealed, shown to the owner alone, removed with the account."""
+"""Argus's face from the owner's own picture: stored sealed, shown to the owner alone, removed with the account."""
 from __future__ import annotations
 
 import struct

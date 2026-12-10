@@ -1,6 +1,6 @@
 "use client";
 
-// Who the owner is, when they work, who matters to them, and when Jarvis may ask how they feel.
+// Who the owner is, when they work, who matters to them, and when Argus may ask how they feel.
 
 import { Plus, X } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/field";
 import { ErrorNote, Panel, Skeleton } from "@/components/ui/panel";
 import { ApiError } from "@/lib/api";
-import { useJarvis } from "@/lib/jarvis";
+import { useArgus } from "@/lib/jarvis";
 import { useContacts, useSetContact } from "@/lib/queries";
 import type { Tier } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -44,14 +44,14 @@ export function ProfileFields() {
       <div className="grid gap-4 @2xl:grid-cols-2">
         <TextSetting
           label="Name"
-          hint="What Jarvis calls you."
+          hint="What Argus calls you."
           value={owner.name}
           autoComplete="name"
           maxLength={200}
           check={(v) => (v ? null : "Enter a name.")}
           onCommit={(name) => save({ name })}
         />
-        <Field label="Time zone" hint="Every time in Jarvis is shown in this zone, and your working day is planned in it.">
+        <Field label="Time zone" hint="Every time in Argus is shown in this zone, and your working day is planned in it.">
           {(ids) => (
             <Select {...ids} value={owner.timezone} onChange={(e) => save({ timezone: e.target.value })}>
               {zones.map((z) => (
@@ -120,7 +120,7 @@ function WorkingDays({ value, onChange }: { value: number[]; onChange: (days: nu
           );
         })}
       </div>
-      <p className="mt-1.5 text-[0.8125rem] text-fg-3">Jarvis prepares a brief and asks for check-ins on these days only. You can still ask for a plan on any day.</p>
+      <p className="mt-1.5 text-[0.8125rem] text-fg-3">Argus prepares a brief and asks for check-ins on these days only. You can still ask for a plan on any day.</p>
     </fieldset>
   );
 }
@@ -138,7 +138,7 @@ export function ScheduleFields() {
           ordered
           value={p.working_hours}
           onCommit={(working_hours) => save({ prefs: { working_hours } })}
-          hint="Jarvis plans your tasks inside these hours and keeps about 15% of the free time unplanned."
+          hint="Argus plans your tasks inside these hours and keeps about 15% of the free time unplanned."
         />
         <TextSetting
           type="time"
@@ -160,14 +160,14 @@ export function ScheduleFields() {
           { id: "afternoon", label: "Afternoon" },
           { id: "evening", label: "Late in the day" },
         ]}
-        hint="A starting point. Once Jarvis has learned your focus hours and you have accepted them on Insights, those are used instead."
+        hint="A starting point. Once Argus has learned your focus hours and you have accepted them on Insights, those are used instead."
       />
       <div className="grid gap-4 @2xl:grid-cols-2">
         <HoursSetting
           legend="Quiet hours"
           value={p.quiet_hours}
           onCommit={(quiet_hours) => save({ prefs: { quiet_hours } })}
-          hint="Jarvis does not speak up on its own in these hours. Notices still arrive, as text."
+          hint="Argus does not speak up on its own in these hours. Notices still arrive, as text."
         />
       </div>
     </div>
@@ -195,7 +195,7 @@ const percent = (v: number) => `${Math.round(v * 100)}%`;
 function People() {
   const contacts = useContacts();
   const setContact = useSetContact();
-  const toast = useJarvis((s) => s.toast);
+  const toast = useArgus((s) => s.toast);
   const [address, setAddress] = useState("");
   const [display, setDisplay] = useState("");
   const [tier, setTier] = useState<Tier>("vip");
@@ -303,7 +303,7 @@ export function Priorities() {
     <Panel id="priorities" title="Who matters most" bodyClassName="flex flex-col gap-5 p-4">
       <div>
         <p className="text-[0.8125rem] text-fg-2">
-          How much the people involved count when Jarvis ranks a deadline that arrived in a message, and when it decides which of two clashing meetings to keep.
+          How much the people involved count when Argus ranks a deadline that arrived in a message, and when it decides which of two clashing meetings to keep.
         </p>
         <div className="mt-3 grid gap-x-6 gap-y-4 @2xl:grid-cols-3">
           {TIERS.map((t) => (
@@ -351,7 +351,7 @@ export function CheckInTimes() {
   return (
     <Panel id="checkins" title="Energy check-ins">
       <p className="text-[0.8125rem] text-fg-2">
-        On working days, at the times you choose, Jarvis asks how your energy is: a quiet notice with five buttons, never spoken. The answers help it find the hours where deep work goes best. With no times here, you are never asked.
+        On working days, at the times you choose, Argus asks how your energy is: a quiet notice with five buttons, never spoken. The answers help it find the hours where deep work goes best. With no times here, you are never asked.
       </p>
       {times.length ? (
         <ul aria-label="Check-in times" className="mt-3 flex flex-wrap gap-2">

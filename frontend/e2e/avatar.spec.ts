@@ -18,8 +18,8 @@ test.describe("the avatar", () => {
     expect(stats.tier).toBe("low");
     expect(stats.dpr).toBe(1);
     await expect(avatar).not.toHaveAttribute("data-stand-in");
-    // It is a picture: assistive technology meets one image called Jarvis, not a canvas, and it takes no clicks.
-    await expect(page.getByRole("img", { name: "Jarvis" }).first()).toBeVisible();
+    // It is a picture: assistive technology meets one image called Argus, not a canvas, and it takes no clicks.
+    await expect(page.getByRole("img", { name: "Argus" }).first()).toBeVisible();
     expect(await avatar.locator("canvas").first().evaluate((c) => c.closest("[aria-hidden='true']") !== null)).toBe(true);
     expect(await avatar.locator("canvas").first().evaluate((c) => getComputedStyle(c).pointerEvents)).toBe("none");
   });
@@ -51,10 +51,10 @@ test.describe("the avatar", () => {
     await page.evaluate(() => document.querySelector("[data-avatar] canvas")!.setAttribute("data-mark", "same"));
     await jarvis.go("Inbox");
     await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
-    const tile = page.getByRole("complementary").getByRole("region", { name: "Jarvis", exact: true });
+    const tile = page.getByRole("complementary").getByRole("region", { name: "Argus", exact: true });
     await expect(tile.locator("canvas[data-mark='same']")).toBeVisible();
     await expect(page.locator("[data-avatar]")).toHaveCount(1);
-    await jarvis.go("Jarvis, today");
+    await jarvis.go("Argus, today");
     await expect(page.locator("#main canvas[data-mark='same']")).toBeVisible();
   });
 
@@ -147,8 +147,8 @@ test.describe("the avatar where graphics are slow", () => {
     await expect(avatar).toHaveAttribute("data-stand-in", "software");
     await expect(avatar).toHaveAttribute("data-avatar", "2d");
     await expect(page.locator("canvas")).toHaveCount(0);
-    // Everything else is as it was: Jarvis answers, with captions.
-    await jarvis.go("Jarvis, today");
+    // Everything else is as it was: Argus answers, with captions.
+    await jarvis.go("Argus, today");
     await jarvis.ask("What needs a reply?");
     await expect(jarvis.log.getByText("Searched your inbox")).toBeVisible();
     await expect(page.getByTestId("captions").first()).toContainText(/\w+/);
