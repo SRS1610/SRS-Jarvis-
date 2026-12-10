@@ -1,0 +1,19 @@
+Jarvis for Mac
+
+1. Drag Jarvis into the Applications folder.
+2. Open Jarvis from Applications. It starts Jarvis on this Mac and opens it in your browser
+   (Google Chrome if you have it, because its voice recognition is the most dependable).
+3. The first time, macOS may say it cannot check Jarvis for malicious software, because this
+   build is not signed with an Apple developer certificate. If you trust where you got it:
+   open System Settings > Privacy & Security, scroll down, and choose "Open Anyway" next to
+   Jarvis. You only do this once.
+
+Talking to Jarvis: hold the Space bar (or click the microphone), speak, and let go. The browser
+asks once for permission to use the microphone.
+
+Jarvis starts in demo mode, with a made-up day. To use your own accounts and to let Claude
+answer anything, choose Jarvis > Edit Settings…, fill in what you need, and choose
+Jarvis > Restart Jarvis.
+
+Quitting Jarvis (Command-Q) stops it. Your data stays on this Mac, in
+~/Library/Application Support/Jarvis, and the key that protects it is in your keychain.
