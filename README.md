@@ -15,14 +15,15 @@ Why things are built the way they are is recorded in [DECISIONS.md](DECISIONS.md
 
 1. [Try it in demo mode](#try-it-in-demo-mode)
 2. [Run it with Docker Compose](#run-it-with-docker-compose)
-3. [Connect real accounts](#connect-real-accounts)
-4. [Environment variables](#environment-variables)
-5. [Architecture](#architecture)
-6. [Adding a connector](#adding-a-connector)
-7. [Tests and checks](#tests-and-checks)
-8. [Deploying](#deploying)
-9. [Privacy and data handling](#privacy-and-data-handling)
-10. [What has and has not been verified](#what-has-and-has-not-been-verified)
+3. [Jarvis for Mac](#jarvis-for-mac)
+4. [Connect real accounts](#connect-real-accounts)
+5. [Environment variables](#environment-variables)
+6. [Architecture](#architecture)
+7. [Adding a connector](#adding-a-connector)
+8. [Tests and checks](#tests-and-checks)
+9. [Deploying](#deploying)
+10. [Privacy and data handling](#privacy-and-data-handling)
+11. [What has and has not been verified](#what-has-and-has-not-been-verified)
 
 ## Try it in demo mode
 
@@ -82,6 +83,47 @@ pgvector, and Redis. Only the web app is published, on `127.0.0.1:3000` by defau
 
 Keep a copy of `MASTER_KEY` somewhere safe. It encrypts the stored tokens and message text; without
 it they cannot be read.
+
+## Jarvis for Mac
+
+A Mac app that runs the whole of Jarvis on your own computer, with nothing else to install. It needs
+macOS 12 or later.
+
+1. Open this repository's **Releases** page and the release **Jarvis for Mac (latest build)**.
+   Download `Jarvis-…-apple-silicon.dmg` for a Mac with an M1 to M4 chip, or `Jarvis-…-intel.dmg`
+   for an Intel Mac. Apple menu → About This Mac shows which one you have.
+2. Open the disk image and drag **Jarvis** onto **Applications**.
+3. Open Jarvis from Applications. The first time, macOS says it cannot check the app, because it is
+   not notarised by Apple. Choose **Done**, open System Settings → Privacy & Security, scroll down
+   to the message about Jarvis and choose **Open Anyway**. You need to do this once.
+4. A small Jarvis window appears and, after a few seconds, your browser opens
+   <http://localhost:3765>. Choose **Open the demo workspace** to try it.
+
+Jarvis opens in Google Chrome if you have it, because Chrome's speech recognition is what lets you
+talk to Jarvis without a speech key. Hold Space, or click the microphone, and allow the microphone
+when Chrome asks. Other browsers work for everything else.
+
+- **Settings:** the Jarvis menu → **Edit Settings…** opens the settings file. It starts in demo
+  mode. To use your own accounts set `DEMO_MODE=false` and the values described under
+  [Connect real accounts](#connect-real-accounts), save, then choose **Restart Jarvis**. For Google,
+  register `http://localhost:3765/api/connections/google/callback` as the redirect URI. Without
+  `SMTP_URL`, your sign-in link is written to the log (Jarvis menu → **Show Logs**, `api.log`).
+- **Your data** stays on this Mac: the database and the settings file are in
+  `~/Library/Application Support/Jarvis`, the logs in `~/Library/Logs/Jarvis`. The master key that
+  encrypts tokens and message text is in your login keychain, as **Jarvis master key**. Back it up with the
+  database if you move to another Mac.
+- **While it runs:** Jarvis listens on this Mac only (127.0.0.1) and stops when you quit it (⌘Q).
+  Closing the window leaves it running; click the Dock icon to bring the window back. The morning
+  brief and the other scheduled jobs run only while Jarvis is open and the Mac is awake.
+- **What a Mac at home cannot do:** receive webhooks. WhatsApp, SMS through Twilio and Gmail's push
+  notifications need a public HTTPS address to call. Gmail and Google Calendar still sync, by
+  checking every five minutes. For WhatsApp and SMS, deploy Jarvis on a server
+  ([Deploying](#deploying)).
+
+To build it yourself on a Mac with Xcode's command line tools, Node.js 22 and
+[uv](https://docs.astral.sh/uv/): `packaging/macos/build.sh 0.1.0`, then
+`packaging/macos/smoke-test.sh dist/macos/Jarvis-0.1.0-*.dmg` to try the result. The
+`Mac app` workflow does both on GitHub's Macs for every change and updates the release.
 
 ## Connect real accounts
 
@@ -359,6 +401,10 @@ Verified while building, in demo mode:
   on the sign-in page and on all seven screens, performance 98 or 99, total blocking time at most
   60 ms, and no layout shift (0) on any of them. That machine has no graphics chip, so these are
   the figures with the simple portrait, which such a machine is given (D26).
+- The Mac app, on GitHub's macOS 15 machines, Apple silicon and Intel: built from this repository,
+  copied out of its disk image, started, signed in to the demo, answered "What appointments do I
+  have?" through the web app, quit with nothing left running, and started again with the same key
+  and data.
 - Many requests at once for the same day's plan and learning, on that stack's PostgreSQL: 24
   simultaneous requests all answered, and 60 demo resets during the minute scheduler's run all
   succeeded, with no error in the API's or the worker's log (D5).
@@ -376,5 +422,8 @@ Not verified:
   been measured.
 - Real voices and a real microphone: the tests use stand-in speech engines, because a headless
   browser has neither.
+- The Mac app on a person's Mac: the first start through Open Anyway, the microphone, and macOS
+  12 to 14. The build checks that nothing in the app asks for a newer macOS than 12, but it only
+  ever ran on macOS 15.
 - Screen readers: every screen passes axe's WCAG 2.2 A and AA rules and was built with screen
   readers in mind, but none has been tried with NVDA, JAWS, VoiceOver or TalkBack.

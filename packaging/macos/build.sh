@@ -19,7 +19,12 @@ ROOT=$(cd "$HERE/../.." && pwd)
 VERSION=${1:-0.1.0}
 ARCH=$(uname -m)                       # arm64 or x86_64
 case "$ARCH" in arm64) KIND=apple-silicon ;; x86_64) KIND=intel ;; *) echo "Unknown architecture $ARCH" >&2; exit 1 ;; esac
+case "$ARCH" in arm64) PLATFORM=aarch64-apple-darwin ;; *) PLATFORM=x86_64-apple-darwin ;; esac
 PYTHON_VERSION=3.12
+OLDEST_MACOS=12.0
+# Packages are chosen, and anything compiled is built, for the oldest macOS the app supports, not for the
+# build machine's (a package made for macOS 14 does not load on 12).
+export MACOSX_DEPLOYMENT_TARGET=$OLDEST_MACOS
 
 OUT="$ROOT/dist/macos"
 APP="$OUT/Jarvis.app"
@@ -37,7 +42,7 @@ cp -R "$PYHOME" "$RES/python"
 STDLIB="$RES/python/lib/python$PYTHON_VERSION"
 rm -f "$STDLIB/EXTERNALLY-MANAGED"  # this copy belongs to the app, which installs into it
 rm -rf "$STDLIB/test" "$STDLIB/idlelib" "$STDLIB/tkinter" "$STDLIB/turtledemo" "$RES/python/share"
-uv pip install --python "$RES/python/bin/python3" --no-cache "$ROOT/backend"
+uv pip install --python "$RES/python/bin/python3" --python-platform "$PLATFORM" --no-cache "$ROOT/backend"
 # Byte-code for the standard library and every installed package is written now, valid whatever the
 # files' dates, because nothing may write inside a signed app later.
 "$RES/python/bin/python3" -m compileall -q -j 0 --invalidation-mode unchecked-hash "$STDLIB" >/dev/null || true
@@ -56,7 +61,7 @@ chmod 755 "$RES/node"
 cd "$ROOT"
 
 echo "== Launcher"
-swiftc -O -parse-as-library -target "$ARCH-apple-macos12.0" -o "$APP/Contents/MacOS/Jarvis" "$HERE/Jarvis.swift"
+swiftc -O -parse-as-library -target "$ARCH-apple-macos$OLDEST_MACOS" -o "$APP/Contents/MacOS/Jarvis" "$HERE/Jarvis.swift"
 sed "s/__VERSION__/$VERSION/g" "$HERE/Info.plist" > "$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
@@ -72,6 +77,23 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns "$ICONSET" -o "$RES/Jarvis.icns"
 rm -rf "$ICONSET"
+
+echo "== Every program and library runs on macOS $OLDEST_MACOS"
+# The lowest macOS each Mach-O file was built for (LC_BUILD_VERSION minos, or the older
+# LC_VERSION_MIN_MACOSX version). One file newer than the app's minimum would fail on an older Mac.
+too_new=$(find "$APP" -type f \( -perm -u+x -o -name '*.so' -o -name '*.dylib' -o -name '*.node' \) -print0 |
+  while IFS= read -r -d '' f; do
+    file -b "$f" | grep -q 'Mach-O' || continue
+    otool -l "$f" | awk -v f="${f#"$APP"/}" -v oldest="$OLDEST_MACOS" '
+      function newer(a, b,  x, y) { split(a, x, "."); split(b, y, "."); return x[1] + 0 > y[1] + 0 || (x[1] + 0 == y[1] + 0 && x[2] + 0 > y[2] + 0) }
+      /LC_BUILD_VERSION/ { want = "minos" } /LC_VERSION_MIN_MACOSX/ { want = "version" }
+      want != "" && $1 == want { if (newer($2, oldest)) print $2 "  " f; want = "" }'
+  done | sort -u)
+if [ -n "$too_new" ]; then
+  echo "These need a newer macOS than $OLDEST_MACOS:" >&2
+  echo "$too_new" >&2
+  exit 1
+fi
 
 echo "== Signing (ad hoc)"
 # Code inside the app that carries no signature gets an ad hoc one (Apple silicon runs nothing unsigned),

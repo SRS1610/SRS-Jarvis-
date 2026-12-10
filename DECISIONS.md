@@ -461,3 +461,61 @@ own copy of the context. Spans around a stream are now started and ended without
   it might inherit from the shell. A developer's real keys can neither change a result nor be
   spent by a test.
 - Not covered by any test here: live provider accounts, and the avatar's frame rate on a real GPU.
+
+**D43. Jarvis for Mac.** The owner asked for an app they can open on their Mac. It is the same
+application, packaged; nothing in the API or the web app differs.
+
+- **Built on GitHub's Macs.** An app bundle and a disk image need Apple's tools (`swiftc`,
+  `codesign`, `hdiutil`), which do not run on Linux, where the rest was built. The `Mac app`
+  workflow builds on an Apple silicon and an Intel runner, which cost nothing for a public
+  repository, and publishes both images on the `mac-latest` release.
+- **Self-contained.** The app carries its own Python 3.12 (the relocatable builds uv installs) with
+  the API installed in it, and its own Node.js with the web app's standalone output, so the owner
+  installs nothing, not Docker, Homebrew or Xcode. The price is size: 396 MB installed, a 140 MB
+  disk image. Two images, one per kind of Mac, rather than one universal app, because both
+  runtimes and several Python packages are built for one kind of processor; a universal app would
+  be twice the size for everyone.
+- **macOS 12 or later, checked.** The build picks Python packages made for macOS 12 and compiles
+  anything without one (on Intel, `cryptography`, which is why that build takes about 18 minutes)
+  for macOS 12, not for the build machine's macOS 15. The first build showed why: left to choose,
+  the installer takes the newest package that fits the machine it runs on. The build then reads
+  the minimum macOS recorded in every program and library in the app and fails if one needs a
+  newer one.
+- **The quick-start configuration.** SQLite in Application Support and the in-process scheduler,
+  no Redis or PostgreSQL: one owner on one Mac. A small native launcher (Swift, AppKit) starts the
+  two servers, shows their progress and any failure with the end of the log, offers Edit
+  Settings, Restart, Show Logs and Quit, and stops both servers when it quits. It also stops
+  servers a crashed launcher left behind, but only processes started from its own bundle.
+- **Fixed addresses on 127.0.0.1.** The web app is always <http://localhost:3765> and the API
+  127.0.0.1:8765: sign-in cookies, `FRONTEND_URL` and Google's registered redirect URI all depend
+  on the address, so it cannot change from one start to the next. If a port is taken, Jarvis
+  says so rather than choosing another. Nothing listens on the network.
+- **`ENV=dev`.** The pages are served over plain HTTP on localhost, where Safari refuses Secure
+  cookies, and without `SMTP_URL` the sign-in link can only be read from the log. Both servers
+  listen on the loopback address only, so what `dev` relaxes is reachable from this Mac alone.
+- **The master key lives in the login keychain** (service `Jarvis`, account `master-key`),
+  created on first start, never in the settings file. If the keychain refuses, the key is
+  written to a file only the owner can read, next to the database. A keychain that exists but
+  cannot be read stops the start with a message instead: a new key would make every saved
+  connection unreadable.
+- **Settings are a plain file** (`jarvis.env`, readable by the owner only) because the API reads
+  its configuration from the environment. The launcher passes the servers only that file's values
+  and a short fixed list (a minimal `PATH`, `HOME`, the language), never the variables of whatever
+  started it.
+- **The browser, not a window inside the app.** The app opens Jarvis in Chrome when it is
+  installed, otherwise in the default browser. Voice without a speech key relies on the browser's
+  speech recognition, which macOS's built-in web view does not offer and Chrome does best.
+- **Signed ad hoc, not notarised.** Notarisation needs a paid Apple Developer ID, so the first
+  start needs Open Anyway in System Settings (the README and the disk image say how). With an ID,
+  the build's `codesign` step takes the identity and the hardened runtime, and a `notarytool`
+  submission and `stapler` follow; nothing else changes.
+- **The bundle identifier is `io.github.srs1610.jarvis`.** Changing it later makes macOS treat
+  Jarvis as a different app: the keychain asks again before handing over the key. That is why it
+  is recorded here.
+- **Tried on every build.** The workflow opens each image, copies the app out, checks its
+  signature, starts it with a temporary data folder and keychain entry, signs in to the demo and
+  asks "What appointments do I have?" through the web app, checks that the database and the
+  settings file are there with the right permissions, quits, checks that no server is left
+  running, and starts it again with the same key and data. What it cannot try: a person's first
+  start through Gatekeeper, the microphone, and running on a Mac older than the runners' macOS 15
+  (the build only checks that nothing in the app asks for one).
