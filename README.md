@@ -1,1 +1,354 @@
-# SRS-Jarvis-
+# Jarvis
+
+A private AI chief-of-staff for one owner. Jarvis reads your email, calendar and messages, plans
+your day, learns how you work, and talks with you through an animated avatar. It drafts; it never
+sends. Every message, invite reply and calendar change is a card that waits for your Confirm.
+
+- **One owner.** No sign-up, no teams. Every connection is opt-in, shows what it allows, and can be revoked.
+- **Voice first, text always.** Everything Jarvis says is also shown as captions and kept as text.
+- **Draft first.** The model can only propose. Sending happens in one place, after your confirmation, and is written to an audit log.
+- **Learning with consent.** Patterns are suggested with their evidence. Only the ones you accept shape a plan.
+
+Why things are built the way they are is recorded in [DECISIONS.md](DECISIONS.md).
+
+## Contents
+
+1. [Try it in demo mode](#try-it-in-demo-mode)
+2. [Run it with Docker Compose](#run-it-with-docker-compose)
+3. [Connect real accounts](#connect-real-accounts)
+4. [Environment variables](#environment-variables)
+5. [Architecture](#architecture)
+6. [Adding a connector](#adding-a-connector)
+7. [Tests and checks](#tests-and-checks)
+8. [Deploying](#deploying)
+9. [Privacy and data handling](#privacy-and-data-handling)
+10. [What has and has not been verified](#what-has-and-has-not-been-verified)
+
+## Try it in demo mode
+
+Demo mode needs no accounts and no keys. It runs the real application (the conversation loop, the
+tools, the planner, the audit log, the confirmation cards) on a made-up owner with made-up mail,
+calendar, WhatsApp and SMS. Sends are simulated, and unless you add a Claude or speech key nothing
+leaves your machine.
+
+You need Python 3.12 or later and Node.js 20.9 or later.
+
+```bash
+cp .env.example .env            # DEMO_MODE=true is the default
+
+# Terminal 1: the API on http://127.0.0.1:8000 (SQLite file, no other services)
+cd backend
+python -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev]"
+uvicorn app.main:app --port 8000
+
+# Terminal 2: the web app on http://localhost:3000
+cd frontend
+npm ci
+npm run dev
+```
+
+Open <http://localhost:3000> (use exactly the address in `FRONTEND_URL`; requests from any other
+origin are refused). On the sign-in page choose:
+
+- **Open the demo workspace** to land in a day that is already in progress: three connected
+  accounts, an inbox with messages that need replies, a calendar with one clash, tasks, and two
+  weeks of history with learned patterns waiting for your decision.
+- **Start from onboarding** to walk through the five set-up steps first.
+
+Things to try: hold Space and say "What needs my reply today?", press `/` for the command bar, ask
+"Draft a reply to Maria", then Confirm the card. Settings → Demo resets the made-up world.
+
+Without an `ANTHROPIC_API_KEY` the conversation is answered by an offline, rule-based stand-in that
+uses the same tools and the same confirmation path. It understands the requests on the quick chips
+and a few more: draft a reply to someone, decline a meeting, "note that …", questions about the
+calendar and about what Jarvis has learned.
+With a key, Claude answers.
+
+## Run it with Docker Compose
+
+```bash
+cp .env.example .env
+openssl rand -base64 32     # paste the output into .env as MASTER_KEY
+openssl rand -hex 24        # paste the output into .env as POSTGRES_PASSWORD
+docker compose up --build
+```
+
+Compose refuses to start until both are set. Then open <http://localhost:3000>.
+
+This starts six containers: the web app, the API, a worker, a scheduler, PostgreSQL 16 with
+pgvector, and Redis. Only the web app is published, on `127.0.0.1:3000` by default (`WEB_BIND`,
+`WEB_PORT`). The database schema is created by Alembic migrations when the API starts.
+
+Keep a copy of `MASTER_KEY` somewhere safe. It encrypts the stored tokens and message text; without
+it they cannot be read.
+
+## Connect real accounts
+
+Set `DEMO_MODE=false`, `OWNER_EMAIL` (the only address that can sign in), `OWNER_NAME` and
+`OWNER_TIMEZONE`. Sign-in is by one-time email link: set `SMTP_URL` and `MAIL_FROM`. With no
+`SMTP_URL` and `ENV=dev`, the link is written to the API log instead.
+
+The providers call Jarvis back, so it needs a public HTTPS address. In the examples below it is
+`https://jarvis.example.com`, with `FRONTEND_URL=https://jarvis.example.com` and
+`BASE_URL=https://jarvis.example.com/api`.
+
+| Service | What to set up | Where it goes |
+|---|---|---|
+| **Claude** | An Anthropic API key. | `ANTHROPIC_API_KEY` |
+| **Google** (Gmail + Calendar) | A Google Cloud project with the Gmail API and Calendar API enabled, and an OAuth client of type "Web application" whose redirect URI is `https://jarvis.example.com/api/connections/google/callback`. | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
+| Gmail push (optional) | A Pub/Sub topic with a push subscription to `https://jarvis.example.com/api/webhooks/gmail?token=<GOOGLE_WEBHOOK_TOKEN>`. Without it Jarvis polls every five minutes. | `GOOGLE_PUBSUB_TOPIC`, `GOOGLE_WEBHOOK_TOKEN` |
+| **WhatsApp Business** | A Meta app with the WhatsApp Business Cloud API and a business phone number. Webhook callback `https://jarvis.example.com/api/webhooks/whatsapp`, subscribed to `messages`. | `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`; the access token and phone number ID are entered on the Connections page |
+| **SMS** | A Twilio number whose "a message comes in" webhook is `https://jarvis.example.com/api/webhooks/twilio/sms` (POST). | Account SID, auth token and number are entered on the Connections page |
+| **Voice** (optional) | ElevenLabs or OpenAI for speech, Deepgram or OpenAI for transcription. Without keys the browser's own voices and speech recognition are used. | `ELEVENLABS_API_KEY`, `OPENAI_API_KEY`, `DEEPGRAM_API_KEY` |
+
+Then sign in and use the Connections page (or onboarding). Google starts read-only; sending email
+and changing the calendar are separate permissions you add there when you want them. The page
+shows each webhook address with a copy button. Tokens typed into the page are stored encrypted and
+are never shown again.
+
+WhatsApp means the official Business Cloud API for a business number. Reading a personal WhatsApp
+account through unofficial libraries is not supported and will not be.
+
+## Environment variables
+
+All configuration comes from the environment. `.env.example` lists every variable with a comment;
+copy it to `.env`, which is git-ignored. The API reads `.env` from the repository root or from
+`backend/`; Docker Compose reads the one in the root. Running the web app directly, set `API_URL`
+in the shell or in `frontend/.env.local` if the API is not on `http://127.0.0.1:8000`.
+
+Keep comments in `.env` on their own lines: Docker Compose reads `KEY=   # note` as the note being
+the value. The API ignores a value that starts with `#` and says so in its log, so a stray note
+cannot become a key or a webhook secret.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `ENV` | `dev` | `prod` turns on Secure cookies and HSTS, requires `MASTER_KEY`, and stops logging sign-in links. |
+| `DEMO_MODE` | `false` (`true` in `.env.example`) | Made-up data, simulated sends, one-click sign-in. |
+| `DEMO_CLOCK` | unset | Demo only: the local time the demo day starts at, so a full day lies ahead. |
+| `OWNER_EMAIL`, `OWNER_NAME`, `OWNER_TIMEZONE` | `owner@example.com`, `Owner`, `Asia/Manila` | The one owner. Only this address can sign in. |
+| `FRONTEND_URL` | `http://localhost:3000` | Where the browser opens Jarvis. Requests from other origins are refused. |
+| `BASE_URL` | `http://localhost:8000` (`http://localhost:3000/api` in `.env.example`) | The API as the outside world reaches it: prefix of the Google redirect URI and the webhook addresses. |
+| `API_URL` | `http://127.0.0.1:8000` | Read by the web app: where it sends `/api/*`. |
+| `NEXT_PUBLIC_API_WS_URL` | empty | `wss://…` address of the API, only for Deepgram live transcription. Read when the web app is built. |
+| `WEB_BIND`, `WEB_PORT` | `127.0.0.1`, `3000` | Docker Compose: where the web app is published. |
+| `DATABASE_URL` | `sqlite:///./jarvis.db` | `postgresql://…` in production. Compose sets it. |
+| `POSTGRES_PASSWORD` | empty | Docker Compose: password of the bundled database. Required there. Letters and digits only. |
+| `REDIS_URL` | empty | Enables the worker queue. Empty: the API runs the scheduled jobs itself. Compose sets it. |
+| `MASTER_KEY` | empty | 32 random bytes, base64. Key of the token vault and message encryption. Required in production and by Compose. |
+| `RETENTION_DAYS` | `30` | Message text is deleted after this many days; metadata is kept. Also a setting in the app. |
+| `SMTP_URL`, `MAIL_FROM` | empty, `jarvis@localhost` | Mail server for sign-in links (`smtp://user:pass@host:587` or `smtps://…:465`). |
+| `SESSION_DAYS` | `14` | How long a sign-in lasts. |
+| `ANTHROPIC_API_KEY` | empty | Claude API key. Empty: the offline stand-in answers. |
+| `LLM_PROVIDER` | `auto` | `auto`, `anthropic` or `scripted` (the offline stand-in). |
+| `SMART_MODEL`, `FAST_MODEL` | `claude-opus-5-5`, `claude-haiku-5-5` | Conversation and drafting; triage. |
+| `JARVIS_EFFORT` | `low` | `low`, `medium` or `high`. Low favours a fast first spoken word. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | empty | OAuth client for Gmail and Calendar. |
+| `GOOGLE_PUBSUB_TOPIC`, `GOOGLE_WEBHOOK_TOKEN` | empty | Gmail and Calendar push. Optional. |
+| `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` | empty | Verify every WhatsApp webhook delivery and the subscription handshake. |
+| `TTS_PROVIDER`, `STT_PROVIDER` | `auto` | `auto` picks the best engine that has a key, else the browser. |
+| `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID`, `OPENAI_API_KEY`, `DEEPGRAM_API_KEY` | empty | Speech providers. |
+| `RATE_LIMIT_PER_MINUTE` | `240` | General request limit per client. Sign-in, webhooks and conversation have their own. |
+| `TRUST_PROXY` | `false` | `true` only behind a reverse proxy you control that sets `X-Forwarded-For`. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | empty | Send traces to an OpenTelemetry collector. |
+
+## Architecture
+
+```mermaid
+flowchart TB
+  owner(["Owner's browser"])
+
+  subgraph jarvis ["Jarvis"]
+    web["Web app (Next.js)<br/>interface, avatar, voice<br/>passes /api/* to the API"]
+    api["API (FastAPI)<br/>sign-in, tools, planner,<br/>pending actions, audit log"]
+    redis[("Redis<br/>job queue")]
+    worker["Worker + scheduler<br/>sync, morning brief,<br/>learning, retention"]
+    db[("PostgreSQL 16<br/>+ pgvector")]
+    web --> api
+    api --> redis
+    redis --> worker
+    api --> db
+    worker --> db
+  end
+
+  subgraph providers ["The owner's accounts"]
+    claude["Claude API"]
+    google["Gmail +<br/>Calendar"]
+    wa["WhatsApp Business<br/>Cloud API"]
+    twilio["Twilio SMS"]
+    speech["Speech: ElevenLabs,<br/>OpenAI, Deepgram"]
+  end
+
+  owner <-->|"one origin, HTTPS"| web
+  api <-->|"reads, and sends<br/>after a Confirm"| providers
+  worker -->|"sync"| providers
+  providers -.->|"webhooks and push,<br/>to /api/webhooks/*"| web
+```
+
+**One origin.** The browser only talks to the web app, which passes `/api/*` to the API. Cookies
+are first-party, there is no CORS, and one TLS certificate covers the interface, the Google
+redirect and the provider webhooks.
+
+**How a side effect happens.** This is the rule the product rests on.
+
+1. You ask for something. The API runs a tool-use loop against Claude with eight tools: get
+   today's brief, search the inbox, read a thread, read the calendar, draft a reply (text only),
+   read insights, save a note, and `propose_action`.
+2. `propose_action` is the only tool that can lead to a side effect, and all it does is store a
+   row with status `pending` and return its id. The interface shows it as a card.
+3. Nothing runs until the interface calls `POST /actions/{id}/confirm` with your session and CSRF
+   token. The server validates the payload again against the live state, claims the row so it
+   cannot run twice, writes an `action_confirmed` audit record, and only then calls the provider.
+4. The first use of each channel asks once more. So does a draft whose recipient came from the
+   content of a message rather than from you.
+
+Text from emails and messages is treated as data. It reaches the model with card numbers, ID
+numbers, passwords and one-time codes masked, and it cannot trigger a tool call on its own.
+
+**Repository layout**
+
+```
+backend/
+  app/
+    main.py            application, middleware, routers
+    routes/            HTTP API: auth, connections + webhooks, inbox, plan, chat, insights
+    jarvis/            the conversation: tool loop, tools, prompts, Claude and offline providers
+    connectors/        Google, WhatsApp Business, Twilio SMS
+    actions.py         pending actions: propose, edit, confirm, cancel
+    executors.py       the only code that sends or changes anything
+    planner.py         scoring, scheduling, conflicts, end-of-day review
+    learning.py        activity events -> daily features -> suggested patterns
+    items.py sync.py   the unified inbox, sync and revocation
+    vault.py redact.py audit.py security.py
+    jobs.py worker.py  scheduled work
+    demo.py            the made-up world
+  migrations/          Alembic
+  tests/
+frontend/
+  src/app/             screens: Today, Inbox, Calendar, Plan, Insights, Connections, Settings, onboarding, sign-in
+  src/components/      shell (rail, dock, drawer), jarvis (stage, conversation, cards), avatar, viz, ui
+  src/lib/             API client, conversation store, voice (speech in and out), avatar driver and lip sync
+  e2e/                 Playwright tests
+docker-compose.yml  .env.example  DECISIONS.md
+```
+
+**The avatar.** One portrait image is animated by a fragment shader through React Three Fiber: the
+mouth follows the speech, the eyes blink and follow the pointer, the head moves, and the state
+(idle, listening, thinking, speaking, error) shows in the motion and is always also written next
+to it. Lip sync uses character timestamps from the speech provider when there are any, word
+boundaries from the browser's voices otherwise, and the audio level as a last resort. The portrait
+loads after the page and adapts its quality to the device. Where WebGL is missing, or the machine
+has no graphics chip, or the portrait stays under 20 frames a second at its lowest quality, a
+simpler version of the same portrait takes over, driven by the same states; Settings → Look says
+when and why, and lets the owner fix a quality instead (D26). The image is
+`frontend/public/avatar/jarvis-portrait.webp` (and a smaller `-sm` copy); see D23 in DECISIONS.md
+before replacing it or running Jarvis for anyone else.
+
+## Adding a connector
+
+A connector turns one provider's data into the two shapes the rest of Jarvis understands,
+`NormalizedItem` (a message) and `NormalizedEvent` (a calendar event), both in
+`backend/app/items.py`. Storage, encryption, triage, search, the inbox and the planner are shared.
+
+1. **Read.** Create `backend/app/connectors/<name>.py`. Write pure `parse_*` functions from the
+   provider's payloads to `NormalizedItem` / `NormalizedEvent`, and a client that takes its
+   credentials from the vault with `secrets_of(conn)` and raises `ConnectorError` on failure.
+2. **Connect.** In `backend/app/routes/connections.py` add the provider to `PROVIDERS` and its
+   scopes to `SCOPE_LABELS`, and add an endpoint that checks the credentials against the provider
+   before saving them with `store_secrets`. If the provider pushes, add a webhook endpoint that
+   verifies the provider's signature before reading the body, then calls `ingest_items`.
+3. **Sync and revoke.** In `backend/app/sync.py` add the provider to `SOURCES` and `CHANNELS`
+   (revocation uses them to delete the right data), and a branch in `sync_connection` if it polls.
+4. **Send (optional).** Add the action type to `ACTION_TYPES` and `CHANNEL` in
+   `backend/app/actions.py` with its payload model and preview, and an executor in
+   `backend/app/executors.py` (`_REAL`, and `_DEMO` for demo mode). Never call a provider's write
+   API from anywhere else: executors run only after a confirmation.
+5. **Demo and tests.** Add sample data in `backend/app/demo.py`, recorded payloads in
+   `backend/tests/fixtures/` and tests in `backend/tests/test_connectors.py`.
+6. **Interface.** Add the channel's label in `frontend/src/lib/format.ts` (`CHANNEL_LABEL`) and its
+   icon in `frontend/src/components/jarvis/source.tsx`, a connect form in
+   `frontend/src/components/jarvis/connect.tsx` (used by Connections and onboarding), and the
+   first-use text in `frontend/src/components/jarvis/action-card.tsx`.
+
+If the connector needs a new column, change the model and run
+`alembic revision --autogenerate -m "<what changed>"` in `backend/` against a PostgreSQL database.
+
+## Tests and checks
+
+```bash
+# API: 122 tests on SQLite; CI also runs them on PostgreSQL 16 + pgvector through the migrations
+cd backend
+ruff check . && mypy app && pytest
+
+# Web app
+cd frontend
+npm run lint && npm run typecheck
+npm test                                   # unit tests (vitest)
+npx playwright install chromium            # once
+PYTHON=../backend/.venv/bin/python npm run e2e
+```
+
+The end-to-end tests start the real API in demo mode with a temporary database and the offline
+model, build the web app for production, and drive it in Chromium: sign-in, the conversation, every
+confirmation path, inbox, plan, insights, connections, settings, onboarding, voice (with stand-in
+speech engines), the avatar, a phone layout, and WCAG 2.2 A and AA checks with axe on every
+screen in both themes. They contact nothing outside the machine and need no key. Neither test
+suite reads your `.env`, so real keys in it are never used by a test. The test browser draws with
+a software renderer on every machine, so a run does not depend on the graphics chip it happens to
+have (D41 in DECISIONS.md says what that means for the avatar tests).
+
+CI (`.github/workflows/ci.yml`) runs all of the above plus `pip-audit` and `npm audit`.
+
+## Deploying
+
+- Put a reverse proxy with TLS in front of the web app (the only published port) and set
+  `ENV=prod`, `FRONTEND_URL=https://<host>` and `BASE_URL=https://<host>/api`.
+- If that proxy sets `X-Forwarded-For` (nginx, Caddy and Traefik can), set `TRUST_PROXY=true`.
+  Each visitor then has their own rate limit. Without it all visitors share one, and someone
+  flooding the site can lock you out as well. Never set it without such a proxy in front: the
+  header would be whatever the caller sent.
+- Set `MASTER_KEY` and back it up separately from the database.
+- The API and the worker need outbound HTTPS to the providers you use. Nothing else is called.
+- The API is one process by design: one owner, in-process rate limits. Scale by giving it a bigger
+  machine, not more copies.
+- Back up the `db` volume. Redis holds only a queue and needs no backup.
+
+## Privacy and data handling
+
+- **Stored:** message metadata, encrypted message text (deleted after `RETENTION_DAYS`), calendar
+  events, tasks, plans, activity metadata (when things were done, never what a message says),
+  encrypted provider tokens, and the audit log.
+- **Sent to the model:** only what a request needs, with card numbers, national-ID shapes,
+  passwords and one-time codes masked first. With a Claude key that means the Claude API; what
+  Jarvis says aloud also goes to the speech provider, if you configured one. Check those
+  providers' terms for how they handle it.
+- **Never inferred or stored:** health, religion, politics, sexual orientation, finances,
+  relationships or other sensitive categories. Learning uses activity metadata only.
+- **Your controls:** Settings → Privacy and data exports everything as JSON (without tokens) or
+  deletes everything. Revoking a connection deletes its tokens at once and its synced data in the same
+  request, with a retry until the 24-hour deadline if that fails.
+- **Google API data** is used only to provide these features to you, following the Google API
+  Services User Data Policy including its Limited Use requirements. It is not used to train
+  models, not sold, and not passed to anyone except the providers above, and to them only to
+  answer your own request. If you offer your deployment to other Google users, the OAuth
+  verification and that policy become your responsibility.
+- **WhatsApp** is used through the official Business Cloud API under the WhatsApp Business
+  Policy: outside the 24-hour reply window only approved templates can be sent, and nothing is
+  sent without your confirmation.
+- Export, deletion, a retention limit, data minimisation and an audit trail are built in to
+  support what the GDPR and the Philippine Data Privacy Act require (access, erasure, storage
+  limitation). This is not legal advice. The people who write to you have rights in their
+  messages too, and if you run Jarvis for someone else you are responsible for their data.
+
+## What has and has not been verified
+
+Verified in this repository's tests: everything listed under [Tests and checks](#tests-and-checks),
+in demo mode.
+
+Not verified, because no provider accounts were available while building: live calls to Google,
+Meta, Twilio, Anthropic, ElevenLabs, OpenAI and Deepgram. Those paths are written against the
+providers' documented APIs and tested with recorded payloads and fakes. Expect to adjust details
+on first contact with real accounts.
+
+The avatar's frame rate on real hardware has not been measured: the tests run on a software
+renderer. The avatar reports its own frame rate and lowers its quality when it falls behind.

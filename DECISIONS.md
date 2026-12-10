@@ -5,9 +5,9 @@ code; the numbered records after it were added as each part was built.
 
 ## 0. Plan, assumptions and questions (written before coding)
 
-**What is being built.** A private web app for one owner: a 3D avatar ("Jarvis") that talks and listens,
-reads the owner's Gmail, Google Calendar, WhatsApp Business and SMS, plans the day, learns work
-patterns from metadata, and turns every side effect into a card the owner must confirm.
+**What is being built.** A private web app for one owner: an animated avatar ("Jarvis") that talks and
+listens, reads the owner's Gmail, Google Calendar, WhatsApp Business and SMS, plans the day, learns
+work patterns from metadata, and turns every side effect into a card the owner must confirm.
 
 **Assumptions**
 
@@ -21,9 +21,10 @@ patterns from metadata, and turns every side effect into a card the owner must c
    Deepgram) are the owner's. None are available while building, so every provider call is written
    against the documented API and tested with recorded fixtures and fakes; DEMO mode exercises the
    whole product with synthetic data.
-5. The avatar must be an original model. No licensed GLB is available, so the repository builds its
-   own original, stylised human at build time; a licensed ARKit-compatible GLB can replace it later
-   without code changes.
+5. The avatar must be original or licensed, and never a real person's likeness without written
+   permission. No licensed GLB was available, so the first build generated its own stylised head.
+   The owner rejected that look and supplied a portrait image to use instead; D23 records the change
+   and what it means for the rule above.
 6. Chrome, Edge and Safari on a mid-range laptop are the primary targets; Firefox works with the
    server-side speech engines (it has no Web Speech recognition).
 
@@ -34,7 +35,7 @@ None block the build: each has a default below and an escape hatch.
 |---|---|---|
 | Sign-in method | Email magic link | Low: passkeys can be added next to it (D3) |
 | Backend stack | FastAPI + SQLAlchemy | High, hence justified in D1 |
-| Avatar asset | Original generated model | None: replace one GLB file (D16) |
+| Avatar asset | The owner's portrait image, animated by a shader | Low: replace two image files and re-measure the face landmarks (D23) |
 | Hosting | Self-hosted Docker Compose | Low: plain containers, 12-factor configuration |
 
 ## 1. Platform
@@ -114,7 +115,16 @@ shown on the Connections page.
 
 **D14. Rate limiting is in-process.** One API instance serves one owner, so a sliding-window limiter
 per client and bucket (sign-in, webhooks, conversation, everything else) is enough and has no
-dependency. Behind several instances it should move to Redis.
+dependency. Behind several instances it should move to Redis. Reading the session, listing devices
+and signing out count against the ordinary budget, so page loads cannot use up the strict one kept
+for sign-in attempts; anything new under `/auth/` is strict by default.
+
+Who a request is counted against: the socket address, which behind the web app is the web app
+itself, so by default all callers share each budget. That is enough to stop guessing, but a flood
+of sign-in attempts can also lock the owner out for a minute. With `TRUST_PROXY=true` the **last**
+`X-Forwarded-For` entry is used: the address the owner's reverse proxy saw. Earlier entries are
+whatever the caller sent, and trusting the first one would let anyone pick their own bucket. The web
+app passes the header on unchanged, so the setting is only safe behind a reverse proxy that sets it.
 
 ## 3. Reasoning
 
@@ -167,3 +177,241 @@ window: outside it the action must use an approved template, and this is re-chec
 **D20. One connector interface.** A connector normalises provider payloads into `NormalizedItem` /
 `NormalizedEvent`; storage, triage, encryption, search and the inbox are shared. README explains how
 to add one.
+
+## 6. Interface
+
+**D21. A strict Content-Security-Policy with a per-request nonce.** `frontend/src/proxy.ts` gives
+every page a policy in which scripts and stylesheets run only with that request's nonce
+(`'strict-dynamic'`, no `unsafe-inline` for either), `connect-src` is the app itself plus the one
+WebSocket origin used for live transcription, and framing is refused. Style *attributes* are
+allowed, because positions and sizes are set that way and an attribute cannot run code. Cost: pages
+are rendered per request so the nonce reaches Next's own scripts, and nothing is prerendered;
+acceptable for a signed-in app with one user. HSTS and `upgrade-insecure-requests` follow the
+scheme of the request (or `X-Forwarded-Proto`), so a plain-HTTP install on localhost keeps working.
+The same file sends a visitor without a session cookie to sign-in. That is a convenience, not the
+check: the API authenticates every request.
+
+**D22. Server data in TanStack Query; conversation, voice and avatar in one Zustand store.** What
+the server owns is fetched and invalidated per resource. What only exists in the tab (the streaming
+turn, the tool timeline, captions, the microphone and the avatar's state) is one store that the
+avatar, the dock and the conversation all read, so they cannot disagree about what Jarvis is doing.
+The chat stream is server-sent events read from `fetch`, which carries the CSRF header (an
+`EventSource` cannot). Signing out loads the sign-in page afresh, so nothing of the session stays in
+memory.
+
+**D23. The avatar is the owner's portrait, animated by a shader, not a rigged GLB.** The first build
+followed the brief literally: an original head generated in code, with ARKit-named morph targets.
+The owner rejected how it looked, supplied an image, and asked for that image to be Jarvis. It was
+upscaled 2x with Real-ESRGAN and cleaned on the build machine (it was not sent to any service) and
+is now animated by one fragment shader on a full-screen quad through React Three Fiber: the mouth
+opens and shapes for speech, the eyelids blink, the eyes follow the pointer, the head turns by depth
+parallax, and the rings and emblem pulse with the voice. Consequences:
+
+- There are no morph targets. Visemes map to three mouth parameters (open, wide, pucker) instead
+  of blend shapes. The state machine (`lib/avatar/driver.ts`) and the lip-sync cues
+  (`lib/avatar/lipsync.ts`) know nothing about rendering, so a rigged GLB can be added later as one
+  more renderer.
+- The face landmarks are measured in pixels of the source image and live at the top of
+  `lib/avatar/portrait-shader.ts`. Replacing `public/avatar/jarvis-portrait.webp` (and the `-sm`
+  copy) with an image framed differently means measuring them again.
+- **Rights.** The brief says: original or licensed, and never a real person's likeness without
+  written permission. With an image supplied by the owner, meeting that rule is the owner's
+  responsibility: they must hold the rights to the image and, if it shows a real person, that
+  person's written permission. Anyone running this code for someone else should replace the two
+  files first.
+
+**D24. Three avatar styles, one state machine.** `hologram` is the living portrait (WebGL). `2d` is
+the same image moved with CSS: the placeholder while the canvas loads, the stand-in when WebGL is
+missing, its context is lost or the device draws it too slowly (D26), and a style the owner can
+choose. `minimal` is a voice ring with no
+face. All three read the same driver output for the five states and the emotion, and the state is
+always also written in words beside the avatar, so nothing depends on seeing motion or colour.
+A lost WebGL context only counts as a failure while the portrait is on screen; choosing the style
+again is a fresh attempt.
+
+**D25. One avatar instance for the whole app, moved between slots.** The avatar is rendered once and
+its DOM node is re-parented into whichever slot is on screen (the stage on Today, the tile beside
+other screens, the sheet on a phone). The WebGL context and the motion survive navigation instead of
+restarting on every page. The canvas takes no pointer events: on a phone it once swallowed taps
+meant for the button underneath.
+
+**D26. Avatar quality: chosen from the device, corrected by measurement, pinnable per device.** Three
+tiers cap the device pixel ratio at 2, 1.5 and 1. On "automatic" a tier is picked from the device
+and the avatar measures its own frame rate against the target (60 on desktop, 30 on a phone) in
+windows of 1.5 seconds; the first window, which holds the start-up, is not judged.
+
+- Two windows in a row under 80 % of the target: draw fewer pixels (75 %, then 50 % of the tier).
+  Quality never climbs back during a visit, so it cannot oscillate.
+- Under 20 frames a second at the lowest resolution, twice in a row: the simple portrait takes
+  over, and the living one is not tried again on every page of the same visit.
+- A machine that draws without a graphics chip (a software renderer, recognised by name) gets the
+  simple portrait at once and the WebGL code is never fetched. Measured in this project's sandbox,
+  which is such a machine: the living portrait reached 9 to 10 frames a second at its lowest
+  resolution and kept the page's main thread busy about nine tenths of the time (Lighthouse total
+  blocking time 14.7 s on Today, 17.8 s on the sign-in page); with the simple portrait the same
+  pages had no long task at all.
+- Settings shows the measured rate, or says in a sentence why the simple portrait is in use, and
+  lets the owner fix a tier. A fixed tier is the owner's decision: it is used as it is, without
+  adaptation and without the hand-over, also on a machine with no graphics chip. The choice is
+  stored on the device, not the account, because it describes the device.
+
+The portrait is loaded after the page, so it never delays the first paint.
+
+**D27. Lip sync has three sources, best first.** Character timestamps from the speech provider
+(ElevenLabs), word boundaries from the browser's own voices, and, when there is no timing at all, a
+timeline estimated from the text or the audio level from a Web Audio analyser. All three produce
+the same cue list, which the avatar samples every frame.
+
+**D28. Voice: several engines behind one interface, and it degrades instead of failing.**
+
+- Speech out: the server's provider (ElevenLabs or OpenAI, proxied by the API so keys never reach
+  the browser), else the browser's voices, else a silent timeline that still paces the captions and
+  the lip sync. A device with no voice gets a note saying so, which leaves with its caption.
+- Speech in: the Web Speech API, Deepgram streaming, or OpenAI one-shot transcription. Deepgram
+  needs a WebSocket, which the Next proxy cannot carry, so the browser connects to the API directly
+  with a signed ticket that is valid for one minute. That is the one reason
+  `NEXT_PUBLIC_API_WS_URL` exists.
+- "auto" means the best engine that has a key. The owner can pick another in Settings.
+- Answers are spoken a sentence at a time as they stream, so the first word does not wait for the
+  last. Starting to talk, pressing the microphone or Esc stops Jarvis (barge-in). Stop also clears
+  the caption. An answer that runs past 20 seconds offers Pause.
+- Every spoken sentence is also a caption and stays in the conversation as text. Voice can be
+  muted, which leaves a text-only app.
+
+**D29. Layout.** The drawer has two tabs, Now and Conversation. Now is ordered by what waits on the
+owner: pending actions first, then notices from Jarvis, the next meeting with its prep notes, then
+the plan. On a phone the avatar takes the top of Today, other screens keep a round Jarvis button
+that opens the same panel as a bottom sheet, the tabs also answer to a sideways swipe, and the quick
+requests appear only on Today and in the sheet so the content keeps its height.
+
+**D30. The calendar is read-only; changes are proposals.** There is no drag-to-move. A change is
+asked of Jarvis or taken from a proposed fix, and either way it becomes a pending action with a
+card. A second, silent way to change the calendar would have gone around the confirmation record.
+
+**D31. Settings save as you go.** There is no Save button: each control saves when it changes or
+loses focus, and a status beside the title says so. A field keeps what the owner is typing when an
+earlier save comes back (an end-to-end test caught the opposite). Every setting has an effect on the
+server: days off silence the morning brief and check-ins, a shorter retention period deletes older
+message text at once, and working hours must end after they start. Times are shown on the 24-hour
+clock everywhere.
+
+**D32. Charts.** One series colour and the three block colours were chosen with a palette validator,
+so they stay apart for every kind of colour vision in both themes; admin work uses a neutral.
+Trends use a true date axis (a day without data is a gap, not a shorter line), read out the
+hovered or focused point, and each has a table view. Figures that are single numbers are tiles, not
+charts.
+
+**D33. The owner keeps the task list; Jarvis keeps notes.** The tool contract has no create-task
+tool, so what Jarvis is asked to remember is saved as a note, and a note becomes a task with one
+click on the Plan page. Changing the list never moves today's schedule by itself: a banner offers a
+re-plan. Finishing a task closes today's blocks for it and records one completion; reopening
+restores them.
+
+**D34. Planner refinements made while using it** (D16 still holds).
+
+- The two reply batches are anchored first, near the owner's usual times and outside the focus
+  window, so a crowded day still gets them.
+- The slot of a proposed meeting move is reserved before tasks are placed, so the plan and the
+  pending action cannot contradict each other.
+- Short tasks due today are placed before long ones, earliest deadline first. Work that cannot
+  finish before its deadline is still scheduled and flagged late in the brief and on the Plan page.
+- A task that does not fit inside the 85 % load limit is listed as deferred with that reason. The
+  plan says the day is full; it does not quietly drop the task or give up the buffer.
+- A stored plan is a snapshot. The view drops reply-queue entries that were answered after it was
+  built, so the counts follow what the owner has done.
+- The end-of-day review can be done early.
+
+**D35. Learning refinements** (D17 still holds). A fact's values are structured, and editing them
+rewrites its sentence, so the text and the planner cannot disagree. Every kind of confirmed fact
+changes a plan; one that was shown but unused was a bug. Energy check-ins are quiet text questions
+at the times the owner chose, one open at a time, skipped when more than an hour late.
+
+**D36. Accessibility.** The target is WCAG 2.2 AA, checked by axe on every screen in both themes and
+by keyboard-only tests of the core loop.
+
+- A control's accessible name starts with its visible text (2.5.3). Calendar entries add the day,
+  the times and the clash as hidden text after the title; weekday buttons are named by the short
+  name they show, with the full name as a tooltip.
+- Nothing clickable is under 24 px (2.5.8). A calendar entry is never drawn shorter than that, and
+  one shorter than 28 minutes is laid out as 28 so neighbours do not overlap it.
+- Focus is never dropped. A dialog returns focus to whatever opened it, including dialogs opened
+  from code, which Radix leaves on the page body. When the focused control is removed (Confirm on a
+  card, Accept on a pattern), focus moves to the nearest card or section that survives.
+- A region that scrolls and holds nothing focusable can take focus itself, so it can be scrolled
+  from the keyboard (the audit table on a phone).
+- Headings go down one level at a time: a chart's title is a second-level heading on its screen.
+- Captions are always on, the transcript can be exported, and reduced motion is honoured from the
+  device setting and from the app's own switch.
+
+**D37. Onboarding reuses the real controls.** The five steps are the Connections and Settings
+controls themselves, save as the owner goes, and survive a reload or the Google round trip. Every
+connection is optional. Setup counts as done once the first brief is requested, and Jarvis's
+introduction is an ordinary conversation turn, captioned like any other.
+
+**D38. Failures are explained where they happen.** A screen that fails is replaced by a short
+explanation with Try again while the rail, the dock and Jarvis stay. An unknown address is a real
+404 with one way back. A sign-in link that is malformed, expired or used reads the same way.
+
+**D42. Nothing jumps when data arrives.** A loading state has the size of what replaces it. The
+Insights tiles and charts are drawn as themselves with placeholders inside, an empty chart is as
+tall as a full one, and every tile carries its comparison line ("Too few days to compare yet" when
+there is none). What the app knows before a list loads is shown before it loads: the demo note on
+Connections comes from the session, and the sign-in page asks the API about demo mode on the
+server, so its demo buttons are in the first paint. Found with Lighthouse, which measured layout
+shifts of 0.22 on Connections and 0.09 on Insights before this.
+
+## 7. Demo, packaging and tests
+
+**D39. DEMO mode runs the real application.** Only three things differ: the data is made up, the
+executors simulate, and sign-in is one click. The conversation loop, tools, planner, audit log and
+confirmation path are the production code. `DEMO_CLOCK` starts the day at a fixed local time, so
+the demo always has a full day ahead; the worker and the scheduler apply the same clock as the API.
+Seeding also computes yesterday's features and the learned patterns, so what the owner sees does
+not shift when the nightly job runs a minute later. Resetting the demo wipes the audit log with
+everything else; the new log begins with a record of the reset, so it never looks as if nothing
+had happened. Outside DEMO mode nothing can delete audit records except deleting the whole
+workspace.
+
+**D40. Docker Compose.** One backend image runs as three services (API, worker, scheduler) with
+different commands, so they cannot drift apart. Only the web app is published, on the loopback
+address by default; the API, the database and Redis are reachable only inside the Compose network.
+`BASE_URL` is therefore `<origin>/api`. Compose refuses to start without `MASTER_KEY` and
+`POSTGRES_PASSWORD` rather than inventing them, because a key generated inside a container is lost
+with it. Redis keeps nothing on disk: it only holds a queue, jobs are idempotent, and the scheduler
+enqueues them again. The web image uses Next's standalone output, switched on by `NEXT_OUTPUT` so
+that `npm run build && npm start` keeps working outside Docker. `NEXT_PUBLIC_API_WS_URL` is a build
+argument because Next fixes public variables at build time.
+
+Starting the real stack found what no test had: Compose reads `KEY=   # note` in an env file as the
+note being the value, so the first example file handed the API a "key" for Anthropic and a WhatsApp
+webhook secret that anyone could read in the repository. The example now keeps every comment on its
+own line, and the API treats a value that starts with `#` as not set and logs which ones it
+ignored. The same start-up showed an error logged on every conversation turn: a trace span made
+"current" around a streamed response cannot be un-set, because each step of the stream runs in its
+own copy of the context. Spans around a stream are now started and ended without being current.
+
+**D41. Tests.**
+
+- API: pytest on SQLite and, in CI, on PostgreSQL 16 + pgvector through the migrations. Provider
+  calls are tested with recorded payloads and fakes; the model is the offline provider or a
+  scripted "compromised" one.
+- Web app unit tests (vitest) cover what is plain logic: visemes and cue timelines, the avatar's
+  state machine, its quality ladder and the rules for the simple portrait standing in, the
+  sentence chunker and speech queue, dates in the owner's time zone, chart scales, the swipe
+  classifier.
+- End-to-end (Playwright): the real API in DEMO mode with a temporary database, the production
+  build of the web app, one worker, and a world that every test resets and seeds for itself. Speech
+  is replaced by stand-in engines in the page, because a headless browser has neither voices nor a
+  microphone. Accessibility is checked with axe after animations have finished; measured mid-fade,
+  text looks as if it had too little contrast.
+- The test browser is started with a software renderer on every machine, so a run does not depend
+  on the graphics chip it happens to have. On "automatic" Jarvis therefore shows the simple
+  portrait, and that is how most tests run. The avatar tests and the phone tests fix the portrait's
+  quality first, as an owner can in Settings, and so run with the living portrait; one test slows
+  the browser's frames down to check the measured hand-over.
+- The Playwright version is pinned exactly, so the browser a machine already has keeps matching.
+- Test runs are configured by their environment alone. The API does not read a `.env` under
+  `ENV=test` or when `JARVIS_NO_ENV_FILE` is set, and the end-to-end run blanks every provider key
+  it might inherit from the shell. A developer's real keys can neither change a result nor be
+  spent by a test.
+- Not covered by any test here: live provider accounts, and the avatar's frame rate on a real GPU.
