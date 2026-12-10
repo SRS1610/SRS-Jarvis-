@@ -14,8 +14,10 @@ const count = async (jarvis: Argus, source: string) =>
 test.describe("connections", () => {
   test("each connection shows its account, exactly what it allows, and when it last synced", async ({ jarvis, page }) => {
     await jarvis.open("/connections");
-    const all = await providers(jarvis);
-    expect(all.map((p) => p.provider).sort()).toEqual(["google", "twilio_sms", "whatsapp"]);
+    const every = await providers(jarvis);
+    expect(every.map((p) => p.provider).sort()).toEqual(["google", "imap", "twilio_sms", "whatsapp"]);
+    const all = every.filter((p) => p.connection);
+    expect(all.map((p) => p.provider).sort()).toEqual(["google", "twilio_sms", "whatsapp"]); // another mailbox is the owner's to add
     for (const p of all) {
       const card = page.locator(`section[aria-labelledby='conn-${p.provider}']`);
       await expect(card.getByRole("heading", { level: 2, name: p.name })).toBeVisible();
@@ -84,6 +86,41 @@ test.describe("connections", () => {
     await page.getByRole("button", { name: "All", exact: true }).click();
     await page.getByLabel("Channel").selectOption({ label: "SMS" });
     await expect(page.getByRole("list", { name: /^All, / })).toHaveCount(0);
+  });
+
+  test("a second Google account and another mailbox sit next to the first, and a reply says where it leaves from", async ({ jarvis, page }) => {
+    await jarvis.open("/connections");
+    const google = page.locator("section[aria-labelledby='conn-google']");
+    await google.getByRole("button", { name: "Add another Google account" }).click();
+    await google.getByRole("button", { name: "Connect another Google account" }).click();
+    await expect(jarvis.toast("Another Google account is connected.")).toBeVisible();
+    await expect(google.getByRole("button", { name: "Connect another Google account" })).toHaveCount(0); // the form closes by itself
+    await expect(google.getByRole("button", { name: "Add another Google account" })).toBeVisible();
+    const accounts = google.getByRole("list", { name: "Google accounts" }).locator(":scope > li");
+    await expect(accounts).toHaveCount(2);
+    await expect(accounts.first().getByText("Default", { exact: true })).toBeVisible();
+    await expect(google.getByText("2 connected", { exact: true })).toBeVisible();
+    // Each account has its own permissions and its own Revoke.
+    await expect(google.getByRole("button", { name: /^Allow\s*: Send email.*, for work\.2@acme\.example/ })).toBeVisible();
+    await expect(google.getByRole("button", { name: /^Revoke Google work\.2@acme\.example/ })).toBeVisible();
+
+    const mailbox = page.locator("section[aria-labelledby='conn-imap']");
+    await expect(mailbox.getByText("Not connected", { exact: true })).toBeVisible();
+    await mailbox.getByLabel("Email address").fill("me@fastmail.example");
+    await mailbox.getByRole("button", { name: "Connect the demo mailbox" }).click();
+    await expect(jarvis.toast("The mailbox is connected. The first sync has started.")).toBeVisible();
+    await expect(mailbox.getByText("me@fastmail.example (demo)")).toBeVisible();
+    await expect(mailbox.getByRole("heading", { name: "What Argus may do" })).toBeVisible();
+    await expect(mailbox.getByText("Read your inbox, without marking anything as read")).toBeVisible();
+
+    // With two email accounts, a drafted reply names the account it would leave from.
+    await jarvis.open("/");
+    await jarvis.ask("Draft a reply to Maria");
+    const card = jarvis.card(/^Send email/, jarvis.log);
+    await expect(card.getByText(/^From alex@acme\.example \(demo\)$/)).toBeVisible(); // the account Maria wrote to
+    await card.getByRole("button", { name: "Edit" }).click();
+    const from = page.getByRole("dialog").getByLabel("Send from");
+    await expect(from.locator("option")).toHaveCount(3);
   });
 
   test("coming back from Google with a refusal is explained, not hidden", async ({ jarvis, page }) => {

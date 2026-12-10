@@ -166,7 +166,7 @@ def test_settings_are_validated_and_persisted(api, db, owner):
 # ------------------------------------------------------------------------ connections
 def test_connections_show_scopes_and_revoke_deletes_tokens_and_data(api, db, seeded):
     providers = {p["provider"]: p for p in api.get("/connections").json()["providers"]}
-    assert set(providers) == {"google", "whatsapp", "twilio_sms"}
+    assert set(providers) == {"google", "imap", "whatsapp", "twilio_sms"} and providers["imap"]["connection"] is None
     g = providers["google"]["connection"]
     assert g["status"] == "connected" and g["last_sync_at"] and all(s["label"] for s in g["scopes"])
     assert {s["scope"] for s in g["scopes"]} == {"openid", "email", "https://www.googleapis.com/auth/gmail.readonly",

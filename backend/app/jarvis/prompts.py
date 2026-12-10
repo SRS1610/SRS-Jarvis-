@@ -116,6 +116,13 @@ def owner_profile(db: Session, owner: Owner) -> str:
                       .order_by(Contact.address)).scalars().all()
     if vips:
         lines.append("VIP contacts: " + ", ".join(f"{c.display or c.address} <{c.address}>" for c in vips[:25]))
+    from ..actions import SENDERS, connections_for
+
+    for kind, label in (("send_email", "Email"), ("send_whatsapp", "WhatsApp")):
+        accounts = connections_for(db, owner, *SENDERS[kind])
+        if len(accounts) > 1:
+            lines.append(f"{label} accounts that can send (first is the default; pass the id as from_account only when the "
+                         "owner says which to use): " + ", ".join(f"{c.account_label} [{c.id}]" for c in accounts))
     facts = db.execute(select(LearnedFact).where(LearnedFact.owner_id == owner.id, LearnedFact.status == "confirmed")
                        .order_by(LearnedFact.key, LearnedFact.id)).scalars().all()
     if facts:

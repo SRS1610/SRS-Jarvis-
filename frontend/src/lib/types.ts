@@ -415,14 +415,21 @@ export interface Connection {
   purge_deadline: string | null;
   purged_at: string | null;
   demo: boolean;
+  /** Permissions this account does not have yet (Google only). */
+  upgrades: { key: string; scope: string; label: string }[];
 }
 
 export interface Provider {
-  provider: "google" | "whatsapp" | "twilio_sms";
+  provider: "google" | "imap" | "whatsapp" | "twilio_sms";
   name: string;
   description: string;
   configured: boolean;
+  /** Whether more than one account of this kind can be connected. */
+  multiple: boolean;
+  /** The default account: the first one connected. */
   connection: Connection | null;
+  /** Every connected account, the default first. */
+  connections: Connection[];
   last_revoked: Connection | null;
   upgrades: { key: string; scope: string; label: string }[];
 }

@@ -49,8 +49,12 @@ PROVIDERS: dict[str, tuple[str, list[str]]] = {  # provider -> (account label, g
     "google": ("{email} (demo)", list(READ_SCOPES)),
     "whatsapp": ("+1 555 010 0199 (demo business number)", ["whatsapp_business_messaging"]),
     "twilio_sms": ("+1 555 010 0142 (demo)", ["sms:send", "sms:receive"]),
+    "imap": ("you@fastmail.example (demo)", ["mail:read", "mail:send"]),
 }
-SOURCES = {"google": ["gmail"], "whatsapp": ["whatsapp"], "twilio_sms": ["sms"]}
+SOURCES = {"google": ["gmail"], "imap": ["gmail"], "whatsapp": ["whatsapp"], "twilio_sms": ["sms"]}
+# Accounts added after the first one: a made-up label for each, so the owner can tell them apart.
+MORE: dict[str, str] = {"google": "work.{n}@acme.example (demo)", "imap": "you.{n}@fastmail.example (demo)",
+                        "whatsapp": "+1 555 010 02{n:02d} (demo business number)"}
 
 
 def _contacts(db: Session, owner: Owner) -> None:
@@ -62,22 +66,33 @@ def _contacts(db: Session, owner: Owner) -> None:
 
 
 def connect(db: Session, owner: Owner, provider: str, now: dt.datetime | None = None,
-            extra_scopes: list[str] | None = None) -> Connection:
+            extra_scopes: list[str] | None = None, *, connection_id: str | None = None, add: bool = False,
+            label: str = "") -> Connection:
     """Create (or revive) a demo connection and load its synthetic data. Like the real Google flow it starts
-    read-only; `extra_scopes` models the owner granting a write permission later."""
+    read-only; `extra_scopes` models the owner granting a write permission later, to `connection_id` when given.
+    `add` connects another account of the same kind, with a few messages of its own."""
     now = now or utcnow()
-    label, scopes = PROVIDERS[provider]
-    conn = db.execute(select(Connection).where(
-        Connection.owner_id == owner.id, Connection.provider == provider, Connection.status == "connected")).scalar()
+    default_label, scopes = PROVIDERS[provider]
+    live = db.execute(select(Connection).where(
+        Connection.owner_id == owner.id, Connection.provider == provider, Connection.status == "connected"
+    ).order_by(Connection.created_at, Connection.id)).scalars().all()
+    conn = next((c for c in live if c.id == connection_id), None) if connection_id else None
+    if conn is None and not add and live:
+        conn = live[0]
     if conn is None:
-        conn = Connection(owner_id=owner.id, provider=provider, account_label=label.format(email=owner.email),
-                          scopes=list(scopes), sync_state={"demo": True})
+        n = len(live) + 1
+        name = label or (MORE[provider].format(n=n) if live and provider in MORE else default_label.format(email=owner.email))
+        conn = Connection(owner_id=owner.id, provider=provider, account_label=name, scopes=list(scopes),
+                          sync_state={"demo": True})
         db.add(conn)
         db.flush()
     if extra_scopes:
         conn.scopes = [*conn.scopes, *[s for s in extra_scopes if s not in conn.scopes]]
     _contacts(db, owner)
-    if provider == "google":
+    first = not live or conn is live[0]
+    if not first or provider == "imap":  # another account (or any other mailbox): a small inbox of its own
+        ingest_items(db, owner, conn, _more(owner, conn, now), now=now)
+    elif provider == "google":
         ingest_items(db, owner, conn, _emails(owner, now), now=now)
         upsert_events(db, owner, conn, _events(owner, now))
     elif provider == "whatsapp":
@@ -87,6 +102,28 @@ def connect(db: Session, owner: Owner, provider: str, now: dt.datetime | None = 
     conn.last_sync_at = now
     db.flush()
     return conn
+
+
+def _more(owner: Owner, conn: Connection, now: dt.datetime) -> list[NormalizedItem]:
+    """A few made-up messages that arrived at an added account, so the owner can see which account a message
+    came to and that a reply leaves from that account."""
+    tag = conn.id[:8]
+    address = conn.account_label.split(" ")[0]
+    if conn.provider == "whatsapp":
+        return [NormalizedItem(
+            source="whatsapp", external_id=f"demo-wa-{tag}-1", thread_id=f"wa:{DANA[0]}:{tag}", sender=DANA[0],
+            sender_name=DANA[1], recipients=[address], received_at=now - dt.timedelta(minutes=35),
+            body="Hi! Is the showroom open on Saturday? I'd like to bring the samples by.", labels=["unread"])]
+    msgs = [
+        (PRIYA, 70, "Quarterly offsite: headcount by Friday",
+         "Hi,\n\nCould you send me the final headcount for the offsite by Friday? I need it to confirm the venue.\n\nThanks,\nPriya"),
+        (TOM, 190, "Invoice 4471 is overdue",
+         "Hello,\n\nOur records show invoice 4471 is now ten days overdue. Could you check with your finance team?\n\nBest,\nTom"),
+    ]
+    return [NormalizedItem(
+        source="gmail", external_id=f"demo-mb-{tag}-{i}", thread_id=f"demo-mb-th-{tag}-{i}", sender=who[0],
+        sender_name=who[1], recipients=[address], received_at=now - dt.timedelta(minutes=mins), subject=subject,
+        body=body, labels=["unread"]) for i, (who, mins, subject, body) in enumerate(msgs)]
 
 
 def _emails(owner: Owner, now: dt.datetime) -> list[NormalizedItem]:
@@ -304,7 +341,7 @@ def seed_all(db: Session, owner: Owner, now: dt.datetime | None = None) -> dict[
         start = weather.default_place(owner.timezone)
         if start:
             owner.prefs = {**(owner.prefs or {}), "weather": start}
-    for provider in PROVIDERS:
+    for provider in ("google", "whatsapp", "twilio_sms"):  # another mailbox is left for the owner to try connecting
         connect(db, owner, provider, now)
     seed_tasks(db, owner, now)
     days = seed_history(db, owner, now)

@@ -150,13 +150,17 @@ The providers call Argus back, so it needs a public HTTPS address. In the exampl
 | **Claude** | An Anthropic API key. | `ANTHROPIC_API_KEY` |
 | **Google** (Gmail + Calendar) | A Google Cloud project with the Gmail API and Calendar API enabled, and an OAuth client of type "Web application" whose redirect URI is `https://argus.example.com/api/connections/google/callback`. | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
 | Gmail push (optional) | A Pub/Sub topic with a push subscription to `https://argus.example.com/api/webhooks/gmail?token=<GOOGLE_WEBHOOK_TOKEN>`. Without it Argus polls every five minutes. | `GOOGLE_PUBSUB_TOPIC`, `GOOGLE_WEBHOOK_TOKEN` |
+| **Other mailboxes** (IMAP) | Nothing on the server. Outlook.com, Yahoo, iCloud, Fastmail, Zoho or a company mail server: the address and an app password are entered on the Connections page, and the servers are filled in from the address. Works on a Mac at home too: Argus checks the inbox every five minutes. | Entered on the Connections page |
 | **WhatsApp Business** | A Meta app with the WhatsApp Business Cloud API and a business phone number. Webhook callback `https://argus.example.com/api/webhooks/whatsapp`, subscribed to `messages`, and to `calls` if you want to see calls (calling must be switched on for the number). | `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`; the access token and phone number ID are entered on the Connections page |
 | **SMS** | A Twilio number whose "a message comes in" webhook is `https://argus.example.com/api/webhooks/twilio/sms` (POST). | Account SID, auth token and number are entered on the Connections page |
 | **Weather** (optional) | Nothing: Open-Meteo needs no key. Choose your town in Settings → Weather. Its free service is for non-commercial use; a paid Open-Meteo plan is not supported yet. | `WEATHER_PROVIDER` |
 | **Voice** (optional) | ElevenLabs or OpenAI for speech, Deepgram or OpenAI for transcription. Without keys the browser's own voices and speech recognition are used. | `ELEVENLABS_API_KEY`, `OPENAI_API_KEY`, `DEEPGRAM_API_KEY` |
 
 Then sign in and use the Connections page (or onboarding). Google starts read-only; sending email
-and changing the calendar are separate permissions you add there when you want them. The page
+and changing the calendar are separate permissions you add there when you want them, account by
+account. You can connect several Google accounts, several other mailboxes and several WhatsApp
+Business numbers (each number on the same Meta app and webhook). A reply leaves from the account the
+message came to; a new message leaves from the first account unless you choose another on the card. The page
 shows each webhook address with a copy button. Tokens typed into the page are stored encrypted and
 are never shown again.
 

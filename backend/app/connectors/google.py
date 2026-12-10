@@ -63,12 +63,23 @@ def auth_url(state: str, challenge: str, extra_scopes: list[str] | None = None) 
         "scope": " ".join(READ_SCOPES + (extra_scopes or [])),
         "access_type": "offline",
         "include_granted_scopes": "true",
-        "prompt": "consent",
+        "prompt": "select_account consent",  # lets the owner pick which account, for a second one too
         "state": state,
         "code_challenge": challenge,
         "code_challenge_method": "S256",
     }
     return f"{AUTH_URL}?{urllib.parse.urlencode(params)}"
+
+
+def profile_email(access_token: str, http: httpx.Client | None = None) -> str:
+    """The address of the account a token belongs to, or "" when it cannot be read."""
+    if not access_token:
+        return ""
+    try:
+        r = (http or httpx).get(f"{GMAIL}/profile", headers={"Authorization": f"Bearer {access_token}"}, timeout=15)
+        return str(r.json().get("emailAddress", "")) if r.status_code == 200 else ""
+    except (httpx.HTTPError, ValueError):
+        return ""
 
 
 def exchange_code(code: str, verifier: str, http: httpx.Client | None = None) -> dict[str, Any]:

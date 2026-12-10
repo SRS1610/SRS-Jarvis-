@@ -3,11 +3,11 @@
 // Where the owner decides what Argus may reach. Every connection is opt-in, lists exactly what
 // it allows, and can be revoked: tokens are destroyed at once and synced data within 24 hours.
 
-import { Check, CircleAlert, Mail, MessageCircle, MessageSquareText, RefreshCw, ShieldCheck, Unplug } from "lucide-react";
+import { Check, CircleAlert, Inbox, Mail, MessageCircle, MessageSquareText, Plus, RefreshCw, ShieldCheck, Unplug } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { acts, ConnectGoogle, ConnectTwilio, ConnectWhatsApp, CopyLine, MISSING, OAUTH_ERRORS, Problem, useConnect } from "@/components/jarvis/connect";
+import { acts, ConnectGoogle, ConnectImap, ConnectTwilio, ConnectWhatsApp, CopyLine, MISSING, OAUTH_ERRORS, Problem, useConnect } from "@/components/jarvis/connect";
 import { useNow, useSession, useTz } from "@/components/shell/context";
 import { Page } from "@/components/shell/page";
 import { Badge } from "@/components/ui/badge";
@@ -20,11 +20,14 @@ import { useArgus } from "@/lib/jarvis";
 import { useConnections, useSimple } from "@/lib/queries";
 import type { Connection, Provider } from "@/lib/types";
 
-const ICONS = { google: Mail, whatsapp: MessageCircle, twilio_sms: MessageSquareText } as const;
+const ICONS = { google: Mail, imap: Inbox, whatsapp: MessageCircle, twilio_sms: MessageSquareText } as const;
+
+/** What one more account of each kind is called, for the "add another" button. */
+const ANOTHER: Partial<Record<Provider["provider"], string>> = { google: "Add another Google account", imap: "Add another mailbox", whatsapp: "Add another number" };
 
 // ---- a connected account ------------------------------------------------------------------------
 
-function Connected({ provider, connection, webhook }: { provider: Provider; connection: Connection; webhook: string | null }) {
+function Connected({ provider, connection, webhook, several }: { provider: Provider; connection: Connection; webhook: string | null; several: boolean }) {
   const tz = useTz();
   const now = useNow(60_000);
   const toast = useArgus((s) => s.toast);
@@ -88,16 +91,19 @@ function Connected({ provider, connection, webhook }: { provider: Provider; conn
         </ul>
       </div>
 
-      {provider.upgrades.length ? (
+      {connection.upgrades.length ? (
         <div>
           <h3 className="text-[0.8125rem] font-medium text-fg">Not allowed yet</h3>
           <ul className="mt-1.5 flex flex-col gap-2">
-            {provider.upgrades.map((u) => (
+            {connection.upgrades.map((u) => (
               <li key={u.key} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 rounded-md border border-dashed border-line px-3 py-2">
                 <span className="min-w-0 text-[0.8125rem] text-fg-2">{u.label}</span>
-                <Button size="sm" disabled={upgrade.pending} onClick={() => upgrade.connect("/connections/google/start", { upgrade: [u.key], return_to: "/connections" })}>
+                <Button size="sm" disabled={upgrade.pending} onClick={() => upgrade.connect("/connections/google/start", { upgrade: [u.key], return_to: "/connections", connection_id: connection.id })}>
                   Allow
-                  <span className="sr-only">: {u.label}</span>
+                  <span className="sr-only">
+                    : {u.label}
+                    {several ? `, for ${connection.account_label}` : ""}
+                  </span>
                 </Button>
               </li>
             ))}
@@ -113,11 +119,16 @@ function Connected({ provider, connection, webhook }: { provider: Provider; conn
         <Button size="sm" disabled={sync.isPending} onClick={runSync}>
           <RefreshCw size={14} aria-hidden className={sync.isPending ? "animate-spin" : undefined} />
           {sync.isPending ? "Syncing…" : "Sync now"}
+          {several ? <span className="sr-only"> {connection.account_label}</span> : null}
         </Button>
         <Button size="sm" variant="danger" className="ml-auto" onClick={() => setAsking(true)}>
           <Unplug size={14} aria-hidden />
           Revoke
-          <span className="sr-only"> {provider.name}</span>
+          <span className="sr-only">
+            {" "}
+            {provider.name}
+            {several ? ` ${connection.account_label}` : ""}
+          </span>
         </Button>
       </div>
 
@@ -147,7 +158,7 @@ function Connected({ provider, connection, webhook }: { provider: Provider; conn
                   revoke.mutate(undefined, {
                     onSuccess: () => {
                       setAsking(false);
-                      toast(`${provider.name} is revoked. Its tokens are gone.`, "ok");
+                      toast(several ? `${connection.account_label} is revoked. Its tokens are gone.` : `${provider.name} is revoked. Its tokens are gone.`, "ok");
                     },
                     onError: (e) => toast(e instanceof ApiError ? e.message : "The connection could not be revoked.", "danger"),
                   })
@@ -168,13 +179,29 @@ function Connected({ provider, connection, webhook }: { provider: Provider; conn
 function ProviderCard({ provider, demo, webhook }: { provider: Provider; demo: boolean; webhook: string | null }) {
   const tz = useTz();
   const Icon = ICONS[provider.provider];
-  const connection = provider.connection;
+  const accounts = provider.connections;
   const gone = provider.last_revoked;
+  // The form closes by itself once the account is there: it stays open only while the count is what it was.
+  const [addingAt, setAddingAt] = useState<number | null>(null);
+  const adding = addingAt === accounts.length;
+  const several = accounts.length > 1;
   let status: ReactNode;
-  if (connection?.last_error) status = <Badge tone="warn">Needs attention</Badge>;
-  else if (connection) status = <Badge tone="ok">Connected</Badge>;
+  if (accounts.some((c) => c.last_error)) status = <Badge tone="warn">Needs attention</Badge>;
+  else if (several) status = <Badge tone="ok">{accounts.length} connected</Badge>;
+  else if (accounts.length) status = <Badge tone="ok">Connected</Badge>;
   else if (!provider.configured) status = <Badge tone="warn">Server not set up</Badge>;
   else status = <Badge>Not connected</Badge>;
+
+  const connectForm = (add: boolean) =>
+    provider.provider === "google" ? (
+      <ConnectGoogle ready={provider.configured} returnTo="/connections" add={add} note={add ? "Google asks which account. Each account starts read-only, with its own permissions." : undefined} />
+    ) : provider.provider === "imap" ? (
+      <ConnectImap demo={demo} add={add} />
+    ) : provider.provider === "whatsapp" ? (
+      <ConnectWhatsApp ready={provider.configured} demo={demo} webhook={webhook ?? ""} add={add} />
+    ) : (
+      <ConnectTwilio demo={demo} webhook={webhook ?? ""} />
+    );
 
   return (
     <section aria-labelledby={`conn-${provider.provider}`} className="hud flex flex-col">
@@ -189,13 +216,48 @@ function ProviderCard({ provider, demo, webhook }: { provider: Provider; demo: b
           <p className="text-[0.8125rem] text-fg-2">{provider.description}</p>
         </div>
         <div className="flex items-center gap-1.5">
-          {connection?.demo ? <Badge>Demo</Badge> : null}
+          {accounts.some((c) => c.demo) ? <Badge>Demo</Badge> : null}
           {status}
         </div>
       </header>
       <div className="flex flex-col gap-3 p-4">
-        {connection ? (
-          <Connected provider={provider} connection={connection} webhook={provider.provider === "google" || demo ? null : webhook} />
+        {accounts.length ? (
+          <>
+            {several ? (
+              <ul aria-label={`${provider.name} accounts`} className="flex flex-col gap-3">
+                {accounts.map((c, i) => (
+                  <li key={c.id} className="rounded-lg border border-line p-3.5">
+                    <p className="mb-3 flex flex-wrap items-center gap-2 text-sm font-medium text-fg">
+                      {c.account_label}
+                      {i === 0 ? <Badge tone="accent">Default</Badge> : null}
+                    </p>
+                    <Connected provider={provider} connection={c} webhook={provider.provider === "whatsapp" && !demo ? webhook : null} several />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <Connected provider={provider} connection={accounts[0]!} webhook={provider.provider === "google" || provider.provider === "imap" || demo ? null : webhook} several={false} />
+            )}
+            {provider.multiple ? (
+              adding ? (
+                <div className="rounded-lg border border-dashed border-line-strong p-3.5">
+                  <h3 className="mb-2 text-sm font-medium text-fg">{ANOTHER[provider.provider]}</h3>
+                  {connectForm(true)}
+                  <Button size="sm" variant="ghost" className="mt-2" onClick={() => setAddingAt(null)}>
+                    Cancel
+                  </Button>
+                </div>
+              ) : (
+                <div>
+                  <Button size="sm" onClick={() => setAddingAt(accounts.length)}>
+                    <Plus size={14} aria-hidden />
+                    {ANOTHER[provider.provider]}
+                  </Button>
+                  {several ? <p className="mt-1.5 text-xs text-fg-3">Replies leave from the account the message came to. New messages leave from the default unless you say otherwise.</p> : null}
+                </div>
+              )
+            ) : null}
+          </>
         ) : (
           <>
             {gone?.revoked_at ? (
@@ -211,19 +273,13 @@ function ProviderCard({ provider, demo, webhook }: { provider: Provider; demo: b
                 </span>
               </p>
             ) : null}
-            {!provider.configured ? (
+            {!provider.configured && MISSING[provider.provider] ? (
               <p className="flex items-start gap-2 rounded-md border border-warn/50 bg-warn/5 px-3 py-2 text-[0.8125rem] text-fg">
                 <CircleAlert size={15} className="mt-0.5 shrink-0 text-warn" aria-hidden />
                 <span>{MISSING[provider.provider]} The README explains where to get them.</span>
               </p>
             ) : null}
-            {provider.provider === "google" ? (
-              <ConnectGoogle ready={provider.configured} returnTo="/connections" />
-            ) : provider.provider === "whatsapp" ? (
-              <ConnectWhatsApp ready={provider.configured} demo={demo} webhook={webhook ?? ""} />
-            ) : (
-              <ConnectTwilio demo={demo} webhook={webhook ?? ""} />
-            )}
+            {connectForm(false)}
           </>
         )}
       </div>

@@ -19,9 +19,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import audit, demo, jobs, security, sync, vault
-from ..actions import connection_for
+from ..actions import connection_for, connections_for
 from ..config import get_settings
-from ..connectors import google, twilio_sms, whatsapp
+from ..connectors import google, imap, twilio_sms, whatsapp
 from ..connectors.base import ConnectorError, secrets_of, store_secrets
 from ..db import get_db
 from ..items import ingest_items
@@ -34,11 +34,14 @@ OAUTH_COOKIE = "jarvis_oauth"
 RETURN_PATHS = {"/connections", "/onboarding"}
 PROVIDERS = {
     "google": {"name": "Google", "description": "Gmail and Google Calendar. Read-only by default; sending and calendar changes are separate permissions, used only after you confirm an action."},
-    "whatsapp": {"name": "WhatsApp Business", "description": "Official WhatsApp Business Cloud API for your business number. Personal WhatsApp accounts are not supported."},
+    "imap": {"name": "Other mailbox (IMAP)", "description": "Any other mailbox: Outlook.com, Yahoo, iCloud, Fastmail, Zoho or your company's mail server. Signs in with the address and an app password; replies you confirm are sent from it."},
+    "whatsapp": {"name": "WhatsApp Business", "description": "Official WhatsApp Business Cloud API for your business numbers. Personal WhatsApp accounts are not supported."},
     "twilio_sms": {"name": "SMS (Twilio)", "description": "Receive and send text messages through your Twilio number."},
 }
 SCOPE_LABELS = {**google.SCOPE_LABELS, "whatsapp_business_messaging": "Receive messages and send messages you have confirmed",
-                "sms:send": "Send SMS you have confirmed", "sms:receive": "Receive SMS"}
+                "sms:send": "Send SMS you have confirmed", "sms:receive": "Receive SMS",
+                "mail:read": "Read your inbox, without marking anything as read", "mail:send": "Send email you have confirmed"}
+MULTIPLE = {"google", "imap", "whatsapp"}  # kinds the owner can connect more than one account of
 
 
 def _configured(provider: str) -> bool:
@@ -52,13 +55,19 @@ def _configured(provider: str) -> bool:
     return True
 
 
+def _upgrades(c: Connection) -> list[dict[str, str]]:
+    if c.provider != "google" or c.status != "connected":
+        return []
+    return [{"key": k, "scope": sc, "label": SCOPE_LABELS[sc]} for k, sc in google.WRITE_SCOPES.items() if sc not in (c.scopes or [])]
+
+
 def _conn_dict(c: Connection) -> dict[str, Any]:
     return {
         "id": c.id, "provider": c.provider, "status": c.status, "account_label": c.account_label,
         "scopes": [{"scope": s, "label": SCOPE_LABELS.get(s, s)} for s in (c.scopes or [])],
         "last_sync_at": iso(c.last_sync_at), "last_error": c.last_error, "created_at": iso(c.created_at),
         "revoked_at": iso(c.revoked_at), "purge_deadline": iso(c.purge_after), "purged_at": iso(c.purged_at),
-        "demo": bool((c.sync_state or {}).get("demo")),
+        "demo": bool((c.sync_state or {}).get("demo")), "upgrades": _upgrades(c),
     }
 
 
@@ -68,14 +77,13 @@ def list_connections(owner: Owner = Depends(security.require_owner), db: Session
     out = []
     for provider, meta in PROVIDERS.items():
         mine = [c for c in rows if c.provider == provider]
-        active = next((c for c in mine if c.status == "connected"), None)
+        live = sorted((c for c in mine if c.status == "connected"), key=lambda c: (c.created_at, c.id))
+        active = live[0] if live else None  # the account used when nothing says which
         last_revoked = next((c for c in mine if c.status == "revoked"), None)
-        upgrades = []
-        if provider == "google" and active:
-            upgrades = [{"key": k, "scope": sc, "label": SCOPE_LABELS[sc]} for k, sc in google.WRITE_SCOPES.items() if sc not in (active.scopes or [])]
-        out.append({"provider": provider, **meta, "configured": _configured(provider),
-                    "connection": _conn_dict(active) if active else None,
-                    "last_revoked": _conn_dict(last_revoked) if last_revoked and not active else None, "upgrades": upgrades})
+        out.append({"provider": provider, **meta, "configured": _configured(provider), "multiple": provider in MULTIPLE,
+                    "connection": _conn_dict(active) if active else None, "connections": [_conn_dict(c) for c in live],
+                    "last_revoked": _conn_dict(last_revoked) if last_revoked and not active else None,
+                    "upgrades": _upgrades(active) if active else []})
     s = get_settings()
     return {"providers": out, "demo_mode": s.demo_mode,
             "webhooks": {"whatsapp": f"{s.base_url}/webhooks/whatsapp", "twilio_sms": f"{s.base_url}/webhooks/twilio/sms"}}
@@ -92,26 +100,36 @@ def _get_conn(db: Session, owner: Owner, connection_id: str) -> Connection:
 class GoogleStart(BaseModel):
     upgrade: list[str] = Field(default_factory=list, max_length=2)
     return_to: str = "/connections"
+    connection_id: str | None = Field(default=None, max_length=32)  # which account a permission is for
+    add_account: bool = False  # connect another Google account next to the ones there are
 
 
 @router.post("/connections/google/start")
 def google_start(body: GoogleStart, response: Response, owner: Owner = Depends(security.require_owner),
                  db: Session = Depends(get_db)) -> dict[str, Any]:
     s = get_settings()
+    target = None
+    if body.connection_id:
+        target = _get_conn(db, owner, body.connection_id)
+        if target.provider != "google" or target.status != "connected":
+            raise HTTPException(409, "That Google account is no longer connected.")
+    elif not body.add_account:
+        target = connection_for(db, owner, "google")
     if s.demo_mode:
-        conn = demo.connect(db, owner, "google", extra_scopes=[google.WRITE_SCOPES[k] for k in body.upgrade if k in google.WRITE_SCOPES])
+        conn = demo.connect(db, owner, "google", extra_scopes=[google.WRITE_SCOPES[k] for k in body.upgrade if k in google.WRITE_SCOPES],
+                            connection_id=target.id if target else None, add=body.add_account)
         audit.record(db, owner.id, "owner", "connection", "connected", {"provider": "google", "demo": True, "scopes": conn.scopes})
         db.commit()
         return {"connected": True, "connection": _conn_dict(conn)}
     if not _configured("google"):
         raise HTTPException(400, "Google OAuth is not configured on the server (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).")
     extra = [google.WRITE_SCOPES[k] for k in body.upgrade if k in google.WRITE_SCOPES]
-    existing = connection_for(db, owner, "google")
-    if existing:  # keep previously granted write scopes when re-consenting
-        extra = sorted(set(extra) | (set(existing.scopes or []) & set(google.WRITE_SCOPES.values())))
+    if target:  # keep previously granted write scopes when re-consenting
+        extra = sorted(set(extra) | (set(target.scopes or []) & set(google.WRITE_SCOPES.values())))
     state = secrets.token_urlsafe(24)
     verifier, challenge = google.pkce_pair()
     blob = vault.seal_json({"state": state, "verifier": verifier, "exp": time.time() + 600,
+                            "connection_id": target.id if target else None, "add": body.add_account,
                             "return_to": body.return_to if body.return_to in RETURN_PATHS else "/connections"}, aad=owner.id.encode())
     response.set_cookie(OAUTH_COOKIE, base64.urlsafe_b64encode(blob).decode(), max_age=600, httponly=True, secure=s.is_prod,
                         samesite="lax", path="/")
@@ -137,7 +155,8 @@ def google_callback(request: Request, code: str = "", state: str = "", error: st
         tok = google.exchange_code(code, ctx["verifier"])
     except (ConnectorError, httpx.HTTPError):
         return RedirectResponse(f"{back}?error=oauth_exchange", status_code=303)
-    conn = connection_for(db, owner, "google")
+    address = google.profile_email(str(tok.get("access_token") or ""))
+    conn = _google_account(db, owner, address, ctx)
     if conn is None:
         conn = Connection(owner_id=owner.id, provider="google")
         db.add(conn)
@@ -147,10 +166,7 @@ def google_callback(request: Request, code: str = "", state: str = "", error: st
                              "refresh_token": tok.get("refresh_token") or old.get("refresh_token")})
     conn.scopes = sorted(tok.get("scope", "").split())
     conn.status, conn.last_error = "connected", None
-    try:
-        conn.account_label = google.GoogleClient(db, conn).json("GET", f"{google.GMAIL}/profile").get("emailAddress", "")
-    except (ConnectorError, httpx.HTTPError):
-        conn.account_label = conn.account_label or "Google account"
+    conn.account_label = address or conn.account_label or "Google account"
     audit.record(db, owner.id, "owner", "connection", "connected", {"provider": "google", "scopes": conn.scopes})
     db.commit()
     jobs.enqueue(jobs.sync_connection_job, conn.id)
@@ -159,19 +175,92 @@ def google_callback(request: Request, code: str = "", state: str = "", error: st
     return out
 
 
+def _google_account(db: Session, owner: Owner, address: str, ctx: dict[str, Any]) -> Connection | None:
+    """The connection this consent belongs to. The account the owner picked on Google's page decides: the same
+    address updates that account (its permissions, its token), another address is another account."""
+    live = connections_for(db, owner, "google")
+    if address:
+        same = next((c for c in live if c.account_label.lower() == address.lower()), None)
+        if same or ctx.get("add"):
+            return same
+        # Not known yet: an account whose address could not be read before takes it, else it is a new one.
+        return next((c for c in live if c.id == ctx.get("connection_id") and "@" not in c.account_label), None)
+    if ctx.get("add"):
+        return None
+    return next((c for c in live if c.id == ctx.get("connection_id")), None) or (live[0] if live else None)
+
+
+# ----------------------------------------------------------------------- IMAP
+class ImapIn(BaseModel):
+    address: str = Field(default="", max_length=254)
+    password: str = Field(default="", max_length=200)
+    username: str = Field(default="", max_length=254)  # when the server wants something other than the address
+    imap_host: str = Field(default="", max_length=253)
+    imap_port: int = Field(default=993, ge=1, le=65535)
+    smtp_host: str = Field(default="", max_length=253)
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+
+
+@router.get("/connections/imap/servers")
+def imap_servers(address: str = "", owner: Owner = Depends(security.require_owner)) -> dict[str, Any]:
+    """The usual servers for an address, so the form can fill them in."""
+    return imap.guess_servers(address[:254])
+
+
+@router.post("/connections/imap")
+def connect_imap(body: ImapIn, owner: Owner = Depends(security.require_owner), db: Session = Depends(get_db)) -> dict[str, Any]:
+    import re
+
+    address = body.address.strip()
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", address):
+        raise HTTPException(422, "Enter the mailbox's email address.")
+    live = connections_for(db, owner, "imap")
+    same = next((c for c in live if c.account_label.split(" ")[0].lower() == address.lower()), None)
+    if get_settings().demo_mode:
+        conn = same or demo.connect(db, owner, "imap", add=bool(live), label=f"{address} (demo)")
+    else:
+        guess = imap.guess_servers(address)
+        secret = {"address": address, "password": body.password, "username": body.username.strip(),
+                  "imap_host": body.imap_host.strip() or guess["imap_host"], "imap_port": body.imap_port,
+                  "smtp_host": body.smtp_host.strip() or guess["smtp_host"], "smtp_port": body.smtp_port}
+        if not body.password:
+            raise HTTPException(422, "Enter the mailbox's app password.")
+        for key in ("imap_host", "smtp_host"):
+            if not re.fullmatch(r"[A-Za-z0-9.-]+", str(secret[key])):
+                raise HTTPException(422, "The server names can contain only letters, digits, dots and hyphens.")
+        try:  # proves the address and password work before anything is stored
+            imap.ImapClient(secret).check()
+        except ConnectorError as e:
+            raise HTTPException(400, str(e)) from e
+        conn = same or Connection(owner_id=owner.id, provider="imap")
+        if same is None:
+            db.add(conn)
+            db.flush()
+        store_secrets(db, conn, secret)
+        conn.account_label, conn.scopes = address, ["mail:read", "mail:send"]
+        conn.status, conn.last_error = "connected", None
+        conn.sync_state = conn.sync_state if same else {}
+    audit.record(db, owner.id, "owner", "connection", "connected", {"provider": "imap"})
+    db.commit()
+    if not get_settings().demo_mode:
+        jobs.enqueue(jobs.sync_connection_job, conn.id)
+    return {"connected": True, "connection": _conn_dict(conn)}
+
+
 # ------------------------------------------------------------------- WhatsApp
 class WhatsAppIn(BaseModel):
     access_token: str = Field(default="", max_length=600)
     phone_number_id: str = Field(default="", max_length=40)
     display_number: str = Field(default="", max_length=40)
     approved_templates: list[str] = Field(default_factory=list, max_length=50)
+    add_account: bool = False  # demo mode: connect another made-up number
 
 
 @router.post("/connections/whatsapp")
 def connect_whatsapp(body: WhatsAppIn, owner: Owner = Depends(security.require_owner), db: Session = Depends(get_db)) -> dict[str, Any]:
     s = get_settings()
     if s.demo_mode:
-        conn = demo.connect(db, owner, "whatsapp")
+        conn = demo.connect(db, owner, "whatsapp", add=body.add_account)
     else:
         if not body.access_token or not body.phone_number_id.isdigit():
             raise HTTPException(422, "A WhatsApp Business access token and the numeric phone number ID are required.")
@@ -185,7 +274,10 @@ def connect_whatsapp(body: WhatsAppIn, owner: Owner = Depends(security.require_o
         if r.status_code != 200:
             raise HTTPException(400, "WhatsApp rejected these credentials. Check the token and phone number ID.")
         label = label or r.json().get("display_phone_number", "")
-        conn = connection_for(db, owner, "whatsapp") or Connection(owner_id=owner.id, provider="whatsapp")
+        # The same number again updates it (a new token, other templates); any other number is another account.
+        conn = next((c for c in connections_for(db, owner, "whatsapp")
+                     if (c.sync_state or {}).get("phone_number_id") == body.phone_number_id), None) \
+            or Connection(owner_id=owner.id, provider="whatsapp")
         db.add(conn)
         db.flush()
         store_secrets(db, conn, {"access_token": body.access_token, "phone_number_id": body.phone_number_id,
@@ -272,17 +364,27 @@ async def whatsapp_inbound(request: Request, db: Session = Depends(get_db)) -> d
     except ValueError as e:
         raise HTTPException(400, "Bad JSON") from e
     owner = _single_owner(db)
-    conn = connection_for(db, owner, "whatsapp") if owner else None
+    numbers = connections_for(db, owner, "whatsapp") if owner else []
     stored = 0
-    if owner and conn:
-        ours = (conn.sync_state or {}).get("phone_number_id")
-        items = [it for phone_id, it in whatsapp.parse_webhook(payload) if not ours or phone_id == ours]
-        if items:
+    if owner and numbers:
+        # Each message goes to the number it was sent to. A connection without a number ID (made before
+        # numbers were told apart) takes what no other number claims.
+        by_id = {(c.sync_state or {}).get("phone_number_id"): c for c in numbers}
+        fallback = by_id.get(None) or by_id.get("")
+        grouped: dict[str, tuple[Connection, list[Any]]] = {}
+        for phone_id, it in whatsapp.parse_webhook(payload):
+            conn = by_id.get(phone_id) or fallback
+            if conn is not None:
+                grouped.setdefault(conn.id, (conn, []))[1].append(it)
+        fresh_ids: list[str] = []
+        for conn, items in grouped.values():
             fresh = ingest_items(db, owner, conn, items, new_only=True)
             conn.last_sync_at = utcnow()
-            db.commit()
-            stored = len(fresh)
-            jobs.enqueue(_refine_job, [i.id for i in fresh])
+            fresh_ids += [i.id for i in fresh]
+        db.commit()
+        stored = len(fresh_ids)
+        if fresh_ids:
+            jobs.enqueue(_refine_job, fresh_ids)
     return {"received": True, "stored": stored}  # always 200 for a valid signature, or Meta retries
 
 
@@ -318,8 +420,7 @@ def _refine_job(item_ids: list[str]) -> None:
 
 def _google_push(db: Session) -> None:
     owner = _single_owner(db)
-    conn = connection_for(db, owner, "google") if owner else None
-    if conn:
+    for conn in connections_for(db, owner, "google") if owner else []:  # cheap: a sync asks only for what changed
         jobs.enqueue(jobs.sync_connection_job, conn.id)
 
 

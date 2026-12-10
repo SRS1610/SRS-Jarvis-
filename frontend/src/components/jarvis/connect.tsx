@@ -21,6 +21,7 @@ export const OAUTH_ERRORS: Record<string, string> = {
 
 export const MISSING: Record<Provider["provider"], string> = {
   google: "The server has no Google OAuth client yet (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET).",
+  imap: "",
   whatsapp: "The server has no WhatsApp app secret and verify token yet (WHATSAPP_APP_SECRET and WHATSAPP_VERIFY_TOKEN).",
   twilio_sms: "The server is not set up for SMS yet.",
 };
@@ -100,26 +101,28 @@ interface ConnectGoogleProps {
   note?: string | null;
   /** No toast on success: the page shows the new connection itself. */
   quiet?: boolean;
+  /** Connect another Google account next to the ones there are. */
+  add?: boolean;
 }
 
-export function ConnectGoogle({ ready, returnTo, note = READ_ONLY, quiet }: ConnectGoogleProps) {
-  const { connect, problem, pending } = useConnect(quiet ? null : "Google is connected. The first sync has started.");
+export function ConnectGoogle({ ready, returnTo, note = READ_ONLY, quiet, add }: ConnectGoogleProps) {
+  const { connect, problem, pending } = useConnect(quiet ? null : add ? "Another Google account is connected." : "Google is connected. The first sync has started.");
   return (
     <div className="flex flex-col gap-3">
       {note ? <p className="text-[0.8125rem] text-fg-2">{note}</p> : null}
       <Problem text={problem} />
       <div>
-        <Button variant="primary" disabled={!ready || pending} onClick={() => connect("/connections/google/start", { upgrade: [], return_to: returnTo })}>
+        <Button variant="primary" disabled={!ready || pending} onClick={() => connect("/connections/google/start", { upgrade: [], return_to: returnTo, add_account: Boolean(add) })}>
           <Plug size={16} aria-hidden />
-          {pending ? "Opening Google…" : "Connect Google"}
+          {pending ? "Opening Google…" : add ? "Connect another Google account" : "Connect Google"}
         </Button>
       </div>
     </div>
   );
 }
 
-export function ConnectWhatsApp({ ready, demo, webhook, quiet }: { ready: boolean; demo: boolean; webhook: string; quiet?: boolean }) {
-  const { connect, problem, pending } = useConnect(quiet ? null : "WhatsApp Business is connected.");
+export function ConnectWhatsApp({ ready, demo, webhook, quiet, add }: { ready: boolean; demo: boolean; webhook: string; quiet?: boolean; add?: boolean }) {
+  const { connect, problem, pending } = useConnect(quiet ? null : add ? "Another WhatsApp number is connected." : "WhatsApp Business is connected.");
   const [form, setForm] = useState({ access_token: "", phone_number_id: "", display_number: "", templates: "" });
   const set = (name: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [name]: e.target.value }));
   const submit = (e: FormEvent) => {
@@ -141,9 +144,9 @@ export function ConnectWhatsApp({ ready, demo, webhook, quiet }: { ready: boolea
         <p className="text-[0.8125rem] text-fg-2">Demo mode connects a simulated business number with sample conversations. No credentials are needed and nothing is sent.</p>
         <Problem text={problem} />
         <div>
-          <Button variant="primary" disabled={pending} onClick={() => connect("/connections/whatsapp", {})}>
+          <Button variant="primary" disabled={pending} onClick={() => connect("/connections/whatsapp", add ? { add_account: true } : {})}>
             <Plug size={16} aria-hidden />
-            Connect the demo number
+            {add ? "Connect another demo number" : "Connect the demo number"}
           </Button>
         </div>
       </div>
@@ -171,7 +174,7 @@ export function ConnectWhatsApp({ ready, demo, webhook, quiet }: { ready: boolea
       <div>
         <Button type="submit" variant="primary" disabled={!ready || pending}>
           <Plug size={16} aria-hidden />
-          {pending ? "Checking with WhatsApp…" : "Connect WhatsApp Business"}
+          {pending ? "Checking with WhatsApp…" : add ? "Connect this number" : "Connect WhatsApp Business"}
         </Button>
       </div>
     </form>
@@ -220,6 +223,112 @@ export function ConnectTwilio({ demo, webhook }: { demo: boolean; webhook: strin
         <Button type="submit" variant="primary" disabled={pending}>
           <Plug size={16} aria-hidden />
           {pending ? "Checking with Twilio…" : "Connect SMS"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+interface Servers {
+  imap_host: string;
+  imap_port: number;
+  smtp_host: string;
+  smtp_port: number;
+  known: boolean;
+}
+
+const EMPTY_MAILBOX = { address: "", password: "", username: "", imap_host: "", imap_port: "993", smtp_host: "", smtp_port: "587" };
+
+/** Any other mailbox: the address and an app password, with the servers filled in from the address. */
+export function ConnectImap({ demo, add }: { demo: boolean; add?: boolean }) {
+  const { connect, problem, pending } = useConnect(add ? "Another mailbox is connected." : "The mailbox is connected. The first sync has started.");
+  const [form, setForm] = useState(EMPTY_MAILBOX);
+  const [servers, setServers] = useState<Servers | null>(null);
+  const [own, setOwn] = useState(false);
+  const set = (name: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [name]: e.target.value }));
+
+  const lookUp = async () => {
+    const address = form.address.trim();
+    if (!address.includes("@")) return;
+    try {
+      const found = await api<Servers>(`/connections/imap/servers?address=${encodeURIComponent(address)}`);
+      setServers(found);
+      // Fill in what the owner has not typed themselves.
+      setForm((f) => ({
+        ...f,
+        imap_host: f.imap_host || found.imap_host,
+        imap_port: f.imap_host ? f.imap_port : String(found.imap_port),
+        smtp_host: f.smtp_host || found.smtp_host,
+        smtp_port: f.smtp_host ? f.smtp_port : String(found.smtp_port),
+      }));
+      if (!found.known) setOwn(true);
+    } catch {
+      setOwn(true);
+    }
+  };
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const body = demo
+      ? { address: form.address.trim() }
+      : {
+          address: form.address.trim(),
+          password: form.password,
+          username: form.username.trim(),
+          imap_host: form.imap_host.trim(),
+          imap_port: Number(form.imap_port) || 993,
+          smtp_host: form.smtp_host.trim(),
+          smtp_port: Number(form.smtp_port) || 587,
+        };
+    connect("/connections/imap", body, () => {
+      setForm(EMPTY_MAILBOX);
+      setServers(null);
+      setOwn(false);
+    });
+  };
+
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-3" autoComplete="off">
+      <p className="text-[0.8125rem] text-fg-2">
+        {demo
+          ? "Demo mode connects a simulated mailbox with a few sample messages. Only the address is needed and nothing is sent."
+          : "Use the mailbox address and an app password (most providers ask for one once two-step sign-in is on). Argus reads the inbox without marking anything as read, and sends only replies you confirm. The password is checked with the server, stored encrypted and never shown again."}
+      </p>
+      <div className="grid gap-3 @xl:grid-cols-2">
+        <Field label="Email address">
+          {(ids) => <Input {...ids} required type="email" autoComplete="off" value={form.address} onChange={set("address")} onBlur={() => void lookUp()} />}
+        </Field>
+        {demo ? null : (
+          <Field label="App password" hint="Not your usual password, where the provider offers app passwords.">
+            {(ids) => <Input {...ids} required type="password" autoComplete="off" value={form.password} onChange={set("password")} />}
+          </Field>
+        )}
+      </div>
+      {!demo && servers?.known && !own ? (
+        <p className="text-[0.8125rem] text-fg-3">
+          Servers: {servers.imap_host} and {servers.smtp_host}.{" "}
+          <button type="button" className="font-medium text-accent hover:underline" onClick={() => setOwn(true)}>
+            Change
+          </button>
+        </p>
+      ) : null}
+      {!demo && own ? (
+        <fieldset className="grid gap-3 rounded-md border border-line p-3 @xl:grid-cols-[1fr_7rem]">
+          <legend className="px-1 text-[0.8125rem] text-fg-2">Servers</legend>
+          <Field label="Incoming (IMAP) server">{(ids) => <Input {...ids} required value={form.imap_host} onChange={set("imap_host")} />}</Field>
+          <Field label="IMAP port">{(ids) => <Input {...ids} required inputMode="numeric" pattern="[0-9]+" value={form.imap_port} onChange={set("imap_port")} />}</Field>
+          <Field label="Outgoing (SMTP) server">{(ids) => <Input {...ids} required value={form.smtp_host} onChange={set("smtp_host")} />}</Field>
+          <Field label="SMTP port">{(ids) => <Input {...ids} required inputMode="numeric" pattern="[0-9]+" value={form.smtp_port} onChange={set("smtp_port")} />}</Field>
+          <Field label="User name (optional)" hint="Only if the server signs in with something other than the address." className="@xl:col-span-2">
+            {(ids) => <Input {...ids} autoComplete="off" value={form.username} onChange={set("username")} />}
+          </Field>
+        </fieldset>
+      ) : null}
+      <Problem text={problem} />
+      <div>
+        <Button type="submit" variant="primary" disabled={pending}>
+          <Plug size={16} aria-hidden />
+          {pending ? "Checking the mailbox…" : demo ? "Connect the demo mailbox" : "Connect this mailbox"}
         </Button>
       </div>
     </form>

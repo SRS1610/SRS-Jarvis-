@@ -617,3 +617,28 @@ A.R.G.U.S.; the files are now `argus-portrait*.webp`, so no browser keeps showin
   are named after it), the export format id `jarvis-export-v1`, the actor value `jarvis` in the audit
   log, log and queue names, and the code's own module names (`app/jarvis`, `components/jarvis`).
   The GitHub repository keeps its name; renaming it is the owner's choice in GitHub's settings.
+
+**D49. Several accounts of one kind, and any other mailbox.** The owner asked to connect several
+mailboxes and several WhatsApp numbers, with Outlook left out and "any other (IMAP)" in.
+- **One connection per account.** Google accounts, IMAP mailboxes and WhatsApp numbers are each a
+  connection of their own, with their own token, permissions, last sync and Revoke. Revoking one
+  deletes what came through it and cancels drafts that would leave from it; the others are untouched.
+  SMS stays one Twilio number: nobody asked for more.
+- **Which account Google consent belongs to** is decided by the account the owner picks on Google's
+  page (`prompt=select_account consent`): the same address updates that account, another address
+  is another account. "Allow sending" is asked for a named account and goes only to it.
+- **Which account a message leaves from:** a reply, from the account the message came to; a new
+  message, from the first account connected (shown as Default) unless the owner or the card's Edit
+  says otherwise. The card shows "From" only when there is a choice. The model sees the accounts and
+  their ids in the owner profile, and may pass `from_account` only when the owner names one; the
+  server checks it again on Confirm.
+- **IMAP reads without changing the mailbox:** the inbox is opened read-only and bodies are fetched
+  with BODY.PEEK, so nothing is marked as read. It signs in with an app password (stored in the
+  vault like every token), checked against the server before anything is stored. Server names are
+  filled in for well-known providers and from `imap.`/`smtp.` + domain otherwise, and can be changed.
+  It polls every five minutes, so it also works from the Mac app.
+- **WhatsApp numbers are told apart by phone number ID**, which Meta puts in every webhook; a message
+  for a number that is not connected is dropped. All numbers share the app secret and webhook.
+- **The demo** starts with one account of each kind and no other mailbox, so the owner can try
+  adding one; added demo accounts bring a few made-up messages of their own.
+

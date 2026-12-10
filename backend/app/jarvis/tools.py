@@ -151,7 +151,9 @@ TOOL_SPECS: list[dict[str, Any]] = [
                        "send_sms {to:'+E164', body, in_reply_to_item_id?}; "
                        "create_event {title, start, end, attendees?:[emails], location?, description?} (ISO datetimes with offset); "
                        "move_event {event_id, new_start, new_end}; decline_event {event_id, message?}. "
-                       "Always pass in_reply_to_item_id when the message answers an inbox item.",
+                       "Always pass in_reply_to_item_id when the message answers an inbox item: the reply then leaves "
+                       "from the account the message came to. send_email and send_whatsapp also take from_account, the "
+                       "id of one of the owner's accounts listed in the owner profile, when the owner says which to send from.",
         "input_schema": {
             "type": "object",
             "properties": {

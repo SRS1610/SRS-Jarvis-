@@ -8,12 +8,12 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
-import { Field, Input, Textarea } from "@/components/ui/field";
+import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { useTz } from "@/components/shell/context";
 import { ApiError } from "@/lib/api";
 import { CHANNEL_LABEL, fromLocalInput, toLocalInput } from "@/lib/format";
 import { useArgus } from "@/lib/jarvis";
-import { useActions, useCancelAction, useConfirmAction, useEditAction } from "@/lib/queries";
+import { useActions, useCancelAction, useConfirmAction, useConnections, useEditAction } from "@/lib/queries";
 import type { PendingAction } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { SourceIcon } from "./source";
@@ -56,6 +56,18 @@ function Recipients({ to }: { to: string[] }) {
   );
 }
 
+/** The kinds of account a message of this type can leave from. */
+const SENDS_FROM: Record<string, string[]> = { send_email: ["google", "imap"], send_whatsapp: ["whatsapp"] };
+
+/** The owner's accounts that could send this, when there is a choice to make. */
+function useSenders(type: string) {
+  const kinds = SENDS_FROM[type];
+  const connections = useConnections();
+  if (!kinds) return [];
+  const all = (connections.data?.providers ?? []).filter((p) => kinds.includes(p.provider)).flatMap((p) => p.connections);
+  return all.length > 1 ? all : [];
+}
+
 // ---- edit ---------------------------------------------------------------------------------------
 
 function EditForm({ action, onDone }: { action: PendingAction; onDone: () => void }) {
@@ -69,6 +81,8 @@ function EditForm({ action, onDone }: { action: PendingAction; onDone: () => voi
   const [location, setLocation] = useState(String(p.location ?? ""));
   const [start, setStart] = useState(() => toLocalInput(String(p.new_start ?? p.start ?? action.preview.start ?? action.created_at), tz));
   const [end, setEnd] = useState(() => toLocalInput(String(p.new_end ?? p.end ?? action.preview.end ?? action.created_at), tz));
+  const senders = useSenders(action.type);
+  const [from, setFrom] = useState(String(p.from_account ?? action.preview.from_account ?? ""));
   const [error, setError] = useState<string | null>(null);
 
   const type = action.type;
@@ -80,6 +94,7 @@ function EditForm({ action, onDone }: { action: PendingAction; onDone: () => voi
     const endIso = fromLocalInput(end, tz);
     if (timed && (!startIso || !endIso)) return setError("Enter a start and an end time.");
     const payload: Record<string, unknown> = { ...p };
+    if (senders.length && from) payload.from_account = from;
     if (type === "send_email") Object.assign(payload, { to: to.split(/[,;\s]+/).filter(Boolean), subject, body });
     else if (message) Object.assign(payload, { to: to.trim(), body });
     else if (type === "create_event") Object.assign(payload, { title: subject, start: startIso, end: endIso, location: location || undefined, description: body || undefined });
@@ -106,6 +121,19 @@ function EditForm({ action, onDone }: { action: PendingAction; onDone: () => voi
         save();
       }}
     >
+      {senders.length ? (
+        <Field label="Send from">
+          {(ids) => (
+            <Select {...ids} value={from} onChange={(e) => setFrom(e.target.value)}>
+              {senders.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.account_label}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+      ) : null}
       {message ? (
         <Field label="To" hint={type === "send_email" ? "Separate several addresses with commas." : "A phone number with country code, such as +15550100123."}>
           {(ids) => <Input {...ids} value={to} onChange={(e) => setTo(e.target.value)} required autoComplete="off" />}
@@ -221,6 +249,12 @@ export function ActionCard({ action: given, className }: Props) {
 
       <div className="flex flex-col gap-1.5 px-3 py-3">
         {pv.subject ? <p className="text-sm font-medium text-fg">{pv.subject}</p> : null}
+        {typeof pv.from === "string" && pv.from ? (
+          <p className="text-[0.8125rem] text-fg-2">
+            <span className="text-fg-3">From </span>
+            <span className="break-words text-fg">{pv.from}</span>
+          </p>
+        ) : null}
         <Recipients to={to} />
         {body ? (
           <div>
