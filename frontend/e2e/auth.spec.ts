@@ -35,6 +35,11 @@ test.describe("signing in", () => {
     await page.getByRole("button", { name: "Email me a sign-in link" }).click();
     await expect(page.getByRole("heading", { name: "Check your inbox" })).toBeVisible();
     await expect(page.getByText("If someone.else@example.com is the owner of this workspace")).toBeVisible();
+    // For the app on a phone's home screen, the same email carries a code; a wrong one is refused.
+    await page.getByLabel("Code from the email").fill("123456");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page.getByText("That code is wrong or has expired.", { exact: false })).toBeVisible();
+    await expect(page).toHaveURL(/\/login$/);
   });
 
   test("a sign-in link that is wrong or used up is refused", async ({ page }) => {

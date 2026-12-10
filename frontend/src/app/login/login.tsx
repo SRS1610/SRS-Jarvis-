@@ -21,7 +21,9 @@ export function Login({ demo }: { demo: boolean | null }) {
   const client = useQueryClient();
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
-  const [busy, setBusy] = useState<"link" | "demo" | "tour" | null>(null);
+  const [code, setCode] = useState("");
+  const [codeError, setCodeError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<"link" | "code" | "demo" | "tour" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const signedIn = me.data?.authenticated;
 
@@ -41,6 +43,22 @@ export function Login({ demo }: { demo: boolean | null }) {
     } catch (err) {
       fail(err);
     } finally {
+      setBusy(null);
+    }
+  };
+
+  // An app on a phone's home screen keeps its own cookies, so a link opened from the email signs in
+  // the browser, not the app. The same email carries a code to type here instead.
+  const sendCode = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy("code");
+    setCodeError(null);
+    try {
+      await api("/auth/verify-code", { body: { code: code.trim() } });
+      client.clear();
+      router.replace("/");
+    } catch (err) {
+      setCodeError(err instanceof ApiError ? (err.status === 422 ? "The code is six digits." : err.message) : "The server could not be reached. Try again in a moment.");
       setBusy(null);
     }
   };
@@ -81,13 +99,40 @@ export function Login({ demo }: { demo: boolean | null }) {
         </div>
 
         {sent ? (
-          <div role="status" className="hud px-5 py-5">
-            <MailCheck size={22} className="text-ok" aria-hidden />
-            <h2 className="mt-3 text-lg font-semibold">Check your inbox</h2>
-            <p className="mt-1 text-sm text-fg-2">
-              If <span className="text-fg">{email}</span> is the owner of this workspace, a sign-in link is on its way. It works once and expires in 15 minutes.
-            </p>
-            <Button variant="ghost" size="sm" className="mt-4" onClick={() => setSent(false)}>
+          <div className="hud px-5 py-5">
+            <div role="status">
+              <MailCheck size={22} className="text-ok" aria-hidden />
+              <h2 className="mt-3 text-lg font-semibold">Check your inbox</h2>
+              <p className="mt-1 text-sm text-fg-2">
+                If <span className="text-fg">{email}</span> is the owner of this workspace, a sign-in link is on its way. It works once and expires in 15 minutes.
+              </p>
+            </div>
+            <form onSubmit={sendCode} className="mt-4 flex flex-col gap-3 border-t border-line pt-4">
+              <p className="text-[0.8125rem] text-fg-2">Using Argus from your phone&apos;s home screen? Type the six-digit code from the same email.</p>
+              <div className="flex flex-wrap items-end gap-2">
+                <Field label="Code from the email" error={codeError} className="w-44">
+                  {(ids) => (
+                    <Input
+                      {...ids}
+                      name="code"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      pattern="[0-9]{6}"
+                      maxLength={6}
+                      required
+                      value={code}
+                      onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+                      className="tabular tracking-[0.3em]"
+                    />
+                  )}
+                </Field>
+                <Button type="submit" variant="primary" disabled={busy !== null || code.length !== 6}>
+                  {busy === "code" ? <LoaderCircle size={16} className="animate-spin" aria-hidden /> : null}
+                  Sign in
+                </Button>
+              </div>
+            </form>
+            <Button variant="ghost" size="sm" className="mt-3" onClick={() => setSent(false)}>
               Use a different address
             </Button>
           </div>

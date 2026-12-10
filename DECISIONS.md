@@ -663,3 +663,22 @@ Insights.
   shows a preview either way and can send it now (three times an hour at most). A failed send is
   recorded in the audit log, not retried until the next week.
 
+
+**D51. A phone app installed from the browser, not from an app store.** The owner asked for Argus
+on mobile devices. The screens already worked on a phone (D29, with its own tests); what was
+missing was an app to open.
+- **An installable web app** (manifest, icons, a service worker) rather than native iPhone and Android
+  apps: one code base, no store review or developer accounts, and every change reaches the phone
+  at once. Voice, notifications shown in the app and Confirm by touch work the same as on the desktop.
+- **The service worker stores nothing of the owner's.** It keeps the app's code (whose file names
+  change with each build), the icons, the built-in portrait and an offline page. Pages and the API
+  always go to the network and are never cached, so a lost phone holds no messages, plans or
+  settings, and signing it out from Settings → Devices ends its access. Without a connection the
+  app says Argus is out of reach rather than show old data.
+- **Sign-in by code on the phone.** An app on an iPhone's home screen keeps its own cookies, so a
+  sign-in link (which opens Safari) cannot sign it in. The sign-in email now carries a six-digit
+  code as well: single use, valid as long as the link, only the latest one works, and five wrong
+  tries end it (on top of the sign-in rate limit). It is stored as a keyed hash, like the link.
+- **HTTPS is required**, because browsers install apps and run service workers only on secure
+  addresses. The Mac app listens on the Mac only, so a phone reaches Argus when it is deployed on a
+  server, or the Mac is given an HTTPS address of its own; neither is set up by Argus.

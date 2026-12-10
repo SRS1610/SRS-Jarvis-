@@ -12,7 +12,7 @@ from collections import defaultdict, deque
 from typing import Any
 
 from fastapi import Depends, HTTPException, Request, Response
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from . import audit
@@ -148,25 +148,55 @@ def start_magic_link(db: Session, email: str) -> None:
     if not hmac.compare_digest(email.strip().lower().encode(), owner.email.lower().encode()):
         return
     token = secrets.token_urlsafe(32)
-    db.add(MagicLink(owner_id=owner.id, token_hash=_hash(token),
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    # A new request replaces the codes asked for before: only the latest one can be typed.
+    db.execute(update(MagicLink).where(MagicLink.owner_id == owner.id, MagicLink.used_at.is_(None), MagicLink.code_hash != "")
+               .values(code_hash=""))
+    db.add(MagicLink(owner_id=owner.id, token_hash=_hash(token), code_hash=_code_hash(code),
                      expires_at=utcnow() + dt.timedelta(minutes=s.magic_link_minutes)))
     db.commit()
     link = f"{s.frontend_url}/login/verify?token={token}"
     if s.smtp_url:
-        _send_mail(owner.email, link)
+        _send_mail(owner.email, link, code)
     elif not s.is_prod:
-        log.warning("Magic link (dev only, SMTP_URL is not set): %s", link)
+        log.warning("Magic link (dev only, SMTP_URL is not set): %s  code: %s", link, code)
     else:
         log.error("SMTP_URL is not configured: cannot deliver the sign-in link")
 
 
-def _send_mail(to: str, link: str) -> None:
+def _send_mail(to: str, link: str, code: str) -> None:
     from . import mail
 
     try:
-        mail.send(to, *mail.sign_in_link(link))
+        mail.send(to, *mail.sign_in_link(link, code))
     except mail.MailError as e:
         log.error("could not send the sign-in email: %s", e)
+
+
+CODE_TRIES = 5
+
+
+def _code_hash(code: str) -> str:
+    key = hashlib.sha256(b"jarvis-code:" + get_settings().master_key_bytes()).digest()
+    return hmac.new(key, code.encode(), hashlib.sha256).hexdigest()
+
+
+def verify_sign_in_code(db: Session, code: str) -> Owner | None:
+    """The six-digit code from the latest sign-in email. Single use, expires with its link, and
+    stops working after five wrong tries."""
+    link = db.execute(select(MagicLink).where(MagicLink.code_hash != "", MagicLink.used_at.is_(None))
+                      .order_by(MagicLink.expires_at.desc()).limit(1)).scalar()
+    if link is None or link.expires_at <= utcnow():
+        return None
+    if not hmac.compare_digest(link.code_hash, _code_hash(code.strip())):
+        link.code_tries += 1
+        if link.code_tries >= CODE_TRIES:
+            link.code_hash = ""
+        db.commit()
+        return None
+    link.used_at = utcnow()
+    db.flush()
+    return db.get(Owner, link.owner_id)
 
 
 def verify_magic_link(db: Session, token: str) -> Owner | None:

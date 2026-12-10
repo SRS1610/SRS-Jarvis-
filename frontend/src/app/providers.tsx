@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Toasts } from "@/components/ui/toasts";
 import { ApiError } from "@/lib/api";
 import { keepFocus } from "@/lib/focus";
+import { startInstallSupport } from "@/lib/install";
 import { onWorkspaceChange } from "@/lib/jarvis";
 import { refreshWorkspace } from "@/lib/queries";
 import { leave } from "@/lib/session";
@@ -35,6 +36,9 @@ export function Providers({ children }: { children: ReactNode }) {
 
   // When a control that holds the focus is removed (a confirmed card's buttons), keep the focus nearby.
   useEffect(() => keepFocus(), []);
+
+  // Installable on a phone's home screen; the service worker never stores the owner's data.
+  useEffect(() => startInstallSupport(), []);
 
   return (
     <QueryClientProvider client={client}>

@@ -108,8 +108,10 @@ Sent from {s.mail_from} through {server_label()}.
 """)
 
 
-def sign_in_link(link: str) -> tuple[str, str]:
+def sign_in_link(link: str, code: str = "") -> tuple[str, str]:
     s = get_settings()
-    return ("Your Argus sign-in link",
-            f"Open this link to sign in to Argus. It works once and expires in {s.magic_link_minutes} minutes.\n\n{link}\n\n"
-            "If you did not ask for it, ignore this email.")
+    body = f"Open this link to sign in to Argus. It works once and expires in {s.magic_link_minutes} minutes.\n\n{link}\n\n"
+    if code:
+        body += (f"In the Argus app on your phone's home screen, type this code instead: {code}\n"
+                 "It works once, in the same time.\n\n")
+    return ("Your Argus sign-in link", body + "If you did not ask for it, ignore this email.")

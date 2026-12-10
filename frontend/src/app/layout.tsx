@@ -10,6 +10,10 @@ export const metadata: Metadata = {
   title: { default: "Argus", template: "%s · Argus" },
   description: "Your private AI chief of staff.",
   robots: { index: false, follow: false },
+  applicationName: "Argus",
+  // On an iPhone, "Add to Home Screen" opens Argus full screen, under a dark status bar.
+  appleWebApp: { capable: true, title: "Argus", statusBarStyle: "black" },
+  formatDetection: { telephone: false, email: false, address: false },
 };
 
 export const viewport: Viewport = {

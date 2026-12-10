@@ -9,6 +9,7 @@ import { Look, Voice } from "@/components/settings/voice-look";
 import { Email } from "@/components/settings/email";
 import { Face } from "@/components/settings/face";
 import { Reviews } from "@/components/settings/reviews";
+import { Install } from "@/components/settings/install";
 import { Weather } from "@/components/settings/weather";
 
 const SECTIONS = [
@@ -23,6 +24,7 @@ const SECTIONS = [
   { id: "reviews", label: "Reviews" },
   { id: "email", label: "Email" },
   { id: "data", label: "Privacy and data" },
+  { id: "install", label: "On your phone" },
   { id: "devices", label: "Devices" },
   { id: "audit", label: "Audit log" },
   { id: "keyboard", label: "Keyboard" },
@@ -62,6 +64,7 @@ export function Settings() {
             <Reviews />
             <Email />
             <Data />
+            <Install />
             <Devices />
             <AuditLog />
             <Keyboard />

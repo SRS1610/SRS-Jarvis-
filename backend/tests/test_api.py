@@ -584,3 +584,39 @@ def test_notifications_listing(api, db, seeded, now):
     db.expire_all()
     assert db.get(Notification, energy.id).read_at is not None
     assert api.post("/notifications/nope/read").status_code == 404
+
+
+def test_the_code_in_the_sign_in_email_signs_in_an_installed_phone_app_once(anon, db, owner, caplog):
+    with caplog.at_level(logging.WARNING, logger="jarvis.security"):
+        anon.post("/auth/magic-link", json={"email": owner.email})
+    first = re.search(r"code: (\d{6})", caplog.text).group(1)
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="jarvis.security"):
+        anon.post("/auth/magic-link", json={"email": owner.email})
+    code = re.search(r"code: (\d{6})", caplog.text).group(1)
+    if first != code:
+        assert anon.post("/auth/verify-code", json={"code": first}).status_code == 400  # only the latest code works
+    assert anon.post("/auth/verify-code", json={"code": "12345"}).status_code == 422
+    ok = anon.post("/auth/verify-code", json={"code": f" {code} "})
+    assert ok.status_code == 200 and ok.json()["owner"]["email"] == owner.email
+    assert "jarvis_session=" in ok.headers["set-cookie"].lower()
+    assert anon.post("/auth/verify-code", json={"code": code}).status_code == 400  # one use only
+
+
+def test_five_wrong_codes_end_the_code_but_not_the_link(anon, db, owner, caplog):
+    with caplog.at_level(logging.WARNING, logger="jarvis.security"):
+        anon.post("/auth/magic-link", json={"email": owner.email})
+    code = re.search(r"code: (\d{6})", caplog.text).group(1)
+    token = re.search(r"token=([\w-]+)", caplog.text).group(1)
+    wrong = f"{(int(code) + 1) % 1_000_000:06d}"
+    for _ in range(5):
+        assert anon.post("/auth/verify-code", json={"code": wrong}).status_code == 400
+    assert anon.post("/auth/verify-code", json={"code": code}).status_code == 400  # too late, even the right one
+    assert anon.post("/auth/verify", json={"token": token}).status_code == 200
+
+
+def test_the_sign_in_email_carries_the_code():
+    from app import mail
+
+    subject, body = mail.sign_in_link("https://argus.example/login/verify?token=abc", "042917")
+    assert "042917" in body and "home screen" in body and "token=abc" in body

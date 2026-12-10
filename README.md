@@ -8,6 +8,7 @@ sends. Every message, invite reply and calendar change is a card that waits for 
 - **Voice first, text always.** Everything Argus says is also shown as captions and kept as text.
 - **Draft first.** The model can only propose. Sending happens in one place, after your confirmation, and is written to an audit log.
 - **Learning with consent.** Patterns are suggested with their evidence. Only the ones you accept shape a plan.
+- **On your phone too.** Install it from the browser onto the home screen; it opens full screen, like an app.
 - **Looking back.** At the end of the working day Argus reminds you to review it; Insights lists what to
   try, each with the numbers behind it; and on Monday it can email you last week's figures.
 
@@ -17,15 +18,16 @@ Why things are built the way they are is recorded in [DECISIONS.md](DECISIONS.md
 
 1. [Try it in demo mode](#try-it-in-demo-mode)
 2. [Run it with Docker Compose](#run-it-with-docker-compose)
-3. [Argus for Mac](#jarvis-for-mac)
-4. [Connect real accounts](#connect-real-accounts)
-5. [Environment variables](#environment-variables)
-6. [Architecture](#architecture)
-7. [Adding a connector](#adding-a-connector)
-8. [Tests and checks](#tests-and-checks)
-9. [Deploying](#deploying)
-10. [Privacy and data handling](#privacy-and-data-handling)
-11. [What has and has not been verified](#what-has-and-has-not-been-verified)
+3. [Argus for Mac](#argus-for-mac)
+4. [Argus on your phone](#argus-on-your-phone)
+5. [Connect real accounts](#connect-real-accounts)
+6. [Environment variables](#environment-variables)
+7. [Architecture](#architecture)
+8. [Adding a connector](#adding-a-connector)
+9. [Tests and checks](#tests-and-checks)
+10. [Deploying](#deploying)
+11. [Privacy and data handling](#privacy-and-data-handling)
+12. [What has and has not been verified](#what-has-and-has-not-been-verified)
 
 ## Try it in demo mode
 
@@ -126,6 +128,27 @@ when Chrome asks. Other browsers work for everything else.
   checking every five minutes. For WhatsApp and SMS, deploy Argus on a server
   ([Deploying](#deploying)).
 
+## Argus on your phone
+
+Argus is also a phone app you install from the browser, with no app store: it opens from its own icon,
+full screen, and works by touch and voice like the desktop.
+
+1. Open Argus's HTTPS address on the phone and sign in.
+2. **iPhone:** in Safari tap Share, then **Add to Home Screen**. **Android:** in Chrome open the
+   menu (⋮) and choose **Install app** (Settings → Argus on your phone has an **Install Argus**
+   button where the browser offers it).
+3. Open Argus from the new icon. An app on the home screen does not share the browser's sign-in, so
+   ask for a sign-in email and type the six-digit code from it: the link in the same email opens
+   the browser instead.
+
+The phone keeps nothing of yours. Pages, messages and plans always come from your Argus server; the
+app stores only its own code, icons and a page that says when Argus cannot be reached. Signing out,
+or Settings → Devices, ends the phone's access.
+
+A phone needs to reach Argus over **HTTPS**: browsers install only from a secure address. Argus
+deployed on a server ([Deploying](#deploying)) is reachable at once. The Mac app listens on the Mac
+itself only, so a phone cannot reach it on its own.
+
 To build it yourself on a Mac with Xcode's command line tools, Node.js 22 and
 [uv](https://docs.astral.sh/uv/): `packaging/macos/build.sh 0.1.0`, then
 `packaging/macos/smoke-test.sh dist/macos/Argus-0.1.0-*.dmg` to try the result. The
@@ -134,7 +157,8 @@ To build it yourself on a Mac with Xcode's command line tools, Node.js 22 and
 ## Connect real accounts
 
 Set `DEMO_MODE=false`, `OWNER_EMAIL` (the only address that can sign in), `OWNER_NAME` and
-`OWNER_TIMEZONE`. Sign-in is by one-time email link: set `SMTP_URL` and `MAIL_FROM`. With no
+`OWNER_TIMEZONE`. Sign-in is by one-time email link, with a six-digit code in the same email for the app on a
+phone's home screen: set `SMTP_URL` and `MAIL_FROM`. With no
 `SMTP_URL` and `ENV=dev`, the link is written to the API log instead.
 
 With a mail server set, Argus also welcomes you by email once, soon after your account is created

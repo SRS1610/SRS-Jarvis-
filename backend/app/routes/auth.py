@@ -77,6 +77,23 @@ def verify(body: TokenIn, request: Request, response: Response, db: Session = De
     return {"authenticated": True, "owner": owner_dict(owner), "csrf_token": security.csrf_token(sess)}
 
 
+class CodeIn(BaseModel):
+    code: str = Field(pattern=r"^\s*\d{6}\s*$")
+
+
+@router.post("/auth/verify-code")
+def verify_code(body: CodeIn, request: Request, response: Response, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Sign in with the code from the email, where the link cannot be used: an app on a phone's home screen."""
+    security.check_origin(request)
+    owner = security.verify_sign_in_code(db, body.code)
+    if owner is None:
+        raise HTTPException(400, "That code is wrong or has expired. Check the latest email, or ask for a new one.")
+    token, sess = security.create_session(db, owner, request.headers.get("user-agent", ""))
+    db.commit()
+    security.set_cookies(response, token, sess)
+    return {"authenticated": True, "owner": owner_dict(owner), "csrf_token": security.csrf_token(sess)}
+
+
 @router.post("/auth/demo")
 def demo_login(request: Request, response: Response, db: Session = Depends(get_db)) -> dict[str, Any]:
     """DEMO mode only: sign in as the synthetic owner. Disabled (404) everywhere else."""

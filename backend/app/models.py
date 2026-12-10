@@ -150,6 +150,10 @@ class MagicLink(Base):
     id: Mapped[str] = _pk()
     owner_id: Mapped[str] = _owner()
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    # The same sign-in as a six-digit code, for an app on a phone's home screen, which does not share
+    # the browser's cookies and so cannot use the link. Keyed hash only; five wrong tries end it.
+    code_hash: Mapped[str] = mapped_column(String(64), default="")
+    code_tries: Mapped[int] = mapped_column(Integer, default=0)
     expires_at: Mapped[dt.datetime] = mapped_column(UTCDateTime)
     used_at: Mapped[dt.datetime | None] = mapped_column(UTCDateTime, nullable=True)
 

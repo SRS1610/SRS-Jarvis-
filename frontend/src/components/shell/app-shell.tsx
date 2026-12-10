@@ -46,7 +46,7 @@ function MobileBar({ title }: { title: string }) {
   const [open, setOpen] = useState(false);
   const voice = useVoiceToggles();
   return (
-    <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-bg-2 px-3">
+    <header className="flex min-h-12 shrink-0 items-center gap-3 border-b border-line bg-bg-2 px-3 pt-[env(safe-area-inset-top)]">
       <Link href="/" aria-label="Argus, today" className="rounded-full">
         <Mark size={28} />
       </Link>
