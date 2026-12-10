@@ -21,6 +21,7 @@ import { api, ApiError } from "@/lib/api";
 import { duration, keyDate, keyDay } from "@/lib/format";
 import { useArgus } from "@/lib/jarvis";
 import { ENERGY, EnergyScale } from "@/components/jarvis/energy";
+import { Improvements, WeeklyEmail } from "@/components/jarvis/improvements";
 import { keys, useDecideFact, useDeleteFact, useFacts, useFocus, useLogEnergy, useMetrics, useSimple } from "@/lib/queries";
 import type { Fact, MetricDay } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -553,8 +554,10 @@ export function Insights() {
         </>
       )}
 
+      <Improvements />
       <CheckIns />
       <Patterns />
+      <WeeklyEmail />
     </Page>
   );
 }

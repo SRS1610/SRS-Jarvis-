@@ -10,6 +10,7 @@ interface Prefs {
   reduced_motion: boolean;
   avatar_style: string;
   energy_checkin_times: string[];
+  evening_review?: boolean;
   importance_weights: Record<string, number>;
   voice: { muted: boolean; rate: number; hands_free: boolean };
 }
@@ -129,6 +130,20 @@ test.describe("settings", () => {
     const refused = await jarvis.request("POST", "/settings/test-email");
     expect(refused.status).toBe(409);
     expect(refused.body).toMatch(/No mail server is set/);
+  });
+
+  test("the evening review reminder can be turned off, and the weekly email waits for a mail server", async ({ jarvis, page }) => {
+    await jarvis.open("/settings");
+    const reviews = page.getByRole("region", { name: "Reviews and summaries" });
+    const evening = reviews.getByRole("switch", { name: "Evening review reminder" });
+    await expect(evening).toHaveAttribute("aria-checked", "true");
+    await evening.click();
+    await expect(evening).toHaveAttribute("aria-checked", "false");
+    await expect.poll(async () => (await owner(jarvis)).prefs.evening_review).toBe(false);
+    const weekly = reviews.getByRole("switch", { name: "Weekly summary email" });
+    await expect(weekly).toBeDisabled();
+    await expect(weekly).toHaveAttribute("aria-checked", "false");
+    await expect(reviews).toContainText("Needs a mail server");
   });
 
   test("the audit log is intact, readable and can be narrowed to one kind of record", async ({ jarvis, page }) => {

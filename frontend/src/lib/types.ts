@@ -42,6 +42,10 @@ export interface Prefs {
   face_version?: string;
   retention_days?: number;
   weather?: WeatherPlace;
+  /** A reminder at the end of the working day to review it. */
+  evening_review?: boolean;
+  /** The Monday summary by email, when a mail server is set. */
+  weekly_email?: boolean;
 }
 
 // ---- weather ------------------------------------------------------------------------------------
@@ -332,6 +336,38 @@ export interface Review {
   reasons: SlipReason[];
   adherence: number | null;
   submitted: ReviewResult | null;
+  /** The two strongest suggestions from the last two weeks, if any. */
+  improvements?: Improvement[];
+}
+
+/** Something to try, worked out from the daily figures, with the numbers that led to it. */
+export interface Improvement {
+  key: string;
+  area: "meetings" | "focus" | "replies" | "planning" | "balance";
+  title: string;
+  advice: string;
+  evidence: string;
+  link: { href: string; label: string } | null;
+  days: number;
+  /** Set when the owner put it aside; it comes back on this day. */
+  dismissed_until?: string;
+}
+
+export interface ImprovementsResponse {
+  days_observed: number;
+  needed_days: number;
+  window_days: number;
+  improvements: Improvement[];
+  dismissed: number;
+}
+
+export interface WeeklyEmail {
+  subject: string;
+  body: string;
+  to: string;
+  enabled: boolean;
+  mail_configured: boolean;
+  demo: boolean;
 }
 
 export interface ActionPreview {

@@ -178,6 +178,8 @@ class PrefsPatch(BaseModel):
     retention_days: int | None = Field(default=None, ge=1, le=365)
     onboarding_step: int | None = Field(default=None, ge=0, le=5)
     onboarded: bool | None = None
+    evening_review: bool | None = None
+    weekly_email: bool | None = None
     face: Literal["builtin", "photo"] | None = None  # "photo" only once a picture has been saved (PUT /settings/face)
 
     @field_validator("working_days")

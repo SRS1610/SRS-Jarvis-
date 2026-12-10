@@ -4,12 +4,12 @@ from __future__ import annotations
 import datetime as dt
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path
 from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from .. import audit, demo, learning, security
+from .. import audit, demo, improvements, learning, mail, security
 from ..config import get_settings
 from ..db import get_db
 from ..models import AuditLog, FocusSession, LearnedFact, Notification, Owner, utcnow
@@ -96,6 +96,62 @@ def run_learning(owner: Owner = Depends(security.require_owner), db: Session = D
     out = learning.generate_facts(db, owner)
     db.commit()
     return {"facts": [learning.fact_dict(f) for f in out]}
+
+
+# ---------------------------------------------------------------- improvements
+@router.get("/insights/improvements")
+def get_improvements(all: bool = False, owner: Owner = Depends(security.require_owner),  # noqa: A002 - the query name
+                     db: Session = Depends(get_db)) -> dict[str, Any]:
+    """What to try, from the last two weeks of daily figures. Put-aside suggestions only with all=true."""
+    return improvements.suggestions(db, owner, include_dismissed=all)
+
+
+IMPROVEMENT_KEY = r"^[a-z_]{2,32}(\.[a-z_]{2,32})?$"
+
+
+@router.post("/insights/improvements/{key}/dismiss")
+def dismiss_improvement(key: str = Path(pattern=IMPROVEMENT_KEY), owner: Owner = Depends(security.require_owner),
+                        db: Session = Depends(get_db)) -> dict[str, Any]:
+    until = improvements.dismiss(owner, key, local_now(owner).date())
+    audit.record(db, owner.id, "owner", "data", "improvement_dismissed", {"key": key})
+    db.commit()
+    return {"key": key, "dismissed_until": until}
+
+
+@router.post("/insights/improvements/{key}/restore")
+def restore_improvement(key: str = Path(pattern=IMPROVEMENT_KEY), owner: Owner = Depends(security.require_owner),
+                        db: Session = Depends(get_db)) -> dict[str, Any]:
+    kept = improvements.dismissed(owner, local_now(owner).date())
+    kept.pop(key, None)
+    owner.prefs = {**(owner.prefs or {}), "dismissed_improvements": kept}
+    db.commit()
+    return {"key": key, "dismissed_until": None}
+
+
+@router.get("/insights/weekly-email")
+def weekly_email_preview(owner: Owner = Depends(security.require_owner), db: Session = Depends(get_db)) -> dict[str, Any]:
+    """The Monday email as it would be sent now, and whether it will be."""
+    subject, body = improvements.weekly_email(db, owner, get_settings().frontend_url)
+    return {"subject": subject, "body": body, "to": owner.email, "enabled": bool(owner.pref("weekly_email")),
+            "mail_configured": mail.configured(), "demo": get_settings().demo_mode}
+
+
+@router.post("/insights/weekly-email/send")
+def weekly_email_send(owner: Owner = Depends(security.require_owner), db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Send this week's summary to the owner now. Only ever to the owner's own address."""
+    if not mail.configured():
+        raise HTTPException(409, "No mail server is set. Set SMTP_URL, then restart Argus.")
+    if not security.limiter.allow(f"owner:{owner.id}", "weekly-email", 3, window=3600):
+        raise HTTPException(429, "Three summaries in an hour is enough. Try again later.")
+    try:
+        mail.send(owner.email, *improvements.weekly_email(db, owner, get_settings().frontend_url))
+    except mail.MailError as e:
+        audit.record(db, owner.id, "owner", "mail", "weekly_summary_failed", {"reason": str(e)})
+        db.commit()
+        raise HTTPException(502, str(e)) from e
+    audit.record(db, owner.id, "owner", "mail", "weekly_summary_sent", {"asked": True})
+    db.commit()
+    return {"sent": True, "to": owner.email}
 
 
 # -------------------------------------------------------------------- activity

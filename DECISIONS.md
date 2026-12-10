@@ -644,3 +644,22 @@ mailboxes and several WhatsApp numbers, with Outlook left out and "any other (IM
 - **The demo** starts with one account of each kind and no other mailbox, so the owner can try
   adding one; added demo accounts bring a few made-up messages of their own.
 
+**D50. Evening review, what to try, and a weekly email.** The owner asked for all three, shown on
+Insights.
+- **The evening review reminder** is a notice at the end of the working hours, on working days,
+  when something was planned and the day is not reviewed yet. It is never spoken (the day is over),
+  comes once, links to the review on the Plan page, and can be turned off in Settings.
+- **What to try** comes from fixed rules over the nightly daily figures of the last 14 days (meeting
+  time, the longest stretch without meetings, focus minutes, how much of the plan was done, how far
+  tasks ran over their estimate, reply times to important people, replies outside working hours) and
+  the reasons the owner gave in evening reviews. No model writes them: each states the numbers it
+  rests on, and the same figures always give the same advice. Nothing is said before five days with
+  figures. A suggestion changes nothing by itself; the planner still only follows confirmed
+  patterns, and a run-over suggestion disappears once the matching pattern is confirmed. "Not now"
+  puts one aside for 30 days.
+- **The weekly email** goes on Monday at the brief's time to the owner's own address only, through
+  the owner's mail server, and never in demo mode. It holds figures and suggestions only, never a
+  message, a person's name or a meeting title. Without `SMTP_URL` it cannot be turned on; Insights
+  shows a preview either way and can send it now (three times an hour at most). A failed send is
+  recorded in the audit log, not retried until the next week.
+

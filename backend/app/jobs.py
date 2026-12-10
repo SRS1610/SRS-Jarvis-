@@ -1,4 +1,4 @@
-"""Scheduled work: morning brief, energy check-ins, nightly learning, retention, revocation purge, sync and watch renewal.
+"""Scheduled work: morning brief, energy check-ins, evening review, nightly learning, the weekly email, retention, revocation purge, sync and watch renewal.
 
 `tick()` is idempotent and cheap; a scheduler calls it every minute. Each daily job records a JobRun row
 so it runs once per day even with several workers, and catches up after downtime.
@@ -16,10 +16,10 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import audit, learning, mail, planner, sync
+from . import audit, improvements, learning, mail, planner, sync
 from .config import get_settings
 from .db import session_scope
-from .models import Connection, JobRun, Notification, Owner, utcnow
+from .models import Connection, JobRun, Notification, Owner, PlanItem, utcnow
 from .notify import notify
 from .timeutil import local_now, parse_hm
 
@@ -108,6 +108,57 @@ def nightly_learning(db: Session, owner: Owner, now: dt.datetime) -> bool:
     return True
 
 
+def evening_review(db: Session, owner: Owner, now: dt.datetime) -> bool:
+    """At the end of the working day, on working days, a reminder to review it: what got done, why the
+    rest slipped. Only when something was planned and the review is not done yet. Never spoken."""
+    local = local_now(owner, now)
+    end = parse_hm((owner.pref("working_hours") or {}).get("end") or "18:00")
+    if not owner.pref("evening_review") or not owner.pref("onboarded") or not working_day(owner, local):
+        return False
+    if local.time() < end or local.time() >= dt.time(23, 30):
+        return False
+    items = [i for i in db.execute(select(PlanItem).where(PlanItem.owner_id == owner.id, PlanItem.day == local.date())).scalars()
+             if i.kind != "buffer"]
+    plan = planner.latest_plan(db, owner, local.date())
+    if not items or (plan is not None and plan.review) or not _claim(db, owner, "evening_review", local.date()):
+        return False
+    done = sum(1 for i in items if i.status == "done")
+    if done == len(items):
+        body = f"You finished all {planner.count(len(items), 'planned item', 'planned items')}. Have a look at what to keep for tomorrow."
+    else:
+        body = (f"You finished {done} of {planner.count(len(items), 'planned item', 'planned items')}. "
+                "Say why the others slipped and tomorrow's plan takes it into account.")
+    tips = improvements.suggestions(db, owner, now)["improvements"]
+    if tips:
+        body += f" One thing to try: {tips[0]['title'][0].lower()}{tips[0]['title'][1:]}."
+    notify(db, owner, "review", "Time for your evening review", body, now=now, speak=False)
+    db.commit()
+    return True
+
+
+def weekly_summary(db: Session, owner: Owner, now: dt.datetime) -> bool:
+    """On Monday morning, after the brief's time, email the owner last week's figures and what to try.
+    Only with a mail server, never in demo mode, once a week; a failure is logged, not retried."""
+    local = local_now(owner, now)
+    if local.weekday() != 0 or local.time() < parse_hm(owner.pref("brief_time") or "07:00"):
+        return False
+    if get_settings().demo_mode or not mail.configured() or not owner.pref("weekly_email") or not owner.pref("onboarded"):
+        return False
+    if not _claim(db, owner, "weekly_summary", local.date()):
+        return False
+    db.commit()
+    try:
+        mail.send(owner.email, *improvements.weekly_email(db, owner, get_settings().frontend_url, now))
+    except mail.MailError as e:
+        log.warning("weekly summary not sent: %s", e)
+        audit.record(db, owner.id, "system", "mail", "weekly_summary_failed", {"reason": str(e)})
+        db.commit()
+        return False
+    audit.record(db, owner.id, "system", "mail", "weekly_summary_sent", {})
+    db.commit()
+    return True
+
+
 WELCOME_WITHIN = dt.timedelta(days=7)
 
 
@@ -177,7 +228,8 @@ def tick(now: dt.datetime | None = None) -> dict[str, Any]:
         if owner is None:
             return out
         for name, fn in (("welcome_email", welcome_email), ("morning_brief", morning_brief),
-                         ("energy_checkins", energy_checkins), ("nightly_learning", nightly_learning)):
+                         ("energy_checkins", energy_checkins), ("nightly_learning", nightly_learning),
+                         ("evening_review", evening_review), ("weekly_summary", weekly_summary)):
             try:
                 out[name] = fn(db, owner, now)
             except Exception:  # noqa: BLE001 - one failing job must not stop the others

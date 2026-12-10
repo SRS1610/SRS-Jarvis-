@@ -1,4 +1,4 @@
-"""Email through the owner's own mail server (SMTP_URL): sign-in links, the welcome, a test.
+"""Email through the owner's own mail server (SMTP_URL): sign-in links, the welcome, a test, the weekly summary.
 
 Only ever to the owner's address. A message carries what it says and nothing else: no tokens other
 than a sign-in link the owner asked for, and no message content from the inbox.

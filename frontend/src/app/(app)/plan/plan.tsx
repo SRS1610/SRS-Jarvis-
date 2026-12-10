@@ -22,6 +22,7 @@ import { MeterList, StatRow, StatTile } from "@/components/viz/figures";
 import { ApiError } from "@/lib/api";
 import { dueText, duration, longDay, people, time } from "@/lib/format";
 import { useArgus } from "@/lib/jarvis";
+import { ImprovementCard } from "@/components/jarvis/improvements";
 import { useActions, useCompletePlanItem, useFacts, useGeneratePlan, useNotes, usePlan, useReview, useSubmitReview, useTickPriority } from "@/lib/queries";
 import type { Block, Plan, Review, ReviewEntry, SlipReason } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -476,6 +477,7 @@ function DayReview({ now }: { now: number }) {
 
   return (
     <Panel
+      id="review"
       title="End-of-day review"
       aside={total ? <span className="text-xs text-fg-3">{data.done.length} of {total} planned blocks done</span> : null}
     >
@@ -522,6 +524,19 @@ function DayReview({ now }: { now: number }) {
                 <Button size="sm" variant="ghost" className="-ml-3 mt-1" onClick={() => setOpen(true)}>
                   Change the reasons
                 </Button>
+              ) : null}
+              {data.improvements?.length ? (
+                <div className="mt-3">
+                  <h3 className="mb-1.5 text-sm font-medium text-fg">Worth trying, from your last two weeks</h3>
+                  <ul className="grid gap-2 @3xl:grid-cols-2">
+                    {data.improvements.map((i) => (
+                      <ImprovementCard key={i.key} item={i} compact />
+                    ))}
+                  </ul>
+                  <Link href="/insights#improvements" className="mt-2 inline-block text-[0.8125rem] text-accent underline-offset-2 hover:underline">
+                    The numbers behind these are on Insights
+                  </Link>
+                </div>
               ) : null}
             </div>
           ) : editing ? (

@@ -115,6 +115,8 @@ DEFAULT_PREFS: dict[str, Any] = {
     "onboarding_step": 0,
     "onboarded": False,
     "face": "builtin",  # builtin | photo
+    "evening_review": True,  # a reminder at the end of the working day to review it
+    "weekly_email": True,  # the Monday summary, only when a mail server is set
 }
 
 

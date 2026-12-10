@@ -8,6 +8,7 @@ import { CheckInTimes, Priorities, Profile, Schedule } from "@/components/settin
 import { Look, Voice } from "@/components/settings/voice-look";
 import { Email } from "@/components/settings/email";
 import { Face } from "@/components/settings/face";
+import { Reviews } from "@/components/settings/reviews";
 import { Weather } from "@/components/settings/weather";
 
 const SECTIONS = [
@@ -19,6 +20,7 @@ const SECTIONS = [
   { id: "look", label: "Look" },
   { id: "face", label: "Argus's face" },
   { id: "checkins", label: "Check-ins" },
+  { id: "reviews", label: "Reviews" },
   { id: "email", label: "Email" },
   { id: "data", label: "Privacy and data" },
   { id: "devices", label: "Devices" },
@@ -57,6 +59,7 @@ export function Settings() {
             <Look />
             <Face />
             <CheckInTimes />
+            <Reviews />
             <Email />
             <Data />
             <Devices />

@@ -15,7 +15,7 @@ from typing import Any
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from . import actions, learning
+from . import actions, improvements, learning
 from .db import lock_owner
 from .models import ActivityEvent, CalendarEvent, Item, Owner, Plan, PlanItem, Task, utcnow
 from .timeutil import at, day_bounds, fmt_local, iso, local_now
@@ -688,7 +688,8 @@ def review(db: Session, owner: Owner, day: dt.date) -> dict[str, Any]:
     plan = latest_plan(db, owner, day)
     return {"day": day.isoformat(), "done": done, "slipped": open_, "reasons": list(learning.SLIP_REASONS),
             "adherence": round(len(done) / len(items), 2) if items else None,
-            "submitted": plan.review if plan else None}
+            "submitted": plan.review if plan else None,
+            "improvements": improvements.suggestions(db, owner)["improvements"][:2]}
 
 
 def submit_review(db: Session, owner: Owner, day: dt.date, slips: dict[str, str], now: dt.datetime | None = None) -> dict[str, Any]:

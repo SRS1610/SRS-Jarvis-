@@ -162,6 +162,10 @@ test.describe("the day's plan", () => {
     expect(saved?.adjustments.length).toBeGreaterThan(0);
     // The reasons can still be corrected.
     await expect(review.getByRole("button", { name: "Change the reasons" })).toBeVisible();
+    // Two suggestions from the last two weeks follow, without the numbers, which are on Insights.
+    await expect(review.getByRole("heading", { name: "Worth trying, from your last two weeks" })).toBeVisible();
+    await expect(review.getByRole("button", { name: /^Not now: / })).toHaveCount(2);
+    await expect(review.getByRole("link", { name: "The numbers behind these are on Insights" })).toHaveAttribute("href", "/insights#improvements");
   });
 
   test("the plan can be asked for in conversation at any time", async ({ jarvis, page }) => {

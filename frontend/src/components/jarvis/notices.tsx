@@ -1,9 +1,9 @@
 "use client";
 
 // What Argus raised on its own: the morning brief is ready, it found patterns worth a look, an
-// energy check-in is due. A notice stays until the owner deals with it or dismisses it.
+// energy check-in is due, the working day is over and can be reviewed. A notice stays until the owner deals with it or dismisses it.
 
-import { Bell, Lightbulb, Sunrise, X, Zap, type LucideIcon } from "lucide-react";
+import { Bell, Lightbulb, Moon, Sunrise, X, Zap, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,7 @@ import { useDismissNotice, useLogEnergy, useNotifications } from "@/lib/queries"
 import type { Notification } from "@/lib/types";
 import { ENERGY, EnergyScale } from "./energy";
 
-const ICON: Record<string, LucideIcon> = { brief: Sunrise, insights: Lightbulb, energy: Zap };
+const ICON: Record<string, LucideIcon> = { brief: Sunrise, insights: Lightbulb, energy: Zap, review: Moon };
 
 function Notice({ notice }: { notice: Notification }) {
   const tz = useTz();
@@ -72,6 +72,14 @@ function Notice({ notice }: { notice: Notification }) {
           <Button asChild size="sm" variant="outline">
             <Link href="/insights" onClick={done}>
               Review them
+            </Link>
+          </Button>
+        </div>
+      ) : notice.kind === "review" ? (
+        <div className="mt-2.5 pl-[1.625rem]">
+          <Button asChild size="sm" variant="outline">
+            <Link href="/plan#review" onClick={done}>
+              Review the day
             </Link>
           </Button>
         </div>

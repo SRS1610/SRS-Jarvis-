@@ -7,7 +7,7 @@ import { api, setCsrfToken } from "./api";
 import { useArgus } from "./jarvis";
 import type {
   MailStatus,
-  ActionsResponse, AuditRow, CalendarResponse, ChatMessage, ConnectionsResponse, Contact, Fact, ItemDetail, ItemsResponse, Me, Metrics,
+  ActionsResponse, AuditRow, ImprovementsResponse, WeeklyEmail, CalendarResponse, ChatMessage, ConnectionsResponse, Contact, Fact, ItemDetail, ItemsResponse, Me, Metrics,
   Note, Notification, Owner, PendingAction, PlaceMatch, PlanResponse, Prefs, Priority, Review, ReviewResult, SessionRow, SlipReason, Task, Tier,
   VoiceConfig, WeatherResponse, WeatherSource,
 } from "./types";
@@ -35,6 +35,8 @@ export const keys = {
   weather: ["weather"] as const,
   places: (q: string) => ["weather-places", q] as const,
   mail: ["settings-mail"] as const,
+  improvements: (all: boolean) => ["improvements", all] as const,
+  weekly: ["weekly-email"] as const,
 };
 
 /** Everything a confirmed action, a sync or a new plan can change. */
@@ -121,6 +123,30 @@ export function useFacts() {
 export function useMetrics(days = 14) {
   // Changing the range keeps the last charts on screen until the new numbers arrive.
   return useQuery({ queryKey: keys.metrics(days), queryFn: () => api<Metrics>(`/insights/metrics?days=${days}`), placeholderData: (previous) => previous });
+}
+
+/** What to try, from the last two weeks of daily figures. With `all`, the ones put aside too. */
+export function useImprovements(all = false) {
+  return useQuery({ queryKey: keys.improvements(all), queryFn: () => api<ImprovementsResponse>(`/insights/improvements${all ? "?all=true" : ""}`) });
+}
+
+/** Put a suggestion aside for 30 days, or bring it back. */
+export function useSetAside() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ key, restore }: { key: string; restore?: boolean }) =>
+      api<{ key: string; dismissed_until: string | null }>(`/insights/improvements/${encodeURIComponent(key)}/${restore ? "restore" : "dismiss"}`, { method: "POST" }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["improvements"] });
+      void qc.invalidateQueries({ queryKey: keys.review });
+      void qc.invalidateQueries({ queryKey: keys.weekly });
+    },
+  });
+}
+
+/** The Monday email as it would go out now. */
+export function useWeeklyEmail(enabled = true) {
+  return useQuery({ queryKey: keys.weekly, queryFn: () => api<WeeklyEmail>("/insights/weekly-email"), enabled });
 }
 
 export function useConnections() {
@@ -421,6 +447,7 @@ export function useDecideFact() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: keys.facts });
       void qc.invalidateQueries({ queryKey: keys.plan });
+      void qc.invalidateQueries({ queryKey: ["improvements"] }); // a confirmed pattern can settle a suggestion
     },
   });
 }

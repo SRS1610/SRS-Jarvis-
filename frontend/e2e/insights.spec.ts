@@ -136,4 +136,38 @@ test.describe("insights and learning", () => {
     await expect(checkins.getByRole("button", { name: "Start a session" })).toBeVisible();
     expect((await jarvis.api<{ active: boolean }>("GET", "/activity/focus")).active).toBe(false);
   });
+
+  test("what to try: each suggestion shows the numbers behind it, and one put aside can be brought back", async ({ jarvis, page }) => {
+    await jarvis.open("/insights");
+    const section = page.locator("section[aria-labelledby='improvements']");
+    const cards = section.locator(":scope > ul > li");
+    await expect(cards.first()).toBeVisible();
+    const count = await cards.count();
+    expect(count).toBeGreaterThanOrEqual(2);
+    await expect(cards.first()).toContainText("What Argus saw:");
+    const title = (await cards.first().locator("p").nth(1).textContent())!;
+    await cards.first().getByRole("button", { name: `Not now: ${title}` }).click();
+    await expect(jarvis.toast(/^Put aside\. It can come back on /)).toBeVisible();
+    await expect(cards).toHaveCount(count - 1);
+    await section.getByRole("button", { name: "Show 1 put aside" }).click();
+    const aside = cards.filter({ hasText: title });
+    await expect(aside.getByText(/^Put aside until /)).toBeVisible();
+    await aside.getByRole("button", { name: `Bring it back: ${title}` }).click();
+    await expect(jarvis.toast("It is back on the list.")).toBeVisible();
+    await expect(section.getByRole("button", { name: /put aside/ })).toHaveCount(0);
+  });
+
+  test("the weekly email can be read before it is ever sent, and says it holds figures only", async ({ jarvis, page }) => {
+    await jarvis.open("/insights");
+    const weekly = page.locator("section[aria-labelledby='weekly']");
+    await expect(weekly).toContainText("Argus has no mail server");
+    await expect(weekly.getByRole("button", { name: "Send it to me now" })).toHaveCount(0);
+    await weekly.getByRole("button", { name: "Preview" }).click();
+    const dialog = page.getByRole("dialog", { name: /^Your week with Argus: / });
+    await expect(dialog).toContainText("Plan finished:");
+    await expect(dialog).toContainText("What to try next week:");
+    await expect(dialog).toContainText("never what your messages or meetings say");
+    await dialog.getByRole("button", { name: "Close" }).last().click();
+    await expect(dialog).toHaveCount(0);
+  });
 });

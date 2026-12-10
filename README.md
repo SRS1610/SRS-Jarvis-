@@ -8,6 +8,8 @@ sends. Every message, invite reply and calendar change is a card that waits for 
 - **Voice first, text always.** Everything Argus says is also shown as captions and kept as text.
 - **Draft first.** The model can only propose. Sending happens in one place, after your confirmation, and is written to an audit log.
 - **Learning with consent.** Patterns are suggested with their evidence. Only the ones you accept shape a plan.
+- **Looking back.** At the end of the working day Argus reminds you to review it; Insights lists what to
+  try, each with the numbers behind it; and on Monday it can email you last week's figures.
 
 Why things are built the way they are is recorded in [DECISIONS.md](DECISIONS.md).
 
@@ -199,7 +201,7 @@ cannot become a key or a webhook secret.
 | `REDIS_URL` | empty | Enables the worker queue. Empty: the API runs the scheduled jobs itself. Compose sets it. |
 | `MASTER_KEY` | empty | 32 random bytes, base64. Key of the token vault and message encryption. Required in production and by Compose. |
 | `RETENTION_DAYS` | `30` | Message text is deleted after this many days; metadata is kept. Also a setting in the app. |
-| `SMTP_URL`, `MAIL_FROM` | empty, `argus@localhost` | Mail server for sign-in links and the welcome (`smtp://user:pass@host:587` or `smtps://…:465`). |
+| `SMTP_URL`, `MAIL_FROM` | empty, `argus@localhost` | Mail server for sign-in links, the welcome and the Monday summary (`smtp://user:pass@host:587` or `smtps://…:465`). |
 | `SESSION_DAYS` | `14` | How long a sign-in lasts. |
 | `ANTHROPIC_API_KEY` | empty | Claude API key. Empty: the offline stand-in answers. |
 | `LLM_PROVIDER` | `auto` | `auto`, `anthropic` or `scripted` (the offline stand-in). |
@@ -283,6 +285,7 @@ backend/
     executors.py       the only code that sends or changes anything
     planner.py         scoring, scheduling, conflicts, end-of-day review
     learning.py        activity events -> daily features -> suggested patterns
+    improvements.py    what to try, from the daily features; the weekly summary email
     items.py sync.py   the unified inbox, sync and revocation
     vault.py redact.py audit.py security.py
     jobs.py worker.py  scheduled work
