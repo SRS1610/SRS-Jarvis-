@@ -319,7 +319,7 @@ function ReplyQueue({ plan, now }: { plan: Plan; now: number }) {
       )}
       {(plan.reply_waiting ?? 0) > plan.reply_queue.length ? (
         <p className="border-t border-line py-2.5 text-[0.8125rem]">
-          <Link href="/inbox" className="text-accent underline-offset-2 hover:underline">
+          <Link href="/inbox" className="text-accent underline underline-offset-2">
             {plan.reply_waiting! - plan.reply_queue.length} more waiting in the inbox
           </Link>
         </p>
@@ -426,7 +426,7 @@ function Basis({ plan }: { plan: Plan }) {
         ) : (
           <li>
             No learned patterns were used. Only ones you confirm count:{" "}
-            <Link href="/insights" className="font-medium text-accent underline-offset-2 hover:underline">
+            <Link href="/insights" className="font-medium text-accent underline underline-offset-2">
               review what Argus has noticed
             </Link>
             .
@@ -533,7 +533,7 @@ function DayReview({ now }: { now: number }) {
                       <ImprovementCard key={i.key} item={i} compact />
                     ))}
                   </ul>
-                  <Link href="/insights#improvements" className="mt-2 inline-block text-[0.8125rem] text-accent underline-offset-2 hover:underline">
+                  <Link href="/insights#improvements" className="mt-2 inline-block text-[0.8125rem] text-accent underline underline-offset-2">
                     The numbers behind these are on Insights
                   </Link>
                 </div>

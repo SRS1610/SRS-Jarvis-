@@ -36,7 +36,7 @@ export function Reviews() {
       />
       <p className="text-[0.8125rem] text-fg-3">
         The suggestions in both are on the{" "}
-        <Link href="/insights#improvements" className="text-accent underline-offset-2 hover:underline">
+        <Link href="/insights#improvements" className="text-accent underline underline-offset-2">
           Insights page
         </Link>
         , with the numbers behind them.
