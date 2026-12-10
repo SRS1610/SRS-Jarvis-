@@ -397,7 +397,7 @@ export function Inbox() {
                       // Always there, with room for two digits: the chips after it stay put when the count arrives.
                       <span
                         aria-hidden={list.isPending || undefined}
-                        className={cn("tabular min-w-7 rounded-full px-1.5 text-center text-[0.6875rem] leading-[1.125rem]", on ? "bg-accent-ink/15" : "bg-panel-2")}
+                        className={cn("tabular min-w-7 rounded-full px-1.5 text-center text-[0.6875rem] leading-[1.125rem]", on ? "ring-1 ring-inset ring-accent-ink/50" : "bg-panel-2")}
                       >
                         {list.isPending ? "\u00a0" : waiting}
                       </span>

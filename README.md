@@ -327,7 +327,7 @@ If the connector needs a new column, change the model and run
 ## Tests and checks
 
 ```bash
-# API: 133 tests. On SQLite 2 are skipped (they need PostgreSQL); CI runs all of them on
+# API: 157 tests. On SQLite 2 are skipped (they need PostgreSQL); CI runs all of them on
 # PostgreSQL 16 + pgvector through the migrations (set TEST_DATABASE_URL to do the same)
 cd backend
 ruff check . && mypy app && pytest
@@ -401,9 +401,9 @@ CI (`.github/workflows/ci.yml`) runs all of the above plus `pip-audit` and `npm 
 
 Verified while building, in demo mode:
 
-- Every check under [Tests and checks](#tests-and-checks) passes: the API's 133 tests on
-  PostgreSQL 16 with pgvector in CI (131 of them also on SQLite), `ruff`, `mypy` and `pip-audit`; the web
-  app's 78 unit tests, type check and lint; and the 122 end-to-end tests (111 in a desktop window,
+- Every check under [Tests and checks](#tests-and-checks) passes: the API's 157 tests on
+  PostgreSQL 16 with pgvector in CI (155 of them also on SQLite), `ruff`, `mypy` and `pip-audit`; the web
+  app's 78 unit tests, type check and lint; and the 126 end-to-end tests (115 in a desktop window,
   11 on an emulated phone).
 - The whole stack under Docker Compose: six containers, PostgreSQL 16 with pgvector, the Alembic
   migrations, the worker and the scheduler, built from this repository's files. The build machine
@@ -423,10 +423,13 @@ Verified while building, in demo mode:
 
 Not verified:
 
-- Live calls to Google, Meta, Twilio, Anthropic, ElevenLabs, OpenAI and Deepgram: no provider
-  accounts were available while building. Those paths are written against the providers'
-  documented APIs and tested with recorded payloads and fakes. Expect to adjust details on first
-  contact with real accounts.
+- Live calls to Google, Meta, Twilio, Anthropic, ElevenLabs, OpenAI, Deepgram and Open-Meteo: none
+  of them was called while building (there were no provider accounts, and Open-Meteo was not
+  tried). Those paths are written against the providers' documented APIs and tested with recorded
+  payloads and fakes. Expect to adjust details on first contact with real accounts.
+- WhatsApp calls in particular: Meta's calling documentation could not be opened from the build
+  machine, so the calls webhook follows its documented payload as remembered, not as rechecked
+  (D45). The field names are the first thing to check with a real number.
 - The living portrait's frame rate on a real graphics chip. Every machine used here drew in
   software, where the living portrait reached 9 to 10 frames a second; that is why such machines
   get the simple portrait. On a real chip the avatar measures itself and draws fewer pixels, or
