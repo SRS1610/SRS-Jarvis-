@@ -15,6 +15,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from .. import audit, security, vault
+from ..actions import _rowcount
 from ..db import get_db
 from ..models import Owner, OwnerFile, uid
 from .auth import owner_dict
@@ -86,7 +87,7 @@ def get_face(owner: Owner = Depends(security.require_owner), db: Session = Depen
 
 @router.delete("/settings/face")
 def delete_face(owner: Owner = Depends(security.require_owner), db: Session = Depends(get_db)) -> dict[str, Any]:
-    gone = db.execute(delete(OwnerFile).where(OwnerFile.owner_id == owner.id, OwnerFile.kind == KIND)).rowcount
+    gone = _rowcount(db.execute(delete(OwnerFile).where(OwnerFile.owner_id == owner.id, OwnerFile.kind == KIND)))
     prefs = {k: v for k, v in (owner.prefs or {}).items() if k != "face_version"}
     owner.prefs = {**prefs, "face": "builtin"}
     if gone:
