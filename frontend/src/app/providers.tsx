@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { Toasts } from "@/components/ui/toasts";
 import { ApiError } from "@/lib/api";
+import { keepFocus } from "@/lib/focus";
 import { onWorkspaceChange } from "@/lib/jarvis";
 import { refreshWorkspace } from "@/lib/queries";
 import { leave } from "@/lib/session";
@@ -31,6 +32,9 @@ export function Providers({ children }: { children: ReactNode }) {
     window.addEventListener("jarvis:signed-out", signedOut);
     return () => window.removeEventListener("jarvis:signed-out", signedOut);
   }, [client]);
+
+  // When a control that holds the focus is removed (a confirmed card's buttons), keep the focus nearby.
+  useEffect(() => keepFocus(), []);
 
   return (
     <QueryClientProvider client={client}>

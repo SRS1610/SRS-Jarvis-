@@ -390,7 +390,7 @@ function FactCard({ fact }: { fact: Fact }) {
         <Button size="sm" variant="ghost" className="ml-auto" disabled={busy} onClick={() => setAsking(true)}>
           <Trash2 size={13} aria-hidden />
           Delete
-          <span className="sr-only">: {fact.statement}</span>
+          <span className="sr-only">this pattern: {fact.statement}</span>
         </Button>
       </div>
       {editing ? <EditFact fact={fact} onClose={() => setEditing(false)} /> : null}

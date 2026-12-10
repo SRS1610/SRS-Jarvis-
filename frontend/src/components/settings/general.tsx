@@ -103,9 +103,9 @@ function WorkingDays({ value, onChange }: { value: number[]; onChange: (days: nu
               key={label}
               type="button"
               aria-pressed={on}
-              aria-label={DAY_NAMES[day]}
               aria-disabled={only || undefined}
-              title={only ? "At least one working day is needed" : undefined}
+              // The name is what is shown ("Mon"), so it can be spoken as seen; the title spells it out.
+              title={only ? `${DAY_NAMES[day]}. At least one working day is needed` : DAY_NAMES[day]}
               onClick={() => {
                 if (only) return;
                 onChange(on ? value.filter((d) => d !== day) : [...value, day].sort((a, b) => a - b));

@@ -6,6 +6,7 @@ import * as D from "@radix-ui/react-dialog";
 import { CornerDownLeft, MessageSquare, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useMemo, useState, type KeyboardEvent } from "react";
+import { useFocusReturn } from "@/components/ui/dialog";
 import { useJarvis } from "@/lib/jarvis";
 import { useGeneratePlan, useSaveSettings } from "@/lib/queries";
 import { signOut } from "@/lib/session";
@@ -24,11 +25,12 @@ interface Command {
 export function CommandBar() {
   const open = useJarvis((s) => s.commandOpen);
   const setOpen = useJarvis((s) => s.setCommandOpen);
+  const focusReturn = useFocusReturn();
   return (
     <D.Root open={open} onOpenChange={setOpen}>
       <D.Portal>
         <D.Overlay className="fixed inset-0 z-50 bg-black/65 backdrop-blur-[2px]" />
-        <D.Content aria-describedby={undefined} className="fixed left-1/2 top-[14vh] z-50 w-[min(92vw,36rem)] -translate-x-1/2 overflow-hidden rounded-xl border border-line-strong bg-panel text-fg shadow-2xl animate-in">
+        <D.Content aria-describedby={undefined} {...focusReturn} className="fixed left-1/2 top-[14vh] z-50 w-[min(92vw,36rem)] -translate-x-1/2 overflow-hidden rounded-xl border border-line-strong bg-panel text-fg shadow-2xl animate-in">
           <D.Title className="sr-only">Command bar</D.Title>
           {open ? <Palette close={() => setOpen(false)} /> : null}
         </D.Content>

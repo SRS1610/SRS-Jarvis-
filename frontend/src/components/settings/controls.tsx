@@ -86,16 +86,18 @@ export function CommitInput({ value, onCommit, check, onProblem, ...props }: Com
   const [draft, setDraft] = useState(value);
   const [saved, setSaved] = useState(value);
   if (saved !== value) {
-    // The saved value changed elsewhere (another device, a reset): show it.
+    // The saved value changed (this save landing, another device, a reset): show it, unless
+    // something newer has been typed in the meantime.
     setSaved(value);
-    setDraft(value);
+    if (draft === saved) setDraft(value);
   }
   const commit = () => {
     const next = draft.trim();
     const problem = check ? check(next) : null;
     onProblem?.(problem);
-    if (problem || next === value) return;
-    onCommit(next);
+    if (problem) return;
+    if (next !== draft) setDraft(next);
+    if (next !== value) onCommit(next);
   };
   return (
     <Input
@@ -143,8 +145,10 @@ export function HoursSetting({ legend, hint, value, onCommit, ordered }: HoursPr
   const [saved, setSaved] = useState(value);
   const [problem, setProblem] = useState<string | null>(null);
   if (saved.start !== value.start || saved.end !== value.end) {
+    // Follow the saved value, but keep an edge that has been edited since: leaving one box saves
+    // both, and that save must not wipe what is already being typed in the other.
     setSaved(value);
-    setDraft(value);
+    setDraft({ start: draft.start === saved.start ? value.start : draft.start, end: draft.end === saved.end ? value.end : draft.end });
   }
   const commit = () => {
     const bad = !HM.test(draft.start) || !HM.test(draft.end) ? "Enter both times." : ordered && draft.end <= draft.start ? "The end has to be after the start." : null;
@@ -165,7 +169,10 @@ export function HoursSetting({ legend, hint, value, onCommit, ordered }: HoursPr
         value={draft[edge]}
         aria-describedby={describedBy}
         aria-invalid={problem ? true : undefined}
-        onChange={(e) => setDraft({ ...draft, [edge]: e.target.value })}
+        onChange={(e) => {
+          const typed = e.target.value;
+          setDraft((d) => ({ ...d, [edge]: typed }));
+        }}
         onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === "Enter") commit();
@@ -258,7 +265,7 @@ export function Slider({ label, hint, value, min, max, step, format, onCommit, c
   const [saved, setSaved] = useState(value);
   if (saved !== value) {
     setSaved(value);
-    setDraft(value);
+    if (draft === saved) setDraft(value);
   }
   const commit = () => {
     if (draft !== value) onCommit(draft);

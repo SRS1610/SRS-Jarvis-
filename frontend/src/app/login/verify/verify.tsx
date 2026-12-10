@@ -25,7 +25,10 @@ export function Verify() {
         client.clear();
         router.replace("/");
       })
-      .catch((e: unknown) => setError(e instanceof ApiError ? e.message : "The server could not be reached."));
+      .catch((e: unknown) =>
+        // A link cut short in the email fails the server's format check; to the owner it is simply a link that does not work.
+        setError(!(e instanceof ApiError) ? "The server could not be reached." : e.status === 422 ? "This sign-in link is invalid or has expired." : e.message),
+      );
   }, [token, client, router]);
 
   const problem = token ? error : "This sign-in link is incomplete.";

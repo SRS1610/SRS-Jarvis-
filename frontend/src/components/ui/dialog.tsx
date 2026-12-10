@@ -2,7 +2,8 @@
 
 import * as D from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
+import { anchor, restore, type Anchor } from "@/lib/focus";
 import { cn } from "@/lib/utils";
 
 export const Dialog = D.Root;
@@ -19,12 +20,33 @@ interface ContentProps {
   hideTitle?: boolean;
 }
 
+/**
+ * Radix hands the focus back to its own Trigger only. Most dialogs here are opened from code (a
+ * card's Confirm, a calendar entry, the / key), so remember what had the focus and give it back.
+ * If that control is gone by then, the nearest card or section that is still there gets it.
+ */
+export function useFocusReturn() {
+  const opener = useRef<Anchor | null>(null);
+  return {
+    onOpenAutoFocus: () => {
+      opener.current = anchor(document.activeElement);
+    },
+    onCloseAutoFocus: (e: Event) => {
+      if (restore(opener.current)) e.preventDefault();
+      opener.current = null;
+    },
+  };
+}
+
 export function DialogContent({ title, description, children, className, sheet, hideTitle }: ContentProps) {
+  const focusReturn = useFocusReturn();
   return (
     <D.Portal>
       <D.Overlay className="fixed inset-0 z-50 bg-black/65 backdrop-blur-[2px]" />
       <D.Content
-        aria-describedby={description ? undefined : undefined}
+        // Without a description Radix asks for this to be stated; with one it wires the id itself.
+        {...(description ? {} : { "aria-describedby": undefined })}
+        {...focusReturn}
         className={cn(
           "fixed z-50 flex flex-col border border-line bg-panel text-fg shadow-2xl animate-in",
           sheet

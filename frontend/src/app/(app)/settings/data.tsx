@@ -248,6 +248,7 @@ const EVENT: Record<string, string> = {
   "data:fact_rejected": "Rejected a learned pattern",
   "data:fact_suggested": "Put a learned pattern back for review",
   "data:fact_deleted": "Deleted a learned pattern",
+  "data:demo_reset": "Reset the demo",
 };
 
 const PROVIDER: Record<string, string> = { google: "Google", whatsapp: "WhatsApp Business", twilio_sms: "SMS (Twilio)" };
@@ -326,7 +327,8 @@ export function AuditLog() {
           <Skeleton className="h-40" />
         </div>
       ) : shown.length ? (
-        <div className="mt-3 overflow-x-auto">
+        // On a narrow screen the table scrolls sideways; it holds nothing focusable, so the scroller itself takes focus.
+        <div className="mt-3 overflow-x-auto" tabIndex={0} role="region" aria-label="Audit log records">
           <table className="w-full min-w-[34rem] border-collapse text-left text-[0.8125rem]">
             <caption className="sr-only">Audit log, most recent first</caption>
             <thead>
@@ -364,7 +366,8 @@ export function AuditLog() {
           </table>
         </div>
       ) : (
-        <p className="px-4 py-6 text-sm text-fg-3">No records of this kind yet.</p>
+        // Only the latest records are loaded, so "none" is only claimed when all of them are on screen.
+        <p className="px-4 py-6 text-sm text-fg-3">{rows.length >= limit ? `None of this kind among the latest ${rows.length} records.` : "No records of this kind yet."}</p>
       )}
       {rows.length >= limit && limit < 500 ? (
         <div className="border-t border-line px-4 py-3">
@@ -372,6 +375,8 @@ export function AuditLog() {
             Show older records
           </Button>
         </div>
+      ) : rows.length >= 500 ? (
+        <p className="border-t border-line px-4 py-3 text-[0.8125rem] text-fg-3">These are the latest 500 records. The export under Privacy and data holds the whole log.</p>
       ) : (
         <div className="h-2" />
       )}

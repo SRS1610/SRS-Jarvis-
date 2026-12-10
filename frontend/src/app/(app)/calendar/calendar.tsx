@@ -21,11 +21,16 @@ import type { Attendee, Block, CalendarEvent, Conflict } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const HOUR = 56; // pixels per hour
+/** Every entry is a button or a link, so none is drawn smaller than a 24 px target (WCAG 2.5.8). */
+const MIN_HEIGHT = 24;
+/** The minutes that height stands for, plus the 2 px gap under each entry. A shorter entry is laid out as this long. */
+const MIN_MINUTES = Math.ceil(((MIN_HEIGHT + 2) / HOUR) * 60);
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 const weekdayOf = (key: string) => (new Date(`${key}T00:00:00Z`).getUTCDay() + 6) % 7; // Monday = 0
 const noon = (key: string) => new Date(`${key}T12:00:00Z`);
 const dayNumber = (key: string) => Number(key.slice(8));
+const monthName = (key: string) => new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: "UTC" }).format(noon(key));
 
 function rangeLabel(first: string, last: string): string {
   const month = (key: string, year = false) => new Intl.DateTimeFormat("en-GB", { month: "long", ...(year ? { year: "numeric" } : {}), timeZone: "UTC" }).format(noon(key));
@@ -90,7 +95,6 @@ function EventChip({ entry, height, dayLabel, onOpen }: { entry: Placed; height:
       type="button"
       onClick={() => onOpen(ev)}
       aria-haspopup="dialog"
-      aria-label={`${ev.title}, ${dayLabel}, ${span}${ev.location ? `, ${ev.location}` : ""}${ev.conflict ? ", clashes with another event" : ""}${declined ? ", declined" : ""}${unanswered ? ", you have not answered" : ""}`}
       className={cn(
         "relative z-[1] flex h-full w-full flex-col overflow-hidden rounded-md border bg-panel-2 px-1.5 text-left hover:brightness-125",
         tight ? "justify-center" : "py-1",
@@ -104,10 +108,18 @@ function EventChip({ entry, height, dayLabel, onOpen }: { entry: Placed; height:
         <span className={cn("min-w-0", tight || height < 62 ? "truncate" : "line-clamp-2")}>{ev.title}</span>
       </span>
       {height >= 46 && entry.cols === 1 ? (
-        <span className="mt-0.5 truncate text-[0.6875rem] text-fg-2 tabular">
+        <span aria-hidden className="mt-0.5 truncate text-[0.6875rem] text-fg-2 tabular">
           {time(ev.start, tz)}–{time(ev.end, tz)}
         </span>
       ) : null}
+      {/* The name a screen reader hears starts with the title that is shown, then says the rest in words. */}
+      <span className="sr-only">
+        on {dayLabel}, {span}
+        {ev.location ? `, ${ev.location}` : ""}
+        {ev.conflict ? ", clashes with another event" : ""}
+        {declined ? ", declined" : ""}
+        {unanswered ? ", you have not answered" : ""}
+      </span>
     </button>
   );
 }
@@ -123,7 +135,6 @@ function BlockChip({ entry, height, dayLabel }: { entry: Placed; height: number;
   return (
     <Link
       href="/plan"
-      aria-label={`Planned ${kind.toLowerCase()} block: ${b.title}, ${dayLabel}, ${time(b.start, tz)} to ${time(b.end, tz)}${done ? ", done" : ""}`}
       className={cn(
         "flex h-full w-full overflow-hidden rounded-md border border-dashed border-line-strong border-l-[3px] bg-bg/70 px-1.5 hover:bg-accent-soft",
         tight ? "items-center gap-1.5" : "flex-col py-1",
@@ -132,7 +143,12 @@ function BlockChip({ entry, height, dayLabel }: { entry: Placed; height: number;
       )}
     >
       <span className="shrink-0 font-mono text-[0.625rem] uppercase leading-none tracking-wider text-fg-3">{kind}</span>
+      <span className="sr-only">block:</span>
       <span className={cn("truncate text-fg-2", tight ? "text-[0.6875rem] leading-none" : "mt-0.5 text-[0.75rem] leading-tight", done && "line-through")}>{b.title}</span>
+      <span className="sr-only">
+        planned for {dayLabel}, {time(b.start, tz)} to {time(b.end, tz)}
+        {done ? ", done" : ""}
+      </span>
     </Link>
   );
 }
@@ -165,12 +181,12 @@ function Grid({ days, today, selected, events, blocks, now, from, to, onOpen, da
       .map((e) => {
         const start = minuteOfDay(e.start, tz);
         const end = dayKey(e.end, tz) === key ? minuteOfDay(e.end, tz) : 24 * 60;
-        return { id: e.id, title: e.title, start, end: Math.max(end, start + 15), event: e };
+        return { id: e.id, title: e.title, start, end: Math.max(end, start + MIN_MINUTES), event: e };
       });
     if (key === today) {
       for (const [i, b] of blocks.entries()) {
         const start = minuteOfDay(b.start, tz);
-        entries.push({ id: `block-${i}`, title: b.title, start, end: Math.max(minuteOfDay(b.end, tz), start + 10), block: b });
+        entries.push({ id: `block-${i}`, title: b.title, start, end: Math.max(minuteOfDay(b.end, tz), start + MIN_MINUTES), block: b });
       }
     }
     return { key, placed: place(entries), whole: allDay.filter((e) => dayKey(e.start, tz) <= key && key < dayKey(e.end, tz)) };
@@ -184,12 +200,17 @@ function Grid({ days, today, selected, events, blocks, now, from, to, onOpen, da
         const isToday = key === today;
         return (
           <div key={key} className={cn("sticky top-0 z-20 border-b border-l border-line bg-panel px-2 py-2", key === selected && !single && "bg-panel-2")}>
-            <Link href={dayHref(key)} replace scroll={false} className="group inline-flex items-center gap-2 rounded" aria-label={`${longDay(noon(key).toISOString(), "UTC")}${isToday ? ", today" : ""}: open the day`}>
+            <Link href={dayHref(key)} replace scroll={false} className="group inline-flex items-center gap-2 rounded">
               <span className="font-mono text-[0.6875rem] uppercase tracking-wider text-fg-3 group-hover:text-fg">{DAY_NAMES[weekdayOf(key)]}</span>
               <span className={cn("inline-flex h-7 min-w-7 items-center justify-center rounded-full px-1 text-sm font-semibold tabular", isToday ? "bg-accent text-accent-ink" : "text-fg")}>{dayNumber(key)}</span>
+              {/* What is shown ("Thu 10") starts the name; the rest completes it for a screen reader. */}
+              <span className="sr-only">
+                {monthName(key)}
+                {isToday ? ", today" : ""}: open the day
+              </span>
             </Link>
             {whole.map((e) => (
-              <button key={e.id} type="button" onClick={() => onOpen(e)} aria-haspopup="dialog" className="mt-1 block w-full truncate rounded border border-line bg-panel-2 px-1.5 py-0.5 text-left text-[0.75rem] text-fg">
+              <button key={e.id} type="button" onClick={() => onOpen(e)} aria-haspopup="dialog" className="mt-1 block min-h-6 w-full truncate rounded border border-line bg-panel-2 px-1.5 py-0.5 text-left text-[0.75rem] text-fg">
                 <span className="sr-only">All day: </span>
                 {e.title}
               </button>
@@ -221,7 +242,7 @@ function Grid({ days, today, selected, events, blocks, now, from, to, onOpen, da
             <ul>
               {placed.map((p) => {
                 const top = y(p.start);
-                const h = Math.max(y(p.end) - top - 2, p.event ? 20 : 16);
+                const h = Math.max(y(p.end) - top - 2, MIN_HEIGHT);
                 // Side by side where there is room. In a narrow week column, overlapping entries
                 // are layered instead, each one indented, so their titles stay readable.
                 const layered = !single && p.cols > 1;
