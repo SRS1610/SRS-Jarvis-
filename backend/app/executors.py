@@ -10,11 +10,11 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .actions import ActionError, connection_for
+from .actions import ActionError, connection_for, sending_connection
 from .config import get_settings
 from .connectors.base import secrets_of
 from .items import NormalizedEvent, NormalizedItem, ingest_items, upsert_events
-from .models import CalendarEvent, Item, Owner, PendingAction, uid
+from .models import CalendarEvent, Connection, Item, Owner, PendingAction, uid
 from .timeutil import parse_iso
 
 
@@ -35,19 +35,20 @@ def _reply_context(db: Session, owner: Owner, p: dict[str, Any]) -> Item | None:
 
 
 # ------------------------------------------------------------------ demo sandbox
-def _demo_message(source: str):
+def _demo_message(source: str, type_: str):
     def run(db: Session, owner: Owner, p: dict[str, Any], now: dt.datetime) -> dict[str, Any]:
         src = _reply_context(db, owner, p)
+        conn = sending_connection(db, owner, type_, p)
         to = p["to"] if isinstance(p["to"], list) else [p["to"]]
         t = p.get("template")
         body = p.get("body") or (f"[template: {t['name']}]" if t else "")
         ext = f"demo-out-{uid()}"
-        ingest_items(db, owner, None, [NormalizedItem(
+        ingest_items(db, owner, conn, [NormalizedItem(
             source=source, external_id=ext, thread_id=src.thread_id if src else f"{source}:{to[0]}",
             sender=owner.email, sender_name=owner.name, recipients=to, received_at=now,
             subject=p.get("subject", ""), body=body, direction="out",
         )], now=now)
-        return {"message_id": ext, "delivered_to": to}
+        return {"message_id": ext, "delivered_to": to, **({"from": conn.account_label} if conn else {})}
 
     return run
 
@@ -77,37 +78,59 @@ def _demo_decline(db: Session, owner: Owner, p: dict[str, Any], now: dt.datetime
 
 
 _DEMO = {
-    "send_email": _demo_message("gmail"), "send_whatsapp": _demo_message("whatsapp"), "send_sms": _demo_message("sms"),
+    "send_email": _demo_message("gmail", "send_email"), "send_whatsapp": _demo_message("whatsapp", "send_whatsapp"),
+    "send_sms": _demo_message("sms", "send_sms"),
     "create_event": _demo_create, "move_event": _demo_move, "decline_event": _demo_decline,
 }
 
 
 # ------------------------------------------------------------------------- live
-def _google(db: Session, owner: Owner):
+def _google(db: Session, owner: Owner, conn: Connection | None = None):
+    """A Google client for this account, or for the first Google account connected."""
     from .connectors.google import GoogleClient
 
-    conn = connection_for(db, owner, "google")
+    conn = conn if conn is not None and conn.status == "connected" else connection_for(db, owner, "google")
     if conn is None:
         raise ActionError("not_connected", "Google is not connected.")
     return GoogleClient(db, conn)
 
 
+def _sender(db: Session, owner: Owner, type_: str, p: dict[str, Any]) -> Connection:
+    conn = sending_connection(db, owner, type_, p)
+    if conn is None:
+        what = {"send_email": "Email", "send_whatsapp": "WhatsApp Business", "send_sms": "SMS"}[type_]
+        raise ActionError("not_connected", "The account this would be sent from is no longer connected."
+                          if p.get("from_account") else f"{what} is not connected.")
+    return conn
+
+
 def _send_email(db: Session, owner: Owner, p: dict[str, Any], now: dt.datetime) -> dict[str, Any]:
     src = _reply_context(db, owner, p)
     mid = next((label[4:] for label in (src.labels if src else []) if label.startswith("mid:")), None)
-    res = _google(db, owner).send_email(
+    conn = _sender(db, owner, "send_email", p)
+    if conn.provider == "imap":
+        from .connectors.imap import ImapClient
+
+        sent = ImapClient(secrets_of(conn)).send(p["to"], p["subject"], p["body"], p.get("cc"), in_reply_to=mid)
+        address = conn.account_label
+        ingest_items(db, owner, conn, [NormalizedItem(
+            source="gmail", external_id=f"imap-out:{sent}", thread_id=src.thread_id if src else f"imap:{sent}",
+            sender=address, sender_name=owner.name, recipients=[*p["to"], *p.get("cc", [])], received_at=now,
+            subject=p["subject"], body=p["body"], direction="out", labels=[f"mid:{sent}"],
+        )], now=now)
+        return {"message_id": sent, "delivered_to": p["to"], "from": address}
+    res = _google(db, owner, conn).send_email(
         p["to"], p["subject"], p["body"], p.get("cc"),
-        thread_id=src.thread_id if src and src.source == "gmail" else None, in_reply_to=mid,
+        thread_id=src.thread_id if src and src.source == "gmail" and src.connection_id == conn.id else None,
+        in_reply_to=mid,
     )
-    return {"message_id": res.get("id"), "delivered_to": p["to"]}
+    return {"message_id": res.get("id"), "delivered_to": p["to"], **({"from": conn.account_label} if conn.account_label else {})}
 
 
 def _send_whatsapp(db: Session, owner: Owner, p: dict[str, Any], now: dt.datetime) -> dict[str, Any]:
     from .connectors.whatsapp import WhatsAppClient
 
-    conn = connection_for(db, owner, "whatsapp")
-    if conn is None:
-        raise ActionError("not_connected", "WhatsApp Business is not connected.")
+    conn = _sender(db, owner, "send_whatsapp", p)
     client = WhatsAppClient(secrets_of(conn))
     if p.get("template"):
         t = p["template"]
@@ -125,9 +148,7 @@ def _send_whatsapp(db: Session, owner: Owner, p: dict[str, Any], now: dt.datetim
 def _send_sms(db: Session, owner: Owner, p: dict[str, Any], now: dt.datetime) -> dict[str, Any]:
     from .connectors.twilio_sms import TwilioClient
 
-    conn = connection_for(db, owner, "twilio_sms")
-    if conn is None:
-        raise ActionError("not_connected", "Twilio SMS is not connected.")
+    conn = _sender(db, owner, "send_sms", p)
     res = TwilioClient(secrets_of(conn)).send_sms(p["to"], p["body"])
     mid = res.get("sid") or f"sms-out-{uid()}"
     ingest_items(db, owner, conn, [NormalizedItem(
@@ -140,10 +161,11 @@ def _send_sms(db: Session, owner: Owner, p: dict[str, Any], now: dt.datetime) ->
 def _create_event(db: Session, owner: Owner, p: dict[str, Any], now: dt.datetime) -> dict[str, Any]:
     from .connectors.google import parse_calendar_event
 
-    raw = _google(db, owner).create_event(p)
+    client = _google(db, owner)
+    raw = client.create_event(p)
     ev = parse_calendar_event(raw, owner.email)
     if ev:
-        upsert_events(db, owner, connection_for(db, owner, "google"), [ev])
+        upsert_events(db, owner, client.conn, [ev])
     return {"event_id": raw.get("id")}
 
 
@@ -154,16 +176,21 @@ def _ext(db: Session, event_id: str) -> CalendarEvent:
     return ev
 
 
+def _conn_of(db: Session, ev: CalendarEvent) -> Connection | None:
+    """The Google account whose calendar the event was read from: changes go back to that calendar."""
+    return db.get(Connection, ev.connection_id) if ev.connection_id else None
+
+
 def _move_event(db: Session, owner: Owner, p: dict[str, Any], now: dt.datetime) -> dict[str, Any]:
     ev = _ext(db, p["event_id"])
-    _google(db, owner).move_event(ev.external_id, p["new_start"], p["new_end"])
+    _google(db, owner, _conn_of(db, ev)).move_event(ev.external_id, p["new_start"], p["new_end"])
     ev.start, ev.end = parse_iso(p["new_start"]), parse_iso(p["new_end"])
     return {"event_id": ev.id}
 
 
 def _decline_event(db: Session, owner: Owner, p: dict[str, Any], now: dt.datetime) -> dict[str, Any]:
     ev = _ext(db, p["event_id"])
-    _google(db, owner).decline_event(ev.external_id, p.get("message"))
+    _google(db, owner, _conn_of(db, ev)).decline_event(ev.external_id, p.get("message"))
     ev.response_status = "declined"
     return {"event_id": ev.id}
 

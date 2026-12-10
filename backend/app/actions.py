@@ -44,6 +44,7 @@ class SendEmail(_Strict):
     subject: str = Field(min_length=1, max_length=300)
     body: str = Field(min_length=1, max_length=20000)
     in_reply_to_item_id: str | None = None
+    from_account: str | None = Field(default=None, max_length=32)  # a connection id; default: see sending_connection
 
 
 class WaTemplate(_Strict):
@@ -57,6 +58,7 @@ class SendWhatsApp(_Strict):
     body: str | None = Field(default=None, max_length=4096)
     template: WaTemplate | None = None
     in_reply_to_item_id: str | None = None
+    from_account: str | None = Field(default=None, max_length=32)
 
     @model_validator(mode="after")
     def _one(self):
@@ -144,6 +146,8 @@ def check_state(db: Session, owner: Owner, type_: str, p: dict[str, Any], now: d
             raise ActionError("event_past", "That event has already ended.")
         if type_ == "move_event" and parse_iso(p["new_start"]) <= now:
             raise ActionError("in_past", "The new time is in the past.")
+    if type_ in SENDERS and p.get("from_account") and sending_connection(db, owner, type_, p) is None:
+        raise ActionError("not_connected", "The account this would be sent from is no longer connected.")
     if type_ == "create_event" and parse_iso(p["end"]) <= now:
         raise ActionError("in_past", "That time is in the past.")
     if type_ == "send_whatsapp" and not p.get("template"):
@@ -162,14 +166,23 @@ def check_state(db: Session, owner: Owner, type_: str, p: dict[str, Any], now: d
             )
 
 
+def _from(db: Session, owner: Owner, type_: str, p: dict[str, Any]) -> dict[str, Any]:
+    """Which account a message leaves from, shown only when the owner has more than one that could send it."""
+    if len(connections_for(db, owner, *SENDERS[type_])) < 2:
+        return {}
+    conn = sending_connection(db, owner, type_, p)
+    return {"from": conn.account_label, "from_account": conn.id} if conn else {}
+
+
 def build_preview(db: Session, owner: Owner, type_: str, p: dict[str, Any]) -> dict[str, Any]:
     if type_ == "send_email":
         return {"channel": "email", "title": "Send email", "to": p["to"] + p.get("cc", []),
-                "subject": p["subject"], "body": p["body"]}
+                "subject": p["subject"], "body": p["body"], **_from(db, owner, type_, p)}
     if type_ == "send_whatsapp":
         t = p.get("template") or {}
         body = p.get("body") or f"[template: {t.get('name', '')}] " + ", ".join(t.get("params", []))
-        return {"channel": "whatsapp", "title": "Send WhatsApp message", "to": [p["to"]], "body": body}
+        return {"channel": "whatsapp", "title": "Send WhatsApp message", "to": [p["to"]], "body": body,
+                **_from(db, owner, type_, p)}
     if type_ == "send_sms":
         return {"channel": "sms", "title": "Send SMS", "to": [p["to"]], "body": p["body"]}
     if type_ == "create_event":
@@ -351,9 +364,37 @@ def _safe_error(e: Exception) -> str:
     return re.sub(r"(?i)(bearer|token|key)\s+\S+", r"\1 [redacted]", str(e))[:500] or e.__class__.__name__
 
 
-def connection_for(db: Session, owner: Owner, provider: str) -> Connection | None:
-    return db.execute(
+# Which providers can carry each kind of outgoing message. "imap" mailboxes send through their own SMTP server.
+SENDERS: dict[str, tuple[str, ...]] = {"send_email": ("google", "imap"), "send_whatsapp": ("whatsapp",), "send_sms": ("twilio_sms",)}
+
+
+def connections_for(db: Session, owner: Owner, *providers: str) -> list[Connection]:
+    """The owner's live connections of these kinds, the first one connected first."""
+    return list(db.execute(
         select(Connection).where(
-            Connection.owner_id == owner.id, Connection.provider == provider, Connection.status == "connected"
-        )
-    ).scalar()
+            Connection.owner_id == owner.id, Connection.provider.in_(providers), Connection.status == "connected"
+        ).order_by(Connection.created_at, Connection.id)
+    ).scalars())
+
+
+def connection_for(db: Session, owner: Owner, provider: str) -> Connection | None:
+    """The owner's first live connection of this kind: the account used when nothing says which."""
+    found = connections_for(db, owner, provider)
+    return found[0] if found else None
+
+
+def sending_connection(db: Session, owner: Owner, type_: str, p: dict[str, Any]) -> Connection | None:
+    """The account a message leaves from: the one the owner chose, else the one the message being answered came
+    to, else the first one connected. None when the chosen account is gone or nothing can send it."""
+    kinds = SENDERS[type_]
+    if p.get("from_account"):
+        conn = db.get(Connection, p["from_account"])
+        ok = conn is not None and conn.owner_id == owner.id and conn.status == "connected" and conn.provider in kinds
+        return conn if ok else None
+    src = db.get(Item, p["in_reply_to_item_id"]) if p.get("in_reply_to_item_id") else None
+    if src is not None and src.owner_id == owner.id and src.connection_id:
+        conn = db.get(Connection, src.connection_id)
+        if conn is not None and conn.status == "connected" and conn.provider in kinds:
+            return conn
+    found = connections_for(db, owner, *kinds)
+    return found[0] if found else None

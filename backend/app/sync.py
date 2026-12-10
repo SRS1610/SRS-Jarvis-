@@ -5,7 +5,7 @@ import datetime as dt
 import logging
 from typing import Any
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import and_, delete, or_, select, update
 from sqlalchemy.orm import Session
 
 from . import audit
@@ -17,8 +17,8 @@ from .models import CalendarEvent, Connection, Item, ItemBody, Owner, PendingAct
 from .redact import redact
 
 log = logging.getLogger("jarvis.sync")
-SOURCES = {"google": ["gmail"], "whatsapp": ["whatsapp"], "twilio_sms": ["sms"]}
-CHANNELS = {"google": {"email", "calendar"}, "whatsapp": {"whatsapp"}, "twilio_sms": {"sms"}}
+SOURCES = {"google": ["gmail"], "imap": ["gmail"], "whatsapp": ["whatsapp"], "twilio_sms": ["sms"]}
+CHANNELS = {"google": {"email", "calendar"}, "imap": {"email"}, "whatsapp": {"whatsapp"}, "twilio_sms": {"sms"}}
 PURGE_DEADLINE = dt.timedelta(hours=24)
 
 
@@ -55,6 +55,14 @@ def sync_connection(db: Session, owner: Owner, conn: Connection, now: dt.datetim
             fresh = ingest_items(db, owner, conn, client.sync_gmail(), now=now, new_only=True)
             events = upsert_events(db, owner, conn, client.sync_calendar())
             result.update(items=len(fresh), events=len(events), refined=refine_triage(db, owner, fresh))
+        elif conn.provider == "imap":
+            from .connectors.base import secrets_of
+            from .connectors.imap import ImapClient
+
+            got, state = ImapClient(secrets_of(conn)).sync(dict(conn.sync_state or {}), now)
+            fresh = ingest_items(db, owner, conn, got, now=now, new_only=True)
+            conn.sync_state = state
+            result.update(items=len(fresh), refined=refine_triage(db, owner, fresh))
         # WhatsApp and SMS arrive by webhook; there is nothing to poll.
         conn.last_sync_at, conn.last_error = now, None
     except ConnectorError as e:
@@ -68,20 +76,41 @@ def sync_connection(db: Session, owner: Owner, conn: Connection, now: dt.datetim
 
 
 def purge_connection_data(db: Session, owner: Owner, conn: Connection, now: dt.datetime | None = None) -> dict[str, int]:
-    """Delete everything that was synced through this connection."""
+    """Delete everything that was synced through this connection, and nothing from the owner's other accounts.
+    When it was the last account of its kind, messages that belong to no account (sent in demo mode before
+    accounts were told apart) go too, and so do proposals that could only have been sent through it."""
     now = now or utcnow()
     sources = SOURCES.get(conn.provider, [])
-    item_ids = [i for (i,) in db.execute(select(Item.id).where(Item.owner_id == owner.id, Item.source.in_(sources)))]
+    others = db.execute(select(Connection).where(
+        Connection.owner_id == owner.id, Connection.id != conn.id, Connection.status == "connected",
+        Connection.provider.in_([p for p, src in SOURCES.items() if set(src) & set(sources)]))).scalars().all()
+    mine = Item.connection_id == conn.id
+    if not others:
+        mine = or_(mine, and_(Item.connection_id.is_(None), Item.source.in_(sources)))
+    item_ids = [i for (i,) in db.execute(select(Item.id).where(Item.owner_id == owner.id, mine))]
     counts = {"items": len(item_ids), "events": 0, "actions_cancelled": 0}
+    ours = CalendarEvent.connection_id == conn.id
+    if conn.provider == "google" and not [o for o in others if o.provider == "google"]:
+        ours = or_(ours, CalendarEvent.connection_id.is_(None))
+    event_ids = {e for (e,) in db.execute(select(CalendarEvent.id).where(CalendarEvent.owner_id == owner.id, ours))}
+    channels = CHANNELS.get(conn.provider, set())
+    gone = set(item_ids)
+    for a in db.execute(select(PendingAction).where(
+            PendingAction.owner_id == owner.id, PendingAction.status == "pending")).scalars():
+        if CHANNEL[a.type] not in channels:
+            continue
+        p = a.payload or {}
+        through_this = (p.get("from_account") == conn.id or p.get("in_reply_to_item_id") in gone
+                        or p.get("event_id") in event_ids)
+        sole = not [o for o in others if CHANNEL[a.type] in CHANNELS.get(o.provider, set())]
+        if through_this or sole:
+            a.status, a.decided_at, a.error = "cancelled", now, "Connection revoked"
+            counts["actions_cancelled"] += 1
+    if event_ids:
+        counts["events"] = _rowcount(db.execute(delete(CalendarEvent).where(CalendarEvent.id.in_(event_ids))))
     if item_ids:
         db.execute(delete(ItemBody).where(ItemBody.item_id.in_(item_ids)))
         db.execute(delete(Item).where(Item.id.in_(item_ids)))
-    if conn.provider == "google":
-        counts["events"] = _rowcount(db.execute(delete(CalendarEvent).where(CalendarEvent.owner_id == owner.id)))
-    types = [t for t, ch in CHANNEL.items() if ch in CHANNELS.get(conn.provider, set())]
-    counts["actions_cancelled"] = _rowcount(db.execute(update(PendingAction).where(
-        PendingAction.owner_id == owner.id, PendingAction.status == "pending", PendingAction.type.in_(types))
-        .values(status="cancelled", decided_at=now, error="Connection revoked")))
     conn.purged_at, conn.sync_state = now, {}
     audit.record(db, owner.id, "system", "data", "connection_purged", {"provider": conn.provider, **counts})
     db.flush()

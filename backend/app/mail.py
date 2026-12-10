@@ -45,25 +45,34 @@ def send(to: str, subject: str, body: str) -> None:
     msg["Message-ID"] = make_msgid(domain=(s.mail_from.rsplit("@", 1)[-1] if "@" in s.mail_from else None))
     msg.set_content(body)
     port = u.port or (465 if u.scheme == "smtps" else 587)
+    deliver(msg, u.hostname, port, ssl=u.scheme == "smtps", user=urllib.parse.unquote(u.username or ""),
+            password=urllib.parse.unquote(u.password or ""), sender_hint="Check MAIL_FROM.")
+
+
+def deliver(msg: EmailMessage, host: str, port: int, *, ssl: bool, user: str = "", password: str = "",
+            sender_hint: str = "") -> None:
+    """Hand one message to an SMTP server: TLS from the start (ssl, usually port 465) or STARTTLS (any port but 25).
+    Raises MailError with a reason the owner can act on; the password never appears in it."""
+    to = ", ".join(a for a in (msg.get("To"), msg.get("Cc")) if a)
     try:
-        cls = smtplib.SMTP_SSL if u.scheme == "smtps" else smtplib.SMTP
-        with cls(u.hostname, port, timeout=15) as smtp:
-            if u.scheme == "smtp" and port != 25:
+        cls = smtplib.SMTP_SSL if ssl else smtplib.SMTP
+        with cls(host, port, timeout=15) as smtp:
+            if not ssl and port != 25:
                 smtp.starttls()
-            if u.username:
-                smtp.login(urllib.parse.unquote(u.username), urllib.parse.unquote(u.password or ""))
+            if user:
+                smtp.login(user, password)
             smtp.send_message(msg)
     except smtplib.SMTPAuthenticationError as e:
-        raise MailError(f"The mail server {u.hostname} refused the user name or password.") from e
+        raise MailError(f"The mail server {host} refused the user name or password.") from e
     except smtplib.SMTPRecipientsRefused as e:
-        raise MailError(f"The mail server {u.hostname} refused to deliver to {to}.") from e
+        raise MailError(f"The mail server {host} refused to deliver to {to}.") from e
     except smtplib.SMTPSenderRefused as e:
-        raise MailError(f"The mail server {u.hostname} refused the sender {s.mail_from}. Check MAIL_FROM.") from e
+        raise MailError(f"The mail server {host} refused the sender {msg.get('From')}. {sender_hint}".strip()) from e
     except smtplib.SMTPNotSupportedError as e:
-        raise MailError(f"The mail server {u.hostname} does not offer encryption on port {port}. "
-                        "Use smtps:// with port 465, or port 587.") from e
+        raise MailError(f"The mail server {host} does not offer encryption on port {port}. "
+                        "Use port 465 with TLS, or port 587.") from e
     except (smtplib.SMTPException, OSError) as e:
-        raise MailError(f"Could not reach the mail server {u.hostname} on port {port}.") from e
+        raise MailError(f"Could not reach the mail server {host} on port {port}.") from e
 
 
 def welcome(name: str, email: str) -> tuple[str, str]:

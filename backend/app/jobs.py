@@ -139,12 +139,13 @@ def welcome_email(db: Session, owner: Owner, now: dt.datetime) -> bool:
 def poll_connections(db: Session, owner: Owner, now: dt.datetime) -> int:
     n = 0
     for conn in db.execute(select(Connection).where(Connection.owner_id == owner.id, Connection.status == "connected")).scalars():
-        if (conn.sync_state or {}).get("demo") or conn.provider != "google":
-            continue
+        if (conn.sync_state or {}).get("demo") or conn.provider not in ("google", "imap"):
+            continue  # WhatsApp and SMS arrive by webhook
         if conn.last_sync_at is None or now - conn.last_sync_at >= POLL_EVERY:
             sync.sync_connection(db, owner, conn, now)
             n += 1
-        _renew_watches(db, conn, now)
+        if conn.provider == "google":
+            _renew_watches(db, conn, now)
     return n
 
 
