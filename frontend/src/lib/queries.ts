@@ -7,7 +7,8 @@ import { api, setCsrfToken } from "./api";
 import { useJarvis } from "./jarvis";
 import type {
   ActionsResponse, AuditRow, CalendarResponse, ChatMessage, ConnectionsResponse, Contact, Fact, ItemDetail, ItemsResponse, Me, Metrics,
-  Note, Notification, Owner, PendingAction, PlanResponse, Prefs, Priority, Review, ReviewResult, SessionRow, SlipReason, Task, Tier, VoiceConfig,
+  Note, Notification, Owner, PendingAction, PlaceMatch, PlanResponse, Prefs, Priority, Review, ReviewResult, SessionRow, SlipReason, Task, Tier,
+  VoiceConfig, WeatherResponse, WeatherSource,
 } from "./types";
 
 export const keys = {
@@ -30,11 +31,13 @@ export const keys = {
   messages: ["messages"] as const,
   focus: ["focus"] as const,
   contacts: ["contacts"] as const,
+  weather: ["weather"] as const,
+  places: (q: string) => ["weather-places", q] as const,
 };
 
 /** Everything a confirmed action, a sync or a new plan can change. */
 export function refreshWorkspace(qc: QueryClient): void {
-  for (const key of ["items", "item", "calendar", "plan", "review", "actions", "tasks", "notes", "notifications", "audit", "connections"]) {
+  for (const key of ["items", "item", "calendar", "plan", "review", "actions", "tasks", "notes", "notifications", "audit", "connections", "weather"]) {
     void qc.invalidateQueries({ queryKey: [key] });
   }
 }
@@ -189,6 +192,22 @@ export function useVoiceConfig(enabled = true) {
   return useQuery({ queryKey: keys.voice, queryFn: () => api<VoiceConfig>("/voice/config"), staleTime: 5 * 60_000, enabled });
 }
 
+/** The day's weather at the owner's place. The server keeps each forecast for half an hour. */
+export function useWeather() {
+  return useQuery({ queryKey: keys.weather, queryFn: () => api<WeatherResponse>("/weather"), staleTime: 10 * 60_000, refetchInterval: 30 * 60_000 });
+}
+
+/** Places matching what the owner typed in Settings. */
+export function usePlaces(q: string) {
+  return useQuery({
+    queryKey: keys.places(q),
+    queryFn: () => api<{ places: PlaceMatch[]; source: WeatherSource; error?: string }>(`/weather/places?q=${encodeURIComponent(q)}`),
+    enabled: q.length >= 2,
+    staleTime: 10 * 60_000,
+    placeholderData: (previous) => previous,
+  });
+}
+
 export function useMessages(enabled = true) {
   return useQuery({
     queryKey: keys.messages,
@@ -236,6 +255,7 @@ export function useSaveSettings() {
       // The speech engine follows the owner's choice.
       if (patch.prefs?.voice?.provider) void qc.invalidateQueries({ queryKey: keys.voice });
       if (patch.prefs?.retention_days) refreshWorkspace(qc);
+      if (patch.prefs?.weather) void qc.invalidateQueries({ queryKey: keys.weather });
     },
     // Not saved: show what the server really has.
     onError: () => void qc.invalidateQueries({ queryKey: keys.me }),

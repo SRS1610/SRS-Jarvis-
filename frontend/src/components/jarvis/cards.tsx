@@ -7,10 +7,11 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { useNow, useTz } from "@/components/shell/context";
 import { ago, CHANNEL_LABEL, dayKey, day as dayLabel, duration, time } from "@/lib/format";
-import type { CalendarEvent, Cards, Fact, Item, Plan } from "@/lib/types";
+import type { CalendarEvent, Cards, Fact, Forecast, Item, Plan } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { ActionCard } from "./action-card";
 import { SourceIcon } from "./source";
+import { degrees, WeatherIcon } from "./weather";
 
 const TIER_TONE = { vip: "accent", team: "neutral", other: "neutral" } as const;
 
@@ -18,7 +19,7 @@ export function ItemRow({ item, compact }: { item: Item; compact?: boolean }) {
   const now = useNow(60_000);
   return (
     <Link href={`/inbox?item=${item.id}`} className="group flex items-start gap-3 rounded-md px-2 py-2 hover:bg-accent-soft">
-      <SourceIcon source={item.source} className="mt-0.5" />
+      <SourceIcon source={item.source} labels={item.labels} className="mt-0.5" />
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-2">
           <span className="truncate text-sm font-medium text-fg">{item.sender_name || item.sender}</span>
@@ -73,7 +74,7 @@ function BriefCard({ plan }: { plan: Plan }) {
         ))}
       </ol>
       <p className="text-[0.8125rem] text-fg-2">
-        {plan.reply_queue.length} to reply · {plan.schedule.filter((b) => b.kind === "meeting").length} meetings · {plan.conflicts.length} conflict{plan.conflicts.length === 1 ? "" : "s"}
+        {plan.reply_waiting ?? plan.reply_queue.length} to reply · {plan.schedule.filter((b) => b.kind === "meeting").length} meetings · {plan.conflicts.length} conflict{plan.conflicts.length === 1 ? "" : "s"}
       </p>
       <More href="/plan">Open the plan</More>
     </div>
@@ -98,6 +99,32 @@ function More({ href, children }: { href: string; children: string }) {
   );
 }
 
+/** Morning, afternoon and evening side by side; the spoken answer carries the details. */
+function WeatherCard({ forecast: f }: { forecast: Forecast }) {
+  return (
+    <div className="rounded-lg border border-line bg-bg-2 px-3 py-2">
+      <p className="text-[0.8125rem] text-fg-2">
+        {f.day === "today" ? "Today" : "Tomorrow"} in {f.place} · <span className="tabular">{Math.round(f.low)}–{degrees(f.high, f.unit)}</span>
+      </p>
+      <ul className="mt-2 grid grid-cols-3 gap-2">
+        {f.parts.map((p) => (
+          <li key={p.name} className="flex flex-col gap-0.5">
+            <span className="label">{p.name}</span>
+            <span className="flex items-center gap-1.5 text-[0.8125rem] text-fg">
+              <WeatherIcon code={p.code} day={p.name !== "evening"} size={14} aria-hidden className="shrink-0 text-fg-2" />
+              <span className="tabular">{degrees(p.temp, f.unit)}</span>
+            </span>
+            <span className="text-[0.75rem] leading-snug text-fg-3">
+              {p.label}
+              {p.rain_chance != null && p.rain_chance >= 30 ? `, ${p.rain_chance}% rain` : ""}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 const SHOWN = 4;
 
 /** Renders whatever a tool attached to its result. */
@@ -110,7 +137,9 @@ export function CardView({ cards }: { cards: Cards }) {
           {cards.items.slice(0, SHOWN).map((item) => (
             <ItemRow key={item.id} item={item} compact />
           ))}
-          {cards.items.length > SHOWN ? <More href="/inbox">{`All ${cards.items.length} in the inbox`}</More> : null}
+          {Math.max(cards.total ?? 0, cards.items.length) > SHOWN ? (
+            <More href="/inbox">{`All ${Math.max(cards.total ?? 0, cards.items.length)} in the inbox`}</More>
+          ) : null}
         </div>
       ) : null;
     case "events": {
@@ -161,6 +190,8 @@ export function CardView({ cards }: { cards: Cards }) {
       );
     case "action":
       return <ActionCard action={cards.action} />;
+    case "weather":
+      return <WeatherCard forecast={cards.forecast} />;
     default:
       return null;
   }

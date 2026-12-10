@@ -163,7 +163,7 @@ def item_dict(it: Item) -> dict:
         "received_at": iso(it.received_at), "subject": it.subject, "preview": it.preview,
         "recipients": it.recipients or [], "body_ref": it.body_ref, "urgency_score": it.urgency_score, "needs_reply": it.needs_reply,
         "suggested_action": it.suggested_action, "status": it.status, "important": it.important,
-        "deadline_at": iso(it.deadline_at),
+        "deadline_at": iso(it.deadline_at), "labels": [x for x in (it.labels or []) if x in ("call", "missed")],
     }
 
 

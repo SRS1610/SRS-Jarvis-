@@ -13,8 +13,9 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from . import learning
+from . import learning, weather
 from .connectors.google import READ_SCOPES
+from .connectors.whatsapp import call_length
 from .items import NormalizedEvent, NormalizedItem, ingest_items, upsert_events
 from .models import (
     ActivityEvent,
@@ -143,10 +144,21 @@ def _whatsapp(owner: Owner, now: dt.datetime) -> list[NormalizedItem]:
         return NormalizedItem(source="whatsapp", external_id=f"demo-wa-{ext}", thread_id=f"wa:{who[0]}", sender=who[0],
                               sender_name=who[1], recipients=[], received_at=now - dt.timedelta(minutes=mins_ago), body=body)
 
+    def call(ext: str, number: str, name: str, mins_ago: int, seconds: int = 0) -> NormalizedItem:
+        # As the Calling API reports a call that has ended (see whatsapp._call_item).
+        missed = seconds <= 0
+        return NormalizedItem(source="whatsapp", external_id=f"demo-wa-call-{ext}", thread_id=f"wa:{number}", sender=number,
+                              sender_name=name, recipients=[], received_at=now - dt.timedelta(minutes=mins_ago),
+                              body="Missed WhatsApp call" if missed else f"WhatsApp call, {call_length(seconds)}",
+                              labels=["call", "missed"] if missed else ["call"])
+
     return [
         wa("delivery", MIGUEL, 25, "Morning! Can you confirm the delivery window for Thursday? The warehouse needs to know by end of day."),
         wa("mockups", DANA, 140, "Sent the new onboarding mockups. What do you think of option B?"),
         wa("thanks", MIGUEL, 3000, "Got the paperwork, thanks."),
+        call("miguel", MIGUEL[0], MIGUEL[1], 32),
+        call("unknown", "+15550100555", "", 70),
+        call("dana", DANA[0], DANA[1], 960, seconds=372),
     ]
 
 
@@ -288,6 +300,10 @@ def seed_history(db: Session, owner: Owner, now: dt.datetime | None = None, days
 
 def seed_all(db: Session, owner: Owner, now: dt.datetime | None = None) -> dict[str, int]:
     now = now or utcnow()
+    if weather.place_of(owner) is None:  # the demo shows the weather of the city its time zone is named after
+        start = weather.default_place(owner.timezone)
+        if start:
+            owner.prefs = {**(owner.prefs or {}), "weather": start}
     for provider in PROVIDERS:
         connect(db, owner, provider, now)
     seed_tasks(db, owner, now)

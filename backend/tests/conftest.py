@@ -11,12 +11,13 @@ os.environ.update(ENV="test", DATABASE_URL="sqlite://", DEMO_MODE="false", LLM_P
 for key in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "REDIS_URL", "ELEVENLABS_API_KEY", "OPENAI_API_KEY", "DEEPGRAM_API_KEY"):
     os.environ.pop(key, None)
 
+import httpx  # noqa: E402
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
 from app import db as dbmod  # noqa: E402
-from app import demo, models, security  # noqa: E402
+from app import demo, models, security, weather  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.jarvis import llm  # noqa: E402
 
@@ -43,6 +44,10 @@ def _fresh_database() -> None:
         c.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
 
 
+def _no_network(request: httpx.Request) -> httpx.Response:
+    pytest.fail(f"a test tried to reach {request.url.host}")
+
+
 @pytest.fixture(autouse=True)
 def _fresh(monkeypatch):
     """Every test gets an empty database, default settings and the offline model."""
@@ -51,6 +56,9 @@ def _fresh(monkeypatch):
     monkeypatch.setattr(s, "demo_mode", False)
     llm.set_provider(None)
     security.limiter.reset()
+    # No test reaches the real weather service: one that needs an answer serves a recorded one.
+    weather.forget()
+    monkeypatch.setattr(weather, "_client", lambda: httpx.Client(transport=httpx.MockTransport(_no_network)))
     models.set_clock_offset(dt.timedelta(0))
     yield
     if not PG_URL:

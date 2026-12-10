@@ -15,6 +15,7 @@ import { duration, longDay, time } from "@/lib/format";
 import { STATUS_LABEL, useJarvis } from "@/lib/jarvis";
 import { useActions, usePlan } from "@/lib/queries";
 import { cn } from "@/lib/utils";
+import { WeatherChip } from "./weather";
 
 const DOT = {
   idle: "bg-accent/70",
@@ -122,7 +123,7 @@ function Readouts({ now }: { now: number }) {
   const focus = ahead.filter((b) => b.kind === "deep").reduce((sum, b) => sum + (new Date(b.end).getTime() - Math.max(now, new Date(b.start).getTime())) / 60000, 0);
   return (
     <nav aria-label="Today at a glance" className="absolute left-4 top-16 hidden flex-col gap-2 xl:flex">
-      <Readout label="Need a reply" value={plan.reply_queue.length} href="/inbox" />
+      <Readout label="Need a reply" value={plan.reply_waiting ?? plan.reply_queue.length} href="/inbox" />
       <Readout label="Meetings left" value={ahead.filter((b) => b.kind === "meeting").length} href="/calendar" />
       <Readout label="Focus time left" value={duration(focus)} href="/plan" />
       <Readout label="Waiting for OK" value={pending} onClick={() => setTab("now")} />
@@ -154,12 +155,16 @@ export function Stage({ frame = "stage", bleed, className }: { frame?: FrameMode
       </div>
       <div className="absolute inset-x-4 top-4 flex items-start justify-between gap-3">
         <StatusPill />
-        <div className="flex items-center gap-2 rounded-full border border-line bg-bg/80 px-3.5 py-1 backdrop-blur-sm">
-          {demo ? <Badge tone="warn">Demo data</Badge> : null}
-          <time dateTime={iso} className="font-mono text-[0.75rem] text-fg-2 tabular">
-            <span className="hidden sm:inline">{longDay(iso, owner.timezone)} · </span>
-            <span className="text-fg">{time(iso, owner.timezone)}</span>
-          </time>
+        {/* A column from the top: the weather arriving below the date moves nothing. */}
+        <div className="flex flex-col items-end gap-2">
+          <div className="flex items-center gap-2 rounded-full border border-line bg-bg/80 px-3.5 py-1 backdrop-blur-sm">
+            {demo ? <Badge tone="warn">Demo data</Badge> : null}
+            <time dateTime={iso} className="font-mono text-[0.75rem] text-fg-2 tabular">
+              <span className="hidden sm:inline">{longDay(iso, owner.timezone)} · </span>
+              <span className="text-fg">{time(iso, owner.timezone)}</span>
+            </time>
+          </div>
+          <WeatherChip />
         </div>
       </div>
       <Readouts now={now} />

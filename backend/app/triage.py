@@ -73,6 +73,11 @@ def triage(
     deadline = extract_deadline(text, received_at, tz)
     if direction == "out":
         return {"urgency_score": 0.0, "needs_reply": False, "suggested_action": "none", "deadline_at": None}
+    if "call" in labels:  # a call has no text to read: a missed one asks for a call or a message back
+        missed = "missed" in labels
+        score = 0.15 + 0.3 * TIER_WEIGHT.get(tier, 0.4) + (0.2 if missed else 0.0)
+        return {"urgency_score": round(score, 3), "needs_reply": missed, "suggested_action": "reply" if missed else "none",
+                "deadline_at": None}
 
     score = 0.15 + 0.3 * TIER_WEIGHT.get(tier, 0.4)
     if _URGENT.search(text):

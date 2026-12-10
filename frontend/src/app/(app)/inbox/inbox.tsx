@@ -10,7 +10,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ActionCard } from "@/components/jarvis/action-card";
-import { SourceIcon } from "@/components/jarvis/source";
+import { SourceIcon, callLabel } from "@/components/jarvis/source";
 import { useAsk, useNow, useTz } from "@/components/shell/context";
 import { Page } from "@/components/shell/page";
 import { Badge } from "@/components/ui/badge";
@@ -88,7 +88,7 @@ function Row({ item, href, selected }: { item: Item; href: string; selected: boo
           selected && "bg-accent-soft before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-accent",
         )}
       >
-        <SourceIcon source={item.source} className="mt-0.5" />
+        <SourceIcon source={item.source} labels={item.labels} className="mt-0.5" />
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-2">
             <span className={cn("truncate text-sm text-fg", unread ? "font-semibold" : "font-medium")}>
@@ -205,8 +205,8 @@ function Detail({ id, backHref }: { id: string; backHref: string }) {
         </Button>
 
         <p className="flex items-center gap-2 text-[0.75rem] text-fg-3">
-          <SourceIcon source={item.source} size={14} />
-          <span>{CHANNEL_LABEL[item.source] ?? item.source}</span>
+          <SourceIcon source={item.source} labels={item.labels} size={14} />
+          <span>{callLabel(item.source, item.labels) ?? CHANNEL_LABEL[item.source] ?? item.source}</span>
           <span aria-hidden>·</span>
           <span className="tabular">{dateTime(item.received_at, tz)}</span>
         </p>

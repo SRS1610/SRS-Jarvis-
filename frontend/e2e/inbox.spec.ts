@@ -31,6 +31,19 @@ test.describe("one inbox for every channel", () => {
     await expect(list.getByRole("img", { name: "Email" })).toHaveCount(0);
   });
 
+  test("calls to the WhatsApp number show as calls, a missed one waits for a reply, and Jarvis counts them", async ({ jarvis, page }) => {
+    await jarvis.open("/inbox");
+    const waiting = page.getByRole("list", { name: /^Needs reply, \d+ messages?$/ });
+    const miguel = waiting.getByRole("listitem").filter({ has: page.getByRole("img", { name: "Missed WhatsApp call" }) }).filter({ hasText: "Miguel Torres" });
+    await expect(miguel).toHaveCount(1);
+    await expect(miguel).toContainText("Missed WhatsApp call");
+    await page.getByRole("button", { name: "All", exact: true }).click();
+    await expect(page.getByRole("list", { name: /^All, / }).getByRole("img", { name: "WhatsApp call", exact: true })).toHaveCount(1); // answered
+    await jarvis.open("/");
+    await jarvis.ask("How many people called my WhatsApp number?");
+    await expect(jarvis.log.getByText(/2 people called your WhatsApp Business number today/)).toBeVisible();
+  });
+
   test("it opens on what needs a reply; search finds a sender and says when nothing matches", async ({ jarvis, page }) => {
     await jarvis.open("/inbox");
     const waiting = await jarvis.api<Items>("GET", "/items?filter=needs_reply");

@@ -75,6 +75,10 @@ class Settings(BaseSettings):
     openai_tts_voice: str = "alloy"
     openai_stt_model: str = "gpt-4o-mini-transcribe"
 
+    weather_provider: str = "auto"  # auto (demo in DEMO_MODE, else open-meteo) | open-meteo | demo | off
+    weather_url: str = "https://api.open-meteo.com/v1/forecast"
+    geocoding_url: str = "https://geocoding-api.open-meteo.com/v1/search"
+
     run_scheduler: bool = True  # in-process scheduler when no Redis worker is configured
     trust_proxy: bool = False  # honour X-Forwarded-For (only behind a proxy you control)
     retention_days: int = 30

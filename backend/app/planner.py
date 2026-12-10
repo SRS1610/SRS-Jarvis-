@@ -12,7 +12,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from . import actions, learning
@@ -125,6 +125,13 @@ def _todays_events(db: Session, owner: Owner, day: dt.date) -> list[CalendarEven
     return [e for e in rows if not e.all_day and e.response_status != "declined"]
 
 
+def waiting_count(db: Session, owner: Owner) -> int:
+    """Every message still waiting for a reply. The plan lists only the most urgent ten."""
+    return db.execute(select(func.count(Item.id)).where(
+        Item.owner_id == owner.id, Item.direction == "in", Item.needs_reply.is_(True), Item.status.in_(["new", "read"]),
+    )).scalar_one()
+
+
 def reply_queue(db: Session, owner: Owner, facts: dict[str, dict], now: dt.datetime, limit: int = 10) -> list[dict[str, Any]]:
     rows = db.execute(select(Item).where(
         Item.owner_id == owner.id, Item.direction == "in", Item.needs_reply.is_(True), Item.status.in_(["new", "read"]),
@@ -138,6 +145,7 @@ def reply_queue(db: Session, owner: Owner, facts: dict[str, dict], now: dt.datet
             "contact_tier": it.contact_tier, "subject": it.subject, "preview": it.preview, "received_at": iso(it.received_at),
             "urgency_score": it.urgency_score, "suggested_action": it.suggested_action, "deadline_at": iso(it.deadline_at),
             "waiting_minutes": int(waiting), "typical_reply_minutes": exp,
+            "labels": [x for x in (it.labels or []) if x in ("call", "missed")],
             "overdue": bool(exp and waiting > 2 * exp),
         })
     return out
@@ -464,8 +472,8 @@ def generate_plan(db: Session, owner: Owner, *, now: dt.datetime | None = None, 
     first = _first_action(owner, conflicts, replies, blocks, events, now)
     data = {
         "day": day.isoformat(), "generated_at": iso(now), "trigger": trigger,
-        "priorities": priorities, "schedule": schedule, "reply_queue": replies, "prep": prep, "conflicts": conflicts,
-        "first_action": first,
+        "priorities": priorities, "schedule": schedule, "reply_queue": replies, "reply_waiting": waiting_count(db, owner),
+        "prep": prep, "conflicts": conflicts, "first_action": first,
         "deferred": [{"title": c.title, "task_id": c.task_id, "reason": "No room today within the 85% load limit."} for c in deferred],
         "stats": {
             "meeting_minutes": int(meeting_minutes), "free_minutes": int(free_total), "scheduled_minutes": int(used),
@@ -539,7 +547,8 @@ def spoken_summary(owner: Owner, d: dict[str, Any], now: dt.datetime) -> str:
         parts.append("Nothing is on your task list yet, so I have no priorities to rank.")
     rq = d["reply_queue"]
     if rq:
-        parts.append(f"{len(rq)} message{'s' if len(rq) != 1 else ''} need{'s' if len(rq) == 1 else ''} a reply; "
+        n = max(d.get("reply_waiting", 0), len(rq))
+        parts.append(f"{n} message{'s' if n != 1 else ''} need{'s' if n == 1 else ''} a reply; "
                      f"the most urgent is from {rq[0]['sender_name']}.")
     if d["conflicts"]:
         n = len(d["conflicts"])
@@ -585,6 +594,7 @@ def plan_view(db: Session, owner: Owner, plan: Plan) -> dict[str, Any]:
         waiting = set(db.execute(select(Item.id).where(
             Item.owner_id == owner.id, Item.id.in_(ids), Item.needs_reply.is_(True), Item.status.in_(["new", "read"]))).scalars())
     data["reply_queue"] = [r for r in data.get("reply_queue", []) if r["item_id"] in waiting]
+    data["reply_waiting"] = waiting_count(db, owner)
     for p in data.get("prep", []):
         for n in p.get("notes", []):
             if n.get("item_id") and n["item_id"] not in waiting:

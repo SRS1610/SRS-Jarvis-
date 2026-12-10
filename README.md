@@ -104,7 +104,7 @@ talk to Jarvis without a speech key. Hold Space, or click the microphone, and al
 when Chrome asks. Other browsers work for everything else.
 
 - **Settings:** the Jarvis menu → **Edit Settings…** opens the settings file. It starts in demo
-  mode. To use your own accounts set `DEMO_MODE=false` and the values described under
+  mode, with made-up weather; set `WEATHER_PROVIDER=open-meteo` for the real weather. To use your own accounts set `DEMO_MODE=false` and the values described under
   [Connect real accounts](#connect-real-accounts), save, then choose **Restart Jarvis**. For Google,
   register `http://localhost:3765/api/connections/google/callback` as the redirect URI. Without
   `SMTP_URL`, your sign-in link is written to the log (Jarvis menu → **Show Logs**, `api.log`).
@@ -140,8 +140,9 @@ The providers call Jarvis back, so it needs a public HTTPS address. In the examp
 | **Claude** | An Anthropic API key. | `ANTHROPIC_API_KEY` |
 | **Google** (Gmail + Calendar) | A Google Cloud project with the Gmail API and Calendar API enabled, and an OAuth client of type "Web application" whose redirect URI is `https://jarvis.example.com/api/connections/google/callback`. | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
 | Gmail push (optional) | A Pub/Sub topic with a push subscription to `https://jarvis.example.com/api/webhooks/gmail?token=<GOOGLE_WEBHOOK_TOKEN>`. Without it Jarvis polls every five minutes. | `GOOGLE_PUBSUB_TOPIC`, `GOOGLE_WEBHOOK_TOKEN` |
-| **WhatsApp Business** | A Meta app with the WhatsApp Business Cloud API and a business phone number. Webhook callback `https://jarvis.example.com/api/webhooks/whatsapp`, subscribed to `messages`. | `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`; the access token and phone number ID are entered on the Connections page |
+| **WhatsApp Business** | A Meta app with the WhatsApp Business Cloud API and a business phone number. Webhook callback `https://jarvis.example.com/api/webhooks/whatsapp`, subscribed to `messages`, and to `calls` if you want to see calls (calling must be switched on for the number). | `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`; the access token and phone number ID are entered on the Connections page |
 | **SMS** | A Twilio number whose "a message comes in" webhook is `https://jarvis.example.com/api/webhooks/twilio/sms` (POST). | Account SID, auth token and number are entered on the Connections page |
+| **Weather** (optional) | Nothing: Open-Meteo needs no key. Choose your town in Settings → Weather. Its free service is for non-commercial use; a paid Open-Meteo plan is not supported yet. | `WEATHER_PROVIDER` |
 | **Voice** (optional) | ElevenLabs or OpenAI for speech, Deepgram or OpenAI for transcription. Without keys the browser's own voices and speech recognition are used. | `ELEVENLABS_API_KEY`, `OPENAI_API_KEY`, `DEEPGRAM_API_KEY` |
 
 Then sign in and use the Connections page (or onboarding). Google starts read-only; sending email
@@ -151,6 +152,11 @@ are never shown again.
 
 WhatsApp means the official Business Cloud API for a business number. Reading a personal WhatsApp
 account through unofficial libraries is not supported and will not be.
+
+Calls work the same way. With calling switched on for the business number and the webhook
+subscribed to `calls`, every call that ends appears in the inbox with a phone icon. A missed call waits
+in the reply queue, and "Who called me today?" gets a count and a list. Jarvis does not see calls to
+a personal WhatsApp or to an ordinary phone line, and it cannot place or answer a call.
 
 ## Environment variables
 
@@ -188,6 +194,8 @@ cannot become a key or a webhook secret.
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | empty | OAuth client for Gmail and Calendar. |
 | `GOOGLE_PUBSUB_TOPIC`, `GOOGLE_WEBHOOK_TOKEN` | empty | Gmail and Calendar push. Optional. |
 | `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` | empty | Verify every WhatsApp webhook delivery and the subscription handshake. |
+| `WEATHER_PROVIDER` | `auto` | `open-meteo`, `demo` (made-up weather, offline) or `off`. `auto` is `demo` in demo mode, else `open-meteo`. |
+| `WEATHER_URL`, `GEOCODING_URL` | Open-Meteo's forecast and place search | Where forecasts and town searches are sent. |
 | `TTS_PROVIDER`, `STT_PROVIDER` | `auto` | `auto` picks the best engine that has a key, else the browser. |
 | `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID`, `OPENAI_API_KEY`, `DEEPGRAM_API_KEY` | empty | Speech providers. |
 | `RATE_LIMIT_PER_MINUTE` | `240` | General request limit per client. Sign-in, webhooks and conversation have their own. |
@@ -377,6 +385,10 @@ CI (`.github/workflows/ci.yml`) runs all of the above plus `pip-audit` and `npm 
   models, not sold, and not passed to anyone except the providers above, and to them only to
   answer your own request. If you offer your deployment to other Google users, the OAuth
   verification and that policy become your responsibility.
+- **Weather:** nothing is sent until you choose a town in Settings → Weather. Then Open-Meteo
+  receives the town's position, rounded to about a kilometre, and your time zone, at most every half
+  hour and only while Jarvis is open or asked about the weather. It gets no key, name or address.
+  Searching for a town sends what you type. Settings → Weather turns it off.
 - **WhatsApp** is used through the official Business Cloud API under the WhatsApp Business
   Policy: outside the 24-hour reply window only approved templates can be sent, and nothing is
   sent without your confirmation.

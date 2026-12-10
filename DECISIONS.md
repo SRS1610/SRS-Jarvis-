@@ -155,6 +155,11 @@ in our process next to the database. Details:
   rewrite is rejected unless every number survives.
 - Without an API key (and always in tests) an offline, rule-based provider implements the same
   interface, so DEMO mode runs the real loop, tools, audit and cards with no account.
+- The offline provider answers several requests said in one breath, because that is how the owner
+  dictates ("Tell me my update for the day. Tell me who called. Create a schedule for me."). It
+  answers each sentence, fetches what they need in one step (each tool once), and drops any sentence
+  it has already said. A message that dictates text (a draft, a note) is not split, so its
+  sentences stay together. Claude needs none of this: it reads the whole message anyway.
 
 ## 4. Planning and learning
 
@@ -195,6 +200,40 @@ window: outside it the action must use an approved template, and this is re-chec
 **D20. One connector interface.** A connector normalises provider payloads into `NormalizedItem` /
 `NormalizedEvent`; storage, triage, encryption, search and the inbox are shared. README explains how
 to add one.
+
+**D44. Weather from Open-Meteo, for a town the owner chooses.** The owner asked what the weather
+is like and wants to know whether the day is sunny and bright or gloomy.
+
+- **Open-Meteo** because it needs no account or key, has hourly forecasts and a town search, and
+  takes only coordinates. Its free service is for non-commercial use, which fits one owner; a paid
+  plan (a key and another address) is not wired in yet.
+- **Opt-in.** Nothing is sent until the owner chooses a town in Settings → Weather, from a search,
+  never from the browser's location. Coordinates are rounded to two decimals (about a kilometre)
+  before they are stored or sent, along with the time zone. Turning it off clears the place.
+- **In words, not numbers.** The forecast's weather codes become plain labels (sunny, overcast,
+  light rain) and a feel: sunny or mostly sunny is "bright", overcast or fog is "gloomy". Jarvis
+  says the day's opening, the range, the temperature now, at most two changes through the day, and
+  "Take an umbrella" when rain is likely. It is said straight after the greeting in the update for
+  the day, and shown as a chip on Today and a morning/afternoon/evening card.
+- **Cached and fallible.** A forecast is kept for 30 minutes and a failure for 3, so a slow
+  service is asked at most every few minutes; the update for the day is given without the weather
+  when the service does not answer.
+- **Demo weather is made up** and offline: deterministic for the place and the date, warm in the
+  tropics and seasonal elsewhere, for the town the owner's time zone is named after. Tests never
+  reach the network: the HTTP client is replaced with one that fails the test.
+
+**D45. Calls to the WhatsApp Business number.** The owner asked how many people called their
+WhatsApp number. Only the official Cloud API can see calls, and only to a business number with
+calling switched on, through the `calls` webhook field. Jarvis records a call once it has ended
+(the `terminate` event): ringing calls and calls the business placed are ignored. A call with no
+talking time is a missed call; it waits in the reply queue, because the useful follow-up is a
+message, which Jarvis drafts and the owner confirms as with any other. Calls are searchable
+(`is:call`, `is:missed`) and shown with a phone icon. Calls to a personal WhatsApp or an ordinary
+phone line cannot be seen, and Jarvis neither places nor answers calls. The webhook parsing
+follows Meta's documented payload (`id`, `from`, `event`, `direction`, `timestamp`, `start_time`,
+`duration`) and is tested with a hand-made payload in that shape. Meta's documentation could not
+be opened from the build machine to recheck it, and no real number has sent one, so these field
+names are the first thing to check on a live account.
 
 ## 6. Interface
 

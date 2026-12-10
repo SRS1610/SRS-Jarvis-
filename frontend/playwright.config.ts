@@ -70,6 +70,7 @@ export default defineConfig({
         SMTP_URL: "",
         TRUST_PROXY: "false",
         OTEL_EXPORTER_OTLP_ENDPOINT: "",
+        WEATHER_PROVIDER: "demo",
       },
       reuseExistingServer: false,
       timeout: 60_000,

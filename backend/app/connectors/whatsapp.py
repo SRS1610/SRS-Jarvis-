@@ -23,18 +23,57 @@ def verify_signature(app_secret: str, body: bytes, header: str | None) -> bool:
     return hmac.compare_digest(expected, header[7:])
 
 
+def call_length(seconds: int) -> str:
+    minutes, secs = divmod(max(0, seconds), 60)
+    return f"{minutes} min {secs} s" if minutes else f"{secs} s"
+
+
+def _call_item(call: dict[str, Any], names: dict[Any, str]) -> NormalizedItem | None:
+    """A call to the business number, once it has ended (the `terminate` event of the Calling API).
+
+    Calls the business placed itself, and calls still ringing (`connect`), are not recorded. A call
+    with no talking time was not answered: it is a missed call, and it waits in the reply queue."""
+    if call.get("event") != "terminate" or not call.get("id"):
+        return None
+    if str(call.get("direction", "USER_INITIATED")).upper() == "BUSINESS_INITIATED":
+        return None
+    try:
+        seconds = int(call.get("duration") or 0)
+        when = int(call.get("start_time") or call.get("timestamp") or 0)
+    except (TypeError, ValueError):
+        return None
+    caller = str(call.get("from", "")).lstrip("+")
+    if not caller or not when:
+        return None
+    missed = seconds <= 0
+    return NormalizedItem(
+        source="whatsapp", external_id=str(call["id"]), thread_id=f"wa:+{caller}", sender=f"+{caller}",
+        sender_name=names.get(call.get("from"), "") or names.get(caller, ""),
+        received_at=dt.datetime.fromtimestamp(when, dt.UTC),
+        body="Missed WhatsApp call" if missed else f"WhatsApp call, {call_length(seconds)}",
+        labels=["call", "missed"] if missed else ["call"],
+    )
+
+
 def parse_webhook(payload: dict[str, Any]) -> list[tuple[str, NormalizedItem]]:
-    """Returns (phone_number_id, item) pairs for inbound text-like messages."""
+    """Returns (phone_number_id, item) pairs for inbound messages and for calls that have ended."""
     out: list[tuple[str, NormalizedItem]] = []
     if payload.get("object") != "whatsapp_business_account":
         return out
     for entry in payload.get("entry", []):
         for change in entry.get("changes", []):
             value = change.get("value", {})
-            if change.get("field") != "messages":
+            field = change.get("field")
+            if field not in ("messages", "calls"):
                 continue
             phone_id = (value.get("metadata") or {}).get("phone_number_id", "")
             names = {c.get("wa_id"): (c.get("profile") or {}).get("name", "") for c in value.get("contacts", [])}
+            if field == "calls":
+                for call in value.get("calls", []):
+                    item = _call_item(call, names) if isinstance(call, dict) else None
+                    if item:
+                        out.append((phone_id, item))
+                continue
             for m in value.get("messages", []):
                 kind = m.get("type")
                 if kind == "text":

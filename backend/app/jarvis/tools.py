@@ -12,10 +12,10 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError
-from sqlalchemy import select, text
+from sqlalchemy import String, cast, func, select, text
 from sqlalchemy.orm import Session
 
-from .. import actions, learning, planner
+from .. import actions, learning, planner, weather
 from ..config import get_settings
 from ..items import event_dict, item_dict, read_body
 from ..models import CalendarEvent, Item, LearnedFact, Note, Owner
@@ -53,11 +53,27 @@ TOOL_SPECS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "get_weather",
+        "description": "Get the weather for today or tomorrow at the place the owner chose in Settings: how the day "
+                       "starts and how it changes (for example sunny and bright, partly cloudy, overcast and gloomy, "
+                       "rain), the low and high temperature, the chance of rain in the morning, afternoon and evening, "
+                       "and for today the conditions right now. Call this when the owner asks about the weather, rain, "
+                       "the temperature or what to wear, or before suggesting something outdoors. If no place is set, "
+                       "say that the owner can choose one in Settings under Weather.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"day": {"type": "string", "enum": ["today", "tomorrow"]}},
+            "additionalProperties": False,
+        },
+    },
+    {
         "name": "search_inbox",
         "description": "Search the unified inbox (Gmail, WhatsApp, SMS). Call this to find messages by person, topic or "
                        "state. The query takes free text plus optional operators: is:needs_reply, is:unread, "
-                       "is:important, is:sent, from:<name or address>, tier:vip|team|other. An empty query lists the "
-                       "most recent messages. Returns previews only; call get_thread for the full text.",
+                       "is:important, is:sent, is:call (calls to the WhatsApp Business number), is:missed (calls "
+                       "nobody answered), from:<name or address>, tier:vip|team|other. An empty query lists the "
+                       "most recent messages. Returns previews only; call get_thread for the full text. To count "
+                       "today's calls, pass since with today's date.",
         "input_schema": {
             "type": "object",
             "properties": {
@@ -161,6 +177,10 @@ class PlanDayArgs(_Args):
     from_time: str = Field(default="", max_length=40)
 
 
+class GetWeatherArgs(_Args):
+    day: Literal["today", "tomorrow"] = "today"
+
+
 class SearchInboxArgs(_Args):
     query: str = Field(default="", max_length=300)
     sources: list[Literal["gmail", "whatsapp", "sms"]] = Field(default_factory=list)
@@ -196,7 +216,8 @@ class ProposeActionArgs(_Args):
 
 
 ARG_MODELS: dict[str, type[_Args]] = {
-    "get_today_brief": NoArgs, "plan_day": PlanDayArgs, "search_inbox": SearchInboxArgs, "get_thread": GetThreadArgs,
+    "get_today_brief": NoArgs, "plan_day": PlanDayArgs, "get_weather": GetWeatherArgs, "search_inbox": SearchInboxArgs,
+    "get_thread": GetThreadArgs,
     "get_calendar": GetCalendarArgs, "draft_reply": DraftReplyArgs, "get_insights": GetInsightsArgs,
     "log_note": LogNoteArgs, "propose_action": ProposeActionArgs,
 }
@@ -250,6 +271,7 @@ def _item_for_model(owner: Owner, it: Item) -> dict[str, Any]:
         "received_local": _local(owner, it.received_at), "subject": _clean(it.subject), "preview": _clean(it.preview),
         "needs_reply": it.needs_reply, "urgency_score": it.urgency_score, "suggested_action": it.suggested_action,
         "status": it.status, "deadline_local": _local(owner, it.deadline_at),
+        "kind": ("missed call" if "missed" in (it.labels or []) else "call") if "call" in (it.labels or []) else "message",
     }
 
 
@@ -271,7 +293,7 @@ def _plan_output(ctx: ToolContext, plan: Any, summary_prefix: str) -> ToolOutput
         "reply_queue": [{"item_id": r["item_id"], "source": r["source"], "sender_name": _clean(r["sender_name"]),
                          "subject": _clean(r["subject"]), "preview": _clean(r["preview"]),
                          "waiting_minutes": r["waiting_minutes"], "overdue": r["overdue"]} for r in view["reply_queue"][:6]],
-        "reply_queue_total": len(view["reply_queue"]),
+        "reply_queue_total": max(view.get("reply_waiting", 0), len(view["reply_queue"])),
         "first_action": view["first_action"]["label"], "stats": view["stats"],
         "focus_window_local": [_local(o, parse_iso(t)) for t in view["stats"]["focus_window"]] if view["stats"].get("focus_window") else None,
         "confirmed_patterns_used": view.get("used_facts", []),
@@ -285,7 +307,29 @@ def _plan_output(ctx: ToolContext, plan: Any, summary_prefix: str) -> ToolOutput
 def _get_today_brief(ctx: ToolContext, a: NoArgs) -> ToolOutput:
     day = local_now(ctx.owner, ctx.now).date()
     plan = planner.latest_plan(ctx.db, ctx.owner, day) or planner.generate_plan(ctx.db, ctx.owner, now=ctx.now)
-    return _plan_output(ctx, plan, "Today's plan")
+    out = _plan_output(ctx, plan, "Today's plan")
+    # The day's update includes the weather when the owner chose a place; a weather service that is down
+    # leaves it out rather than failing the brief.
+    try:
+        f = weather.forecast(ctx.owner, "today", now=ctx.now)
+    except weather.WeatherUnavailable:
+        f = None
+    out.data["weather"] = f.summary if f else None
+    return out
+
+
+def _get_weather(ctx: ToolContext, a: GetWeatherArgs) -> ToolOutput:
+    if weather.place_of(ctx.owner) is None or weather.source() == "off":
+        return ToolOutput({"set": False, "note": "No place is set for the weather. The owner can choose one in Settings, "
+                                                 "under Weather."}, "No place set for the weather")
+    try:
+        f = weather.forecast(ctx.owner, a.day, now=ctx.now)
+    except weather.WeatherUnavailable as e:
+        raise ToolError("The weather service did not answer. Try again in a few minutes.") from e
+    assert f is not None
+    d = f.as_dict()
+    line = f"{a.day.capitalize()} in {f.place}: {f.label}, {weather.degrees(f.low, f.unit)} to {weather.degrees(f.high, f.unit)}"
+    return ToolOutput({"set": True, **d}, line, {"type": "weather", "forecast": d})
 
 
 def _plan_day(ctx: ToolContext, a: PlanDayArgs) -> ToolOutput:
@@ -310,6 +354,12 @@ _OP = re.compile(r"\b(is|from|tier):(\S+)", re.I)
 
 def search_items(db: Session, owner: Owner, query: str, sources: list[str], since: dt.datetime | None,
                  limit: int = 10) -> list[Item]:
+    return search_with_total(db, owner, query, sources, since, limit)[0]
+
+
+def search_with_total(db: Session, owner: Owner, query: str, sources: list[str], since: dt.datetime | None,
+                      limit: int = 10) -> tuple[list[Item], int]:
+    """The first `limit` matches and how many there are in all."""
     ops = [(k.lower(), v.lower()) for k, v in _OP.findall(query)]
     free = _OP.sub(" ", query).strip().lower()
     terms = re.findall(r"[a-z0-9@.+-]{2,}", free)
@@ -326,6 +376,8 @@ def search_items(db: Session, owner: Owner, query: str, sources: list[str], sinc
             stmt = stmt.where(Item.status == "new")
         elif (k, v) == ("is", "important"):
             stmt = stmt.where(Item.important.is_(True))
+        elif (k, v) in (("is", "call"), ("is", "missed")):  # labels are a JSON list: its text form holds "call"
+            stmt = stmt.where(cast(Item.labels, String).like(f'%"{v}"%'))
         elif k == "tier" and v in ("vip", "team", "other"):
             stmt = stmt.where(Item.contact_tier == v)
         elif k == "from":
@@ -333,7 +385,8 @@ def search_items(db: Session, owner: Owner, query: str, sources: list[str], sinc
             stmt = stmt.where(Item.sender.ilike(like) | Item.sender_name.ilike(like))
     if not terms:
         order = (Item.urgency_score.desc(), Item.received_at) if ("is", "needs_reply") in ops else (Item.received_at.desc(),)
-        return list(db.execute(stmt.order_by(*order).limit(limit)).scalars())
+        total = db.execute(select(func.count()).select_from(stmt.subquery())).scalar_one()
+        return list(db.execute(stmt.order_by(*order).limit(limit)).scalars()), total
 
     qvec = embed(free)
     pool: dict[str, Item] = {i.id: i for i in db.execute(stmt.order_by(Item.received_at.desc()).limit(400)).scalars()}
@@ -356,16 +409,19 @@ def search_items(db: Session, owner: Owner, query: str, sources: list[str], sinc
         if hits or sim >= 0.3:
             scored.append((hits + sim, it.received_at, it))
     scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
-    return [s[2] for s in scored[:limit]]
+    return [s[2] for s in scored[:limit]], len(scored)
 
 
 def _search_inbox(ctx: ToolContext, a: SearchInboxArgs) -> ToolOutput:
     since = _when(ctx.owner, a.since) if a.since else None
-    rows = search_items(ctx.db, ctx.owner, a.query, list(a.sources), since)
+    calls = bool(re.search(r"\bis:(call|missed)\b", a.query, re.I))  # counting calls needs all of them, not a page
+    rows, total = search_with_total(ctx.db, ctx.owner, a.query, list(a.sources), since, limit=50 if calls else 10)
     ctx.external_exposure = True
-    return ToolOutput({"notice": UNTRUSTED_NOTICE, "count": len(rows), "items": [_item_for_model(ctx.owner, r) for r in rows]},
-                      f"Found {len(rows)} message{'s' if len(rows) != 1 else ''}" + (f" for “{a.query}”" if a.query else ""),
-                      {"type": "items", "items": [item_dict(r) for r in rows]})
+    shown = f", showing the first {len(rows)}" if total > len(rows) else ""
+    return ToolOutput({"notice": UNTRUSTED_NOTICE, "total": total, "shown": len(rows),
+                       "items": [_item_for_model(ctx.owner, r) for r in rows]},
+                      f"Found {total} message{'s' if total != 1 else ''}" + (f" for “{a.query}”" if a.query else "") + shown,
+                      {"type": "items", "items": [item_dict(r) for r in rows], "total": total})
 
 
 def _get_thread(ctx: ToolContext, a: GetThreadArgs) -> ToolOutput:
@@ -462,7 +518,8 @@ def _propose_action(ctx: ToolContext, a: ProposeActionArgs) -> ToolOutput:
 
 
 _HANDLERS: dict[str, Callable[[ToolContext, Any], ToolOutput]] = {
-    "get_today_brief": _get_today_brief, "plan_day": _plan_day, "search_inbox": _search_inbox, "get_thread": _get_thread,
+    "get_today_brief": _get_today_brief, "plan_day": _plan_day, "get_weather": _get_weather, "search_inbox": _search_inbox,
+    "get_thread": _get_thread,
     "get_calendar": _get_calendar, "draft_reply": _draft_reply, "get_insights": _get_insights,
     "log_note": _log_note, "propose_action": _propose_action,
 }

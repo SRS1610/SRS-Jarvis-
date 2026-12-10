@@ -43,8 +43,9 @@ result in this conversation says so. If a tool fails, say that plainly and sugge
 # Using your tools
 - Call tools right away when the owner's request needs data; do not announce that you are about to. You may \
 call several tools in one step when they are independent.
-- get_today_brief for the day's plan, priorities, conflicts and reply queue. plan_day when the owner asks \
-you to create or redo a schedule: it rebuilds only your suggested plan. search_inbox to find messages; \
+- get_today_brief for the day's plan, priorities, conflicts and reply queue, and the weather when the owner \
+chose a place. plan_day when the owner asks you to create or redo a schedule: it rebuilds only your suggested \
+plan. get_weather for the weather today or tomorrow. search_inbox to find messages; \
 get_thread before summarising or answering a specific conversation; get_calendar for events in a time range; \
 get_insights for what you have learned about how the owner works; log_note when the owner asks you to \
 remember or note something; draft_reply to write a reply (it sends nothing).

@@ -30,6 +30,7 @@ from app.models import (
 from app.routes import chat as chat_routes
 
 WA = json.loads((Path(__file__).parent / "fixtures" / "whatsapp_webhook.json").read_text())
+WA_CALLS = json.loads((Path(__file__).parent / "fixtures" / "whatsapp_calls_webhook.json").read_text())
 
 
 def sse(resp):
@@ -85,7 +86,7 @@ def test_demo_login_exists_only_in_demo_mode(anon, db, monkeypatch):
     assert r.status_code == 200 and r.json()["owner"]["name"] == "Alex Rivera"
     anon.csrf = r.json()["csrf_token"]
     assert len(anon.get("/tasks").json()["tasks"]) == 6  # the synthetic owner arrives with a task list
-    assert anon.post("/demo/seed").json()["seeded"]["items"] == 19
+    assert anon.post("/demo/seed").json()["seeded"]["items"] == 22
     assert len(anon.get("/insights/facts").json()["facts"]) >= 3
     assert anon.post("/demo/reset").json() == {"reset": True}
     assert len(anon.get("/tasks").json()["tasks"]) == 6 and anon.get("/items").json()["items"] == []
@@ -267,6 +268,20 @@ def test_whatsapp_webhook_verifies_signature_and_feeds_the_inbox(anon, api, db, 
     row = db.execute(select(Item).where(Item.source == "whatsapp").order_by(Item.received_at)).scalars().first()
     assert row.needs_reply and row.body_ref and b"delivery window" not in db.get(ItemBody, row.body_ref).ciphertext
     assert db.execute(select(PendingAction)).first() is None  # an inbound message never creates an action by itself
+
+
+def test_whatsapp_calls_reach_the_inbox_and_a_missed_call_waits_for_a_reply(anon, api, db, owner):
+    db.add(Connection(owner_id=owner.id, provider="whatsapp", status="connected", sync_state={"phone_number_id": "106540352242922"}))
+    db.commit()
+    raw = json.dumps(WA_CALLS).encode()
+    assert anon.post("/webhooks/whatsapp", content=raw, headers=_wa_sig(raw, "wrong")).status_code == 403
+    assert anon.post("/webhooks/whatsapp", content=raw, headers=_wa_sig(raw)).json()["stored"] == 2
+    assert anon.post("/webhooks/whatsapp", content=raw, headers=_wa_sig(raw)).json()["stored"] == 0  # redelivery is idempotent
+    items = {i["sender_name"]: i for i in api.get("/items", params={"source": "whatsapp", "filter": "all"}).json()["items"]}
+    assert set(items) == {"Miguel Torres", "Dana Lee"}
+    assert items["Miguel Torres"]["labels"] == ["call", "missed"] and items["Miguel Torres"]["needs_reply"]
+    assert items["Dana Lee"]["labels"] == ["call"] and not items["Dana Lee"]["needs_reply"]
+    assert db.execute(select(PendingAction)).first() is None  # a call never creates an action by itself
 
 
 def test_twilio_webhook_checks_the_signature(anon, db, owner):
@@ -472,7 +487,7 @@ def test_export_contains_everything_but_no_secrets(api, db, seeded):
     r = api.get("/settings/export")
     assert r.headers["content-disposition"].startswith("attachment") and "SECRET-TOKEN" not in r.text and "REFRESH" not in r.text
     data = r.json()
-    assert data["format"] == "jarvis-export-v1" and len(data["items"]) == 19 and data["items"][0]["body"]
+    assert data["format"] == "jarvis-export-v1" and len(data["items"]) == 22 and data["items"][0]["body"]
     for key in ("connections", "contacts", "calendar_events", "tasks", "plans", "learned_facts", "activity_events", "audit_log"):
         assert data[key], key
     assert "secrets_enc" not in data["connections"][0] and "token_hash" not in r.text

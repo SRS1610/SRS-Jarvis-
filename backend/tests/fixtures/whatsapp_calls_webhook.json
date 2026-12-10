@@ -1,0 +1,89 @@
+{
+ "object": "whatsapp_business_account",
+ "entry": [
+  {
+   "id": "1029384756",
+   "changes": [
+    {
+     "field": "calls",
+     "value": {
+      "messaging_product": "whatsapp",
+      "metadata": {
+       "display_phone_number": "15550100199",
+       "phone_number_id": "106540352242922"
+      },
+      "contacts": [
+       {
+        "profile": {
+         "name": "Miguel Torres"
+        },
+        "wa_id": "15550100123"
+       },
+       {
+        "profile": {
+         "name": "Dana Lee"
+        },
+        "wa_id": "15550100777"
+       }
+      ],
+      "calls": [
+       {
+        "id": "wacid.ringing-1",
+        "from": "15550100123",
+        "to": "15550100199",
+        "event": "connect",
+        "direction": "USER_INITIATED",
+        "timestamp": "1796777700"
+       },
+       {
+        "id": "wacid.ringing-1",
+        "from": "15550100123",
+        "to": "15550100199",
+        "event": "terminate",
+        "direction": "USER_INITIATED",
+        "timestamp": "1796777730",
+        "status": "Failed"
+       },
+       {
+        "id": "wacid.answered-2",
+        "from": "15550100777",
+        "to": "15550100199",
+        "event": "terminate",
+        "direction": "USER_INITIATED",
+        "timestamp": "1796779125",
+        "status": "Completed",
+        "start_time": "1796779000",
+        "end_time": "1796779125",
+        "duration": 125
+       },
+       {
+        "id": "wacid.outgoing-3",
+        "from": "15550100199",
+        "to": "15550100123",
+        "event": "terminate",
+        "direction": "BUSINESS_INITIATED",
+        "timestamp": "1796780400",
+        "status": "Completed",
+        "start_time": "1796780300",
+        "end_time": "1796780400",
+        "duration": 100
+       },
+       {
+        "from": "15550100123",
+        "event": "terminate",
+        "direction": "USER_INITIATED",
+        "timestamp": "1796780500"
+       },
+       {
+        "id": "wacid.bad-time",
+        "from": "15550100123",
+        "event": "terminate",
+        "timestamp": "soon"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

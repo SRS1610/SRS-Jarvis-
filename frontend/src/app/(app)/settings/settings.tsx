@@ -6,11 +6,13 @@ import { SaveProvider, SaveStatus } from "@/components/settings/controls";
 import { AuditLog, Data, DemoTools, Devices, Keyboard } from "./data";
 import { CheckInTimes, Priorities, Profile, Schedule } from "@/components/settings/general";
 import { Look, Voice } from "@/components/settings/voice-look";
+import { Weather } from "@/components/settings/weather";
 
 const SECTIONS = [
   { id: "profile", label: "You" },
   { id: "schedule", label: "Working day" },
   { id: "priorities", label: "Who matters" },
+  { id: "weather", label: "Weather" },
   { id: "voice", label: "Voice" },
   { id: "look", label: "Look" },
   { id: "checkins", label: "Check-ins" },
@@ -46,6 +48,7 @@ export function Settings() {
             <Profile />
             <Schedule />
             <Priorities />
+            <Weather />
             <Voice />
             <Look />
             <CheckInTimes />

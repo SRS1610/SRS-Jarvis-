@@ -16,6 +16,7 @@ import { CardView } from "./cards";
 const TOOLS: Record<string, [running: string, done: string]> = {
   get_today_brief: ["Reading today's plan", "Read today's plan"],
   plan_day: ["Building a new plan for today", "Built a new plan for today"],
+  get_weather: ["Checking the weather", "Checked the weather"],
   search_inbox: ["Searching your inbox", "Searched your inbox"],
   get_thread: ["Reading the conversation", "Read the conversation"],
   get_calendar: ["Checking your calendar", "Checked your calendar"],

@@ -96,7 +96,7 @@ def test_retention_deletes_bodies_and_keeps_metadata(db, seeded, now):
     assert sync.purge_expired_bodies(db, seeded, now + dt.timedelta(days=31)) == total
     assert db.execute(select(ItemBody)).first() is None
     items = db.execute(select(Item)).scalars().all()
-    assert len(items) == 19 and all(i.body_ref is None and i.preview == "(expired)" and i.sender for i in items)
+    assert len(items) == 22 and all(i.body_ref is None and i.preview == "(expired)" and i.sender for i in items)
 
 
 def test_changing_retention_applies_to_stored_text_at_once(api, db, seeded):

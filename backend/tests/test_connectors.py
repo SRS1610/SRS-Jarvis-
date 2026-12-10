@@ -18,6 +18,7 @@ FIX = Path(__file__).parent / "fixtures"
 GMAIL = json.loads((FIX / "gmail_messages.json").read_text())
 CAL = json.loads((FIX / "calendar_events.json").read_text())
 WA = json.loads((FIX / "whatsapp_webhook.json").read_text())
+WA_CALLS = json.loads((FIX / "whatsapp_calls_webhook.json").read_text())
 
 
 # ------------------------------------------------------------------ parsers
@@ -62,6 +63,20 @@ def test_whatsapp_webhook_parsing_and_signature():
     assert not whatsapp.verify_signature("app-secret", raw + b" ", good)
     assert not whatsapp.verify_signature("other", raw, good)
     assert not whatsapp.verify_signature("app-secret", raw, None) and not whatsapp.verify_signature("", raw, good)
+
+
+def test_whatsapp_calls_become_items_once_they_end():
+    """Only calls the owner received and that have ended are kept: ringing, outgoing and malformed calls are not."""
+    pairs = whatsapp.parse_webhook(WA_CALLS)
+    assert [p[0] for p in pairs] == ["106540352242922"] * 2
+    missed, answered = (p[1] for p in pairs)
+    assert (missed.external_id, missed.sender, missed.sender_name, missed.thread_id) == (
+        "wacid.ringing-1", "+15550100123", "Miguel Torres", "wa:+15550100123")
+    assert missed.body == "Missed WhatsApp call" and missed.labels == ["call", "missed"]
+    assert missed.received_at == dt.datetime(2026, 12, 9, 0, 55, 30, tzinfo=dt.UTC)  # no start time: when it ended
+    assert (answered.sender_name, answered.body, answered.labels) == ("Dana Lee", "WhatsApp call, 2 min 5 s", ["call"])
+    assert answered.received_at == dt.datetime(2026, 12, 9, 1, 16, 40, tzinfo=dt.UTC)  # when it started
+    assert whatsapp.call_length(59) == "59 s" and whatsapp.call_length(-3) == "0 s"
 
 
 def test_whatsapp_24h_window(now):

@@ -14,7 +14,7 @@ from .actions import ActionError
 from .config import get_settings
 from .db import init_db
 from .observability import RequestLogMiddleware, setup_logging, setup_tracing
-from .routes import auth, chat, connections, inbox, insights, plan
+from .routes import auth, chat, connections, inbox, insights, plan, weather
 from .security import SecurityMiddleware
 from .timeutil import apply_demo_clock
 
@@ -43,7 +43,7 @@ def create_app() -> FastAPI:
                   openapi_url=None if s.is_prod else "/openapi.json")
     app.add_middleware(SecurityMiddleware)
     app.add_middleware(RequestLogMiddleware)
-    for module in (auth, connections, inbox, plan, chat, insights):
+    for module in (auth, connections, inbox, plan, chat, insights, weather):
         app.include_router(module.router)
 
     @app.exception_handler(ActionError)

@@ -8,7 +8,7 @@ from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
@@ -143,6 +143,24 @@ class Weights(BaseModel):
     other: float = Field(ge=0, le=1)
 
 
+class WeatherPlace(BaseModel):
+    place: str = Field(default="", max_length=160)  # empty turns the weather off
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    unit: Literal["celsius", "fahrenheit"] = "celsius"
+
+    @model_validator(mode="after")
+    def _where(self) -> WeatherPlace:
+        self.place = re.sub(r"[\x00-\x1f\x7f]", "", self.place).strip()
+        if self.place and (self.latitude is None or self.longitude is None):
+            raise ValueError("a place needs its latitude and longitude")
+        if not self.place:
+            self.latitude = self.longitude = None
+        else:  # about a kilometre: enough for a forecast, no closer to the owner's door
+            self.latitude, self.longitude = round(self.latitude or 0, 2), round(self.longitude or 0, 2)
+        return self
+
+
 class PrefsPatch(BaseModel):
     model_config = {"extra": "forbid"}
     working_hours: Hours | None = None
@@ -156,6 +174,7 @@ class PrefsPatch(BaseModel):
     reduced_motion: bool | None = None
     energy_checkin_times: list[str] | None = Field(default=None, max_length=4)
     importance_weights: Weights | None = None
+    weather: WeatherPlace | None = None
     retention_days: int | None = Field(default=None, ge=1, le=365)
     onboarding_step: int | None = Field(default=None, ge=0, le=5)
     onboarded: bool | None = None
@@ -207,6 +226,8 @@ def patch_settings(body: SettingsPatch, owner: Owner = Depends(security.require_
         owner.timezone = body.timezone
     if body.prefs is not None:
         changed = body.prefs.model_dump(exclude_none=True)
+        if body.prefs.weather is not None:  # saved whole: no place means no coordinates either
+            changed["weather"] = body.prefs.weather.model_dump()
         kept = int(owner.pref("retention_days") or get_settings().retention_days)
         owner.prefs = {**(owner.prefs or {}), **changed}
         audit.record(db, owner.id, "owner", "data", "settings_changed", {"keys": sorted(changed)})

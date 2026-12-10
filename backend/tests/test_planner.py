@@ -3,7 +3,7 @@ import datetime as dt
 from sqlalchemy import select
 
 from app import planner
-from app.models import ActivityEvent, CalendarEvent, LearnedFact, PendingAction, PlanItem, Task
+from app.models import ActivityEvent, CalendarEvent, Item, LearnedFact, PendingAction, PlanItem, Task
 from app.timeutil import at, parse_iso
 
 
@@ -24,6 +24,20 @@ def test_morning_brief_has_three_priorities_schedule_and_reply_queue(db, seeded,
     assert d["first_action"]["kind"] == "resolve_conflict"
     assert {p["title"] for p in d["prep"]} >= {"Northwind contract review", "Investor update prep"}
     assert any("awaiting your reply" in n["text"] for p in d["prep"] for n in p["notes"])
+
+
+def test_the_queue_lists_the_most_urgent_ten_but_the_count_is_every_message_waiting(db, seeded, now):
+    plan = planner.generate_plan(db, seeded, now=now)
+    view = planner.plan_view(db, seeded, plan)
+    waiting = planner.waiting_count(db, seeded)
+    assert len(view["reply_queue"]) == 10 and waiting > 10 and view["reply_waiting"] == waiting
+    assert f"{waiting} messages need a reply" in view["spoken_summary"]
+    # Answering the most urgent one lowers both the list and the count, and the next one takes its place in the count.
+    first = db.get(Item, view["reply_queue"][0]["item_id"])
+    first.needs_reply = False
+    db.commit()
+    again = planner.plan_view(db, seeded, plan)
+    assert again["reply_waiting"] == waiting - 1 and len(again["reply_queue"]) == 9
 
 
 def test_blocks_never_overlap_meetings_or_each_other_and_keep_a_buffer(db, seeded, now):

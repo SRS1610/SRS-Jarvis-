@@ -276,7 +276,7 @@ function ReplyQueue({ plan, now }: { plan: Plan; now: number }) {
   return (
     <Panel
       title="Reply queue"
-      aside={plan.reply_queue.length ? <Badge tone="accent">{plan.reply_queue.length}</Badge> : null}
+      aside={plan.reply_queue.length ? <Badge tone="accent">{Math.max(plan.reply_waiting ?? 0, plan.reply_queue.length)}</Badge> : null}
       bodyClassName="px-4 pb-2 pt-3"
     >
       {batches.length ? (
@@ -289,7 +289,7 @@ function ReplyQueue({ plan, now }: { plan: Plan; now: number }) {
         <ul className="divide-y divide-line">
           {plan.reply_queue.map((r) => (
             <li key={r.item_id} className="flex items-start gap-3 py-2.5">
-              <SourceIcon source={r.source} className="mt-0.5" />
+              <SourceIcon source={r.source} labels={r.labels} className="mt-0.5" />
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <Link href={`/inbox?item=${r.item_id}`} className="truncate text-sm font-medium text-fg underline-offset-2 hover:underline">
@@ -316,6 +316,13 @@ function ReplyQueue({ plan, now }: { plan: Plan; now: number }) {
       ) : (
         <p className="pb-2 text-sm text-fg-3">Nobody is waiting for a reply.</p>
       )}
+      {(plan.reply_waiting ?? 0) > plan.reply_queue.length ? (
+        <p className="border-t border-line py-2.5 text-[0.8125rem]">
+          <Link href="/inbox" className="text-accent underline-offset-2 hover:underline">
+            {plan.reply_waiting! - plan.reply_queue.length} more waiting in the inbox
+          </Link>
+        </p>
+      ) : null}
     </Panel>
   );
 }

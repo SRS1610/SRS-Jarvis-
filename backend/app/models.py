@@ -110,6 +110,7 @@ DEFAULT_PREFS: dict[str, Any] = {
     "theme": "dark",
     "energy_checkin_times": [],
     "importance_weights": {"vip": 1.0, "team": 0.7, "other": 0.4},
+    "weather": {"place": "", "latitude": None, "longitude": None, "unit": "celsius"},  # no place: no weather
     "confirmed_channels": [],
     "onboarding_step": 0,
     "onboarded": False,

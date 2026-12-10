@@ -6,6 +6,7 @@ from sqlalchemy import select
 
 from app import actions, audit, executors
 from app.jarvis import loop
+from app.jarvis import scripted as loop_scripted
 from app.jarvis.llm import SystemRoleUnsupported, ToolUse, TurnResult
 from app.jarvis.tools import TOOL_SPECS, ToolContext, dispatch
 from app.models import AuditLog, CalendarEvent, ChatMessage, Item, Note, PendingAction
@@ -49,8 +50,8 @@ def tool_audit(db):
 
 
 def test_only_the_contract_tools_are_exposed():
-    assert [t["name"] for t in TOOL_SPECS] == ["get_today_brief", "plan_day", "search_inbox", "get_thread", "get_calendar",
-                                               "draft_reply", "get_insights", "log_note", "propose_action"]
+    assert [t["name"] for t in TOOL_SPECS] == ["get_today_brief", "plan_day", "get_weather", "search_inbox", "get_thread",
+                                               "get_calendar", "draft_reply", "get_insights", "log_note", "propose_action"]
     assert all(t["input_schema"]["additionalProperties"] is False for t in TOOL_SPECS)
 
 
@@ -69,6 +70,18 @@ def test_what_needs_my_reply_returns_text_cards_timeline_and_audit(db, seeded, n
     msg = db.get(ChatMessage, events[-1]["message_id"])
     assert msg.text == spoken and msg.timeline[0]["name"] == "search_inbox" and msg.timeline[0]["cards"]["items"]
     assert audit.verify_chain(db, seeded.id)
+
+
+def test_what_needs_a_reply_counts_every_message_not_the_first_page(db, seeded, now):
+    from app import planner
+
+    waiting = planner.waiting_count(db, seeded)
+    assert waiting > 10
+    events = run(db, seeded, "What needs a reply?", now=now)
+    (result,) = of(events, "tool_result")
+    assert result["summary"].startswith(f"Found {waiting} messages") and f"showing the first {len(result['cards']['items'])}" in result["summary"]
+    assert result["cards"]["total"] == waiting and len(result["cards"]["items"]) == 10
+    assert f"{waiting} messages need a reply" in events[-1]["text"] and f"the inbox has all {waiting}" in events[-1]["text"]
 
 
 def test_brief_turn_shows_plan_card_and_a_suggestion(db, seeded, now):
@@ -97,12 +110,66 @@ def test_first_session_introduction_comes_with_the_brief(db, seeded, now):
     ("Create a schedule for me so that I can improve on.", ["plan_day"], "I built a new plan for the rest of today:"),
     ("Plan my afternoon", ["plan_day"], "I built a new plan for your afternoon:"),
     ("What meetings do I have this week?", ["get_calendar"], "you have 8 meetings in the next seven days."),
+    ("How is the weather like?", ["get_weather"], "Today in Manila, Philippines: mostly sunny and bright, 22°C to 29°C."),
+    ("I need to make sure that my weather is perfect, sunny, bright, and gloomy as well.", ["get_weather"],
+     "The evening turns overcast and gloomy."),
+    ("Will it rain tomorrow?", ["get_weather"], "Tomorrow in Manila, Philippines:"),
+    ("Tell me how many of them called my WhatsApp number.", ["search_inbox"],
+     "2 people called your WhatsApp Business number today, 2 calls in all: +15550100555 at 07:35, missed and "
+     "Miguel Torres at 08:13, missed. You missed 2. Say draft a reply to Miguel"),
+    ("Who called me today?", ["search_inbox"], "You missed 2."),
 ])
 def test_the_offline_stand_in_understands_everyday_requests(db, seeded, now, said, tools, expect):
     events = run(db, seeded, said, now=now)
     assert [e["name"] for e in of(events, "tool_result")] == tools
     assert all(e["ok"] for e in of(events, "tool_result"))
     assert expect in events[-1]["text"] and "offline demo mode" not in events[-1]["text"]
+
+
+def test_calls_are_found_and_counted(db, seeded, now):
+    ctx = ToolContext(db=db, owner=seeded, now=now)
+    calls = dispatch(ctx, "search_inbox", {"query": "is:call", "sources": ["whatsapp"]})
+    missed = dispatch(ctx, "search_inbox", {"query": "is:missed"})
+    assert len(calls.data["items"]) == 3 and {i["kind"] for i in calls.data["items"]} == {"missed call", "call"}
+    assert len(missed.data["items"]) == 2 and all(i["kind"] == "missed call" for i in missed.data["items"])
+
+
+def test_no_calls_is_said_plainly(db, owner, now):
+    events = run(db, owner, "How many people called my WhatsApp number?", now=now)  # nothing connected, nothing seeded
+    assert "nobody has called your WhatsApp Business number today" in events[-1]["text"]
+    assert "not to a personal WhatsApp" in events[-1]["text"]
+
+
+def test_several_requests_in_one_breath_are_all_answered_once(db, seeded, now):
+    """The owner's two dictations, word for word: every request is answered, the data each needs is fetched once,
+    and nothing is said twice."""
+    events = run(db, seeded, "Hello, 1 2 3 1 2 3. How are you doing? Hey, this is Jarvis. How are you doing? What is my "
+                 "update for the day? I need to know everything what is going on today. How is the weather like? And I "
+                 "need to make sure that my weather is perfect, sunny, bright, and gloomy as well.", now=now)
+    assert [e["name"] for e in of(events, "tool_result")] == ["get_today_brief", "get_weather"]
+    said = events[-1]["text"]
+    assert said.startswith("Hello. I am doing well, thank you for asking. Good ")
+    assert said.count("Today in Manila") == 1 and said.count("I suggest") == 1 and "offline demo mode" not in said
+
+    events = run(db, seeded, "Tell me what is my update for the day. Tell me how many of them called my WhatsApp number. "
+                 "Tell me what appointments do I have. Tell me what is my schedule. Create a schedule for me. so that I "
+                 "can improve on.", now=now)
+    assert [e["name"] for e in of(events, "tool_result")] == ["get_today_brief", "search_inbox", "get_calendar", "plan_day"]
+    said = events[-1]["text"]
+    order = ["I suggest", "called your WhatsApp Business number", "you have 5 appointments today", "I read today's plan",
+             "I built a new plan"]
+    assert [said.index(x) for x in order] == sorted(said.index(x) for x in order)
+    assert said.count("The Plan page shows every block.") == 1 and said.count("Daily stand-up at 09:30") <= 3
+    sentences = [x for x in said.split(". ") if x]
+    assert len(sentences) == len(set(sentences))  # no sentence twice
+
+
+def test_a_dictated_draft_is_not_cut_into_sentences():
+    split = loop_scripted.ScriptedProvider._sentences
+    assert split("Draft a reply to Maria saying the contract is approved. See you Thursday.") == [
+        "Draft a reply to Maria saying the contract is approved. See you Thursday."]
+    assert split("Remember that I prefer mornings. Thanks.") == ["Remember that I prefer mornings. Thanks."]
+    assert split("Brief me. Who called?") == ["Brief me.", "Who called?"]
 
 
 def test_plan_day_rebuilds_only_the_suggested_plan(db, seeded, now, monkeypatch):

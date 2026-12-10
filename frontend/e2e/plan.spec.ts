@@ -12,6 +12,7 @@ interface Block {
 interface Plan {
   day: string;
   deferred: { title: string; task_id: string | null; reason: string }[];
+  reply_waiting: number;
   priorities: { rank: number; title: string; status: string }[];
   schedule: Block[];
   reply_queue: { item_id: string; sender_name: string }[];
@@ -45,6 +46,10 @@ test.describe("the day's plan", () => {
     const queue = page.getByRole("region", { name: "Reply queue" });
     await expect(queue.getByText(/^Batched into \d\d:\d\d and \d\d:\d\d, most urgent first\.$/)).toBeVisible();
     await expect(queue.getByRole("listitem")).toHaveCount(plan.reply_queue.length);
+    // The plan lists the most urgent ten; the rest wait in the inbox, and the queue says how many.
+    const waiting = (await jarvis.api<{ counts: { needs_reply: number } }>("GET", "/items?filter=needs_reply")).counts.needs_reply;
+    expect(plan.reply_waiting).toBe(waiting);
+    if (waiting > plan.reply_queue.length) await expect(queue.getByRole("link", { name: `${waiting - plan.reply_queue.length} more waiting in the inbox` })).toBeVisible();
 
     // About 15% of the free time is left unplanned.
     expect(plan.stats.buffer_pct).toBeGreaterThanOrEqual(0.12);

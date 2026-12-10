@@ -28,7 +28,7 @@ def refine_triage(db: Session, owner: Owner, items: list[Item], limit: int = 25)
     from .jarvis.llm import classify_item
 
     n = 0
-    for it in [i for i in items if i.direction == "in" and i.suggested_action != "archive"][:limit]:
+    for it in [i for i in items if i.direction == "in" and i.suggested_action != "archive" and "call" not in (i.labels or [])][:limit]:
         r = classify_item(subject=redact(it.subject), body=redact(read_body(db, it) or it.preview),
                           sender=it.sender_name or it.sender, tier=it.contact_tier, source=it.source)
         if r is None:

@@ -41,7 +41,8 @@ export function ThemeToggle({ className }: { className?: string }) {
 /** The left rail: seven places, always in the same order. */
 export function Rail() {
   const pathname = usePathname();
-  const waiting = usePlan().data?.plan?.reply_queue.length ?? 0;
+  const plan = usePlan().data?.plan;
+  const waiting = plan ? (plan.reply_waiting ?? plan.reply_queue.length) : 0;
   return (
     <nav aria-label="Main" className="flex h-full w-[5.5rem] flex-col items-center gap-1 border-r border-line bg-bg-2 py-4">
       <Link href="/" aria-label="Jarvis, today" className="mb-3 rounded-full">

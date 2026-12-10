@@ -37,6 +37,68 @@ export interface Prefs {
   onboarding_step: number;
   onboarded: boolean;
   retention_days?: number;
+  weather?: WeatherPlace;
+}
+
+// ---- weather ------------------------------------------------------------------------------------
+
+export type TempUnit = "celsius" | "fahrenheit";
+
+/** The owner's chosen place; an empty `place` means no weather. */
+export interface WeatherPlace {
+  place: string;
+  latitude: number | null;
+  longitude: number | null;
+  unit: TempUnit;
+}
+
+export type WeatherFeel = "bright" | "mixed" | "gloomy" | "wet" | "stormy" | "wintry";
+
+export interface WeatherPart {
+  name: "morning" | "afternoon" | "evening";
+  code: number;
+  label: string;
+  feel: WeatherFeel;
+  temp: number;
+  rain_chance: number | null;
+}
+
+export interface Forecast {
+  place: string;
+  day: "today" | "tomorrow";
+  unit: TempUnit;
+  source: "open-meteo" | "demo";
+  code: number;
+  label: string;
+  feel: WeatherFeel;
+  high: number;
+  low: number;
+  rain_chance: number | null;
+  sunrise: string | null;
+  sunset: string | null;
+  current: { temp: number; code: number; label: string; feel: WeatherFeel; is_day: boolean } | null;
+  parts: WeatherPart[];
+  summary: string;
+}
+
+export type WeatherSource = "open-meteo" | "demo" | "off";
+
+export interface WeatherResponse {
+  set: boolean;
+  available: boolean;
+  source: WeatherSource;
+  place?: string;
+  forecast: Forecast | null;
+  error?: string;
+}
+
+export interface PlaceMatch {
+  name: string;
+  region: string;
+  country: string;
+  latitude: number;
+  longitude: number;
+  unit: TempUnit;
 }
 
 export interface Owner {
@@ -75,6 +137,8 @@ export interface Item {
   deadline_at: string | null;
   recipients?: string[];
   body?: string;
+  /** "call" for a call to the WhatsApp Business number, with "missed" when nobody answered. */
+  labels?: string[];
 }
 
 export interface ItemsResponse {
@@ -172,6 +236,8 @@ export interface ReplyEntry {
   waiting_minutes: number;
   typical_reply_minutes: number | null;
   overdue: boolean;
+  /** "call" (and "missed") when the message is a call to the WhatsApp Business number. */
+  labels?: string[];
 }
 
 export interface Prep {
@@ -200,6 +266,8 @@ export interface Plan {
   priorities: Priority[];
   schedule: Block[];
   reply_queue: ReplyEntry[];
+  /** Every message still waiting for a reply; reply_queue holds only the most urgent ten. */
+  reply_waiting?: number;
   prep: Prep[];
   conflicts: Conflict[];
   /** The one step Jarvis suggests starting with. Which id is set depends on the kind. */
@@ -437,13 +505,14 @@ export interface TtsResponse {
 // ---- conversation ---------------------------------------------------------------------------
 
 export type Cards =
-  | { type: "items"; items: Item[] }
+  | { type: "items"; items: Item[]; total?: number }
   | { type: "events"; events: CalendarEvent[] }
   | { type: "brief"; plan: Plan }
   | { type: "draft"; item_id: string; channel: string; to: string; subject: string; draft: string; status: string }
   | { type: "facts"; facts: Fact[] }
   | { type: "note"; id: string; text: string }
-  | { type: "action"; action: PendingAction };
+  | { type: "action"; action: PendingAction }
+  | { type: "weather"; forecast: Forecast };
 
 export interface ToolCall {
   id: string;
