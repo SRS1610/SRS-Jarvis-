@@ -234,10 +234,14 @@ def bucket_for(path: str) -> tuple[str, int]:
 
 
 def client_id(scope: dict[str, Any]) -> str:
+    """Who a request is counted against. Behind a trusted proxy that is the address the proxy saw: the
+    LAST X-Forwarded-For entry. Earlier entries are whatever the caller sent and could be made up to
+    slip past the rate limits."""
     if get_settings().trust_proxy:
-        for k, v in scope.get("headers", []):
-            if k == b"x-forwarded-for":
-                return v.decode().split(",")[0].strip()
+        seen = [part.strip() for k, v in scope.get("headers", []) if k == b"x-forwarded-for" for part in v.decode("latin-1").split(",")]
+        seen = [part for part in seen if part]
+        if seen:
+            return seen[-1]
     client = scope.get("client")
     return client[0] if client else "unknown"
 

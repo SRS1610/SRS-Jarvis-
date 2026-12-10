@@ -99,6 +99,14 @@ class Settings(BaseSettings):
         return path.read_bytes()
 
 
+class _EnvironmentOnly(Settings):
+    model_config = SettingsConfigDict(env_file=None, extra="ignore")
+
+
 @lru_cache
 def get_settings() -> Settings:
+    # Test runs are configured by their environment alone. A developer's own .env (real keys, another
+    # owner, a mail server) must not change what the tests check or let them reach a real service.
+    if os.environ.get("ENV") == "test" or os.environ.get("JARVIS_NO_ENV_FILE"):
+        return _EnvironmentOnly()
     return Settings()

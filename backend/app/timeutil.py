@@ -3,7 +3,8 @@ from __future__ import annotations
 import datetime as dt
 from zoneinfo import ZoneInfo
 
-from .models import Owner, utcnow
+from .config import get_settings
+from .models import Owner, set_clock_offset, utcnow
 
 
 def tz_of(owner: Owner) -> ZoneInfo:
@@ -57,3 +58,14 @@ def parse_iso(s: str) -> dt.datetime:
 
 def fmt_local(owner: Owner, d: dt.datetime) -> str:
     return d.astimezone(tz_of(owner)).strftime("%H:%M")
+
+
+def apply_demo_clock() -> None:
+    """DEMO only: start the application clock at DEMO_CLOCK (local time) so a full day lies ahead.
+    Every process (API, worker, scheduler) calls this at start-up so they agree on the time."""
+    s = get_settings()
+    if not (s.demo_mode and s.demo_clock):
+        return
+    tz = ZoneInfo(s.owner_timezone)
+    real = dt.datetime.now(tz)
+    set_clock_offset(dt.datetime.combine(real.date(), parse_hm(s.demo_clock), tzinfo=tz) - real)

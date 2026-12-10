@@ -10,11 +10,13 @@ import sys
 from .config import get_settings
 from .db import init_db
 from .observability import setup_logging
+from .timeutil import apply_demo_clock
 
 
 def main() -> None:
     setup_logging()
     init_db()
+    apply_demo_clock()
     mode = sys.argv[1] if len(sys.argv) > 1 else "worker"
     if mode == "scheduler":
         from .jobs import run_scheduler

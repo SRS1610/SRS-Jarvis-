@@ -89,6 +89,8 @@ def test_demo_login_exists_only_in_demo_mode(anon, db, monkeypatch):
     assert len(anon.get("/insights/facts").json()["facts"]) >= 3
     assert anon.post("/demo/reset").json() == {"reset": True}
     assert len(anon.get("/tasks").json()["tasks"]) == 6 and anon.get("/items").json()["items"] == []
+    log = anon.get("/audit").json()  # the old log went with the wipe; the new one begins by saying so
+    assert log["chain_ok"] and [(r["actor"], r["kind"], r["name"]) for r in log["rows"]] == [("owner", "data", "demo_reset")]
 
 
 def test_csrf_and_origin_are_enforced_on_every_unsafe_request(api, db, owner):
@@ -121,6 +123,15 @@ def test_rate_limit_returns_429(anon, owner):
     codes = [anon.post("/auth/magic-link", json={"email": "nobody@example.com"}).status_code for _ in range(22)]
     assert codes[:20] == [200] * 20 and codes[20:] == [429, 429]
     assert anon.get("/health").status_code == 200  # other buckets are unaffected
+
+
+def test_behind_a_proxy_requests_are_counted_by_the_address_the_proxy_saw(monkeypatch):
+    scope = {"client": ("10.0.0.9", 40000), "headers": [(b"x-forwarded-for", b"198.51.100.66, 203.0.113.7")]}
+    assert security.client_id(scope) == "10.0.0.9"  # the header means nothing unless a proxy is trusted
+    monkeypatch.setattr(get_settings(), "trust_proxy", True)
+    # The first entry is whatever the caller sent; the last is what our own proxy added.
+    assert security.client_id(scope) == "203.0.113.7"
+    assert security.client_id({"client": ("10.0.0.9", 40000), "headers": []}) == "10.0.0.9"
 
 
 def test_reading_the_session_does_not_use_up_sign_in_attempts(api, anon, owner):

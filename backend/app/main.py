@@ -1,13 +1,11 @@
 """Jarvis API entry point: `uvicorn app.main:app`."""
 from __future__ import annotations
 
-import datetime as dt
 import logging
 import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -15,23 +13,12 @@ from fastapi.responses import JSONResponse
 from .actions import ActionError
 from .config import get_settings
 from .db import init_db
-from .models import set_clock_offset
 from .observability import RequestLogMiddleware, setup_logging, setup_tracing
 from .routes import auth, chat, connections, inbox, insights, plan
 from .security import SecurityMiddleware
-from .timeutil import parse_hm
+from .timeutil import apply_demo_clock
 
 log = logging.getLogger("jarvis")
-
-
-def apply_demo_clock() -> None:
-    """DEMO only: start the application clock at DEMO_CLOCK (local time) so a full day lies ahead."""
-    s = get_settings()
-    if not (s.demo_mode and s.demo_clock):
-        return
-    tz = ZoneInfo(s.owner_timezone)
-    real = dt.datetime.now(tz)
-    set_clock_offset(dt.datetime.combine(real.date(), parse_hm(s.demo_clock), tzinfo=tz) - real)
 
 
 @asynccontextmanager

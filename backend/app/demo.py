@@ -292,6 +292,10 @@ def seed_all(db: Session, owner: Owner, now: dt.datetime | None = None) -> dict[
         connect(db, owner, provider, now)
     seed_tasks(db, owner, now)
     days = seed_history(db, owner, now)
+    # The synced mail includes a reply sent yesterday. Fold it into yesterday's figures now, as the
+    # nightly job would, so the patterns on show do not shift a minute after the demo is opened.
+    learning.compute_daily_features(db, owner, local_now(owner, now).date() - dt.timedelta(days=1))
+    learning.generate_facts(db, owner, now=now, use_llm=False)
     return {
         "items": len(db.execute(select(Item.id).where(Item.owner_id == owner.id)).all()),
         "events": len(db.execute(select(CalendarEvent.id).where(CalendarEvent.owner_id == owner.id)).all()),

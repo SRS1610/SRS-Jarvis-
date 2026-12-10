@@ -206,6 +206,8 @@ def demo_reset(owner: Owner = Depends(security.require_owner), db: Session = Dep
     from ..models import DEFAULT_PREFS
 
     demo.wipe(db, owner)
+    # The wipe takes the audit log with it. The new log starts by saying so, instead of looking as if nothing had happened.
+    audit.record(db, owner.id, "owner", "data", "demo_reset", {})
     owner.prefs = {**DEFAULT_PREFS, "confirmed_channels": [], "working_days": [0, 1, 2, 3, 4, 5, 6]}  # as at first sign-in
     demo.seed_tasks(db, owner, utcnow())
     demo.seed_history(db, owner)
