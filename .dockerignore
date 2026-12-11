@@ -1,0 +1,35 @@
+# For deploy/render/Dockerfile, the one image built from the repository root. The compose images
+# are built from backend/ and frontend/ with their own .dockerignore files.
+.git
+.github
+.env
+.env.*
+**/.env
+**/.env.*
+screenshots
+dist
+packaging
+docs
+
+**/__pycache__
+**/*.pyc
+backend/.venv
+backend/.pytest_cache
+backend/.ruff_cache
+backend/.mypy_cache
+backend/*.egg-info
+backend/build
+backend/tests
+backend/*.db
+backend/.dev-master-key
+
+frontend/node_modules
+frontend/.next
+frontend/out
+frontend/coverage
+frontend/e2e
+frontend/test-results
+frontend/playwright-report
+frontend/**/*.test.ts
+frontend/*.tsbuildinfo
+frontend/next-env.d.ts

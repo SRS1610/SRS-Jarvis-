@@ -1,0 +1,64 @@
+# Argus on Render (https://render.com): a Blueprint. In Render: New → Blueprint, pick this
+# repository and the branch below, fill in the values Render asks for, and deploy.
+# Step by step: README, "Deploying → On Render". Why it is shaped like this: DECISIONS D53.
+#
+# Two pieces: one web service that runs the web app and the API together (one owner needs no
+# more), and a PostgreSQL database. Without Redis, the API runs the minute scheduler and the
+# background jobs itself, so there is no separate worker to pay for.
+
+services:
+  - type: web
+    name: argus
+    runtime: docker
+    # Paid: a free service goes to sleep when idle, and then the morning brief and the reminders
+    # would not happen. Pick the same region for the database below.
+    plan: starter
+    region: oregon
+    branch: claude/jarvis-ai-chief-of-staff-xgq6a9
+    dockerfilePath: ./deploy/render/Dockerfile
+    dockerContext: .
+    # Answered by the API itself, through the web app, so both have to be up.
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: ENV
+        value: prod
+      - key: DEMO_MODE
+        value: "false"
+      # Render's proxy adds the caller's address to X-Forwarded-For, so each visitor gets their own
+      # rate limit (README, Deploying).
+      - key: TRUST_PROXY
+        value: "true"
+      - key: WEATHER_PROVIDER
+        value: open-meteo
+      - key: DATABASE_URL
+        fromDatabase:
+          name: argus-db
+          property: connectionString
+      # The key to every stored token and message. Render makes a random one; copy it somewhere
+      # safe (Environment → MASTER_KEY): backups of the database cannot be read without it.
+      - key: MASTER_KEY
+        generateValue: true
+      # Render asks for these when the Blueprint is created.
+      - key: OWNER_EMAIL # the only address that can sign in
+        sync: false
+      - key: OWNER_NAME
+        sync: false
+      - key: OWNER_TIMEZONE # for example Asia/Manila or Europe/London
+        sync: false
+      - key: SMTP_URL # sign-in emails: smtp://you%40gmail.com:<app password>@smtp.gmail.com:587
+        sync: false
+      - key: MAIL_FROM # the address the emails come from, usually the same Gmail address
+        sync: false
+      - key: ANTHROPIC_API_KEY # optional: Claude; without it Argus uses its simple built-in rules
+        sync: false
+
+databases:
+  - name: argus-db
+    plan: basic-256mb
+    region: oregon
+    postgresMajorVersion: "16"
+    databaseName: argus
+    user: argus
+    # Reachable only from your Render services, not from the internet.
+    ipAllowList: []

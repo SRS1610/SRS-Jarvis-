@@ -441,6 +441,37 @@ After that:
 The pieces are in `deploy/`: `compose.server.yml` adds [Caddy](https://caddyserver.com), which gets
 and renews the HTTPS certificate by itself; `install.sh`, `update.sh` and `backup.sh` do the rest.
 
+### On Render, step by step
+
+[Render](https://render.com) runs Argus for you: no server to log in to, update or secure. It costs
+more each month than a small rented server: two paid items, the web service (Starter) and the
+database (Basic 256 MB); see Render's pricing page for today's prices. The address is
+`https://<name>.onrender.com`, with HTTPS included.
+
+1. **Have a mail account to send from**, as for a server: a Gmail app password works (Google Account
+   → Security → App passwords).
+2. **Create a Render account** and connect it to GitHub, giving it access to this repository.
+3. In Render's dashboard choose **New → Blueprint**, pick this repository and the branch
+   `claude/jarvis-ai-chief-of-staff-xgq6a9` (that is where `render.yaml` is).
+4. **Fill in what Render asks for:** `OWNER_EMAIL` (the only address that can sign in),
+   `OWNER_NAME`, `OWNER_TIMEZONE` (for example `Asia/Manila`), `SMTP_URL`
+   (`smtp://you%40gmail.com:<app password without spaces>@smtp.gmail.com:587`), `MAIL_FROM`
+   (your Gmail address) and, if you have one, `ANTHROPIC_API_KEY`. Then **Apply**.
+5. **Wait for the first build** (ten minutes or so). The service page then shows the address.
+   Open it, sign in, and on the phone add it to the home screen
+   ([Argus on your phone](#argus-on-your-phone)).
+6. **Copy `MASTER_KEY`** from the service's **Environment** page and keep it somewhere safe. It is
+   the only key to your stored tokens and messages: the database's backups cannot be read without it.
+
+After that, every push to the branch is deployed by Render on its own. Both pieces are in the
+Oregon region; to put them nearer you (for example `singapore` or `frankfurt`), change both
+`region` lines in `render.yaml` before step 3. A domain of your own: add it to the service in
+Render and set `FRONTEND_URL` to `https://<your domain>`.
+
+On Render, live word-by-word transcription (Deepgram) is not used: Argus records what you say and
+then transcribes it, or uses the browser's own speech recognition. Google may refuse an
+`onrender.com` address when you connect Gmail; a domain of your own is then the way.
+
 ### Your own setup
 
 - Put a reverse proxy with TLS in front of the web app (the only published port) and set
@@ -533,5 +564,12 @@ Not verified:
   for syntax and the combined compose file was checked by `docker compose config`, but no server
   was rented, so Docker's installation, the firewall and the HTTPS certificate were not seen
   working.
+- Render (`render.yaml`, `deploy/render/`): Render's own documentation could not be opened from
+  the build machine, so the Blueprint follows its format as remembered; Render checks the file when
+  the Blueprint is created and names anything it does not accept. Docker could not run there
+  either, so the image was not built. What did run: the start script with the web app's
+  standalone build and the API, as they sit in the image (both reachable, sign-in, pages and a
+  chat answered through the web app, about 205 MB of memory in all), and its handling of a crash,
+  a stop and a missing address.
 - Screen readers: every screen passes axe's WCAG 2.2 A and AA rules and was built with screen
   readers in mind, but none has been tried with NVDA, JAWS, VoiceOver or TalkBack.

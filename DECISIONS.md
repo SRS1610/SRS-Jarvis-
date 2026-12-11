@@ -711,3 +711,29 @@ has no domain.
 - **Backups hold encrypted data**, so the script tells the owner to keep `.env` (its `MASTER_KEY`)
   off the server too: a dump without the key cannot be read, and the key without a copy is lost with
   the server.
+
+**D53. Render: one web service and one database.** The owner asked for Argus on Netlify. Netlify
+runs short JavaScript functions and static pages; Argus needs a Python API that keeps running, a
+minute scheduler, PostgreSQL and a WebSocket, so it cannot run there, and splitting the screens off
+to Netlify would still leave a server to run. The owner then chose Render, which runs containers.
+- **The web app and the API in one service** (`deploy/render/Dockerfile`, `deploy/render/start.sh`),
+  as in the Mac app: one container, one address, and the API on its loopback where only the web app
+  reaches it. Render gives a web service its public address (`RENDER_EXTERNAL_URL`), which becomes
+  `FRONTEND_URL` and `BASE_URL`; a second service could not learn the first one's address. Both
+  together used about 205 MB of memory when measured, within the smallest paid size (512 MB). If
+  either stops, the container exits and Render starts it again.
+- **No Redis, worker or scheduler service.** Without `REDIS_URL` the API runs the minute tick and
+  the jobs itself (D5's claim ledger still stops a job running twice). For one owner that is
+  enough, and it leaves two paid items instead of five.
+- **Paid, not free.** A free Render service goes to sleep when nobody visits, and the morning brief,
+  the reminders and the syncing would stop with it. A free database is also deleted after a while.
+- **`MASTER_KEY` from Render's generator.** Render makes a random value; the start script uses it
+  as the key when it already is 32 bytes in base64, and otherwise derives one from it with
+  SHA-256, always the same way. The owner is told to copy it out of Render.
+- **`TRUST_PROXY=true`**: Render's proxy adds the caller's address to `X-Forwarded-For`, and the
+  API takes the last entry, which a caller cannot choose. This could not be checked against
+  Render's documentation from the build machine (see the README's "not verified").
+- **No live transcription by WebSocket**, because the API is not reachable from outside the
+  container; recorded transcription and the browser's own recognition still work.
+- **`render.yaml` names the branch**, since `main` holds only the first commit (as in D52).
+
