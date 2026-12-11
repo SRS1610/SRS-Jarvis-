@@ -42,6 +42,7 @@ def test_a_second_google_account_has_its_own_inbox_permissions_and_sender(api, d
                                                          "from_account": added["id"]})
     assert reply.preview["from"] == added["account_label"] and fresh.preview["from"] == first["account_label"]
     assert chosen.preview["from_account"] == added["id"]
+    db.commit()  # the API has its own connection: on PostgreSQL it sees only committed proposals
 
     # Revoking one account removes its messages and its waiting drafts, and leaves the other alone.
     mine = db.execute(select(Item).where(Item.connection_id == first["id"])).scalars().all()
