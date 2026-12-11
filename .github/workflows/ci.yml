@@ -2,7 +2,10 @@ name: CI
 
 on:
   push:
+    # This branch's pushes run these checks from deploy.yml instead, before anything is deployed.
+    branches-ignore: [claude/jarvis-ai-chief-of-staff-xgq6a9]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read

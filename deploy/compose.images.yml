@@ -1,0 +1,16 @@
+# Runs the images GitHub Actions built (.github/workflows/deploy.yml) instead of building on the
+# server. Used by deploy/ci-deploy.sh with docker-compose.yml and deploy/compose.server.yml.
+# ARGUS_TAG is the commit the images were built from; ci-deploy.sh keeps it in .env.
+
+x-api-image: &api-image
+  image: ${ARGUS_REGISTRY:-ghcr.io/srs1610}/argus-api:${ARGUS_TAG:?Set ARGUS_TAG in .env}
+
+services:
+  api:
+    <<: *api-image
+  worker:
+    <<: *api-image
+  scheduler:
+    <<: *api-image
+  web:
+    image: ${ARGUS_REGISTRY:-ghcr.io/srs1610}/argus-web:${ARGUS_TAG:?Set ARGUS_TAG in .env}

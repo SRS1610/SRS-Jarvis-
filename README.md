@@ -441,6 +441,47 @@ After that:
 The pieces are in `deploy/`: `compose.server.yml` adds [Caddy](https://caddyserver.com), which gets
 and renews the HTTPS certificate by itself; `install.sh`, `update.sh` and `backup.sh` do the rest.
 
+### On DigitalOcean, with CI/CD
+
+The same server setup as above, on a DigitalOcean Droplet, plus continuous delivery: every push to
+the branch is tested, built and deployed by GitHub Actions (`.github/workflows/deploy.yml`).
+
+```
+push → all checks (ci.yml) → API and web images built, stored in GitHub's registry
+     → the Droplet switches to them → Argus must answer over HTTPS, or the run fails
+```
+
+Nothing is built or deployed if a check fails, and the server no longer builds anything itself.
+
+1. **Create the Droplet.** In DigitalOcean: **Create → Droplets**, image **Ubuntu 24.04 (LTS)**,
+   size **Basic / Regular** with at least **2 GB** of memory, a region near you, and your SSH key
+   under Authentication. Turning on DigitalOcean's backups is a good idea.
+2. **Install Argus on it**, as in [On a rented server](#on-a-rented-server-step-by-step), steps 2 to
+   4: `ssh root@<Droplet IP>`, then download and run `deploy/install.sh`. (This first time the
+   server builds Argus itself; after that GitHub does.)
+3. **Let GitHub deploy.** Still on the Droplet, run:
+
+   ```bash
+   bash /opt/argus/deploy/ci-setup.sh
+   ```
+
+   It prints three values. In GitHub, open the repository's **Settings → Secrets and variables →
+   Actions** and add the variable `DEPLOY_HOST` and the secrets `DEPLOY_KNOWN_HOSTS` and
+   `DEPLOY_SSH_KEY` exactly as printed. The key it makes can only deploy a commit of Argus: it
+   cannot open a shell or reach anything else.
+4. **Deploy.** In GitHub, **Actions → Deploy → Run workflow** (or push a commit to the branch).
+   The checks take about 20 minutes, mostly the browser tests; the images and the deploy a few more.
+5. *Optional:* **Settings → Environments → production → Required reviewers**, and add yourself.
+   Each deploy then waits for your click after the checks pass.
+
+After that:
+
+- **Roll back:** open an earlier successful run of **Deploy** and choose **Re-run all jobs**.
+- **The images** are private packages of the repository (its **Packages** list). The Droplet pulls
+  them with a token that expires when the deploy job ends.
+- **Backups, logs and a domain** work as described for a rented server. `deploy/update.sh` is not
+  used on a Droplet that GitHub deploys to; it says so if run.
+
 ### On Render, step by step
 
 [Render](https://render.com) runs Argus for you: no server to log in to, update or secure. It costs
@@ -564,6 +605,14 @@ Not verified:
   for syntax and the combined compose file was checked by `docker compose config`, but no server
   was rented, so Docker's installation, the firewall and the HTTPS certificate were not seen
   working.
+- The DigitalOcean CI/CD path in full: no Droplet was created and the images were never pushed to
+  GitHub's registry. What was run: actionlint on both workflows; `docker compose config` on the
+  three compose files (each service points at its image); `deploy/ci-setup.sh`, and the deploy
+  over a real SSH connection to a test SSH server with that key, with stand-ins for `docker` and
+  `curl`: the key ran the deploy (code moved to the commit, registry sign-in with the token from
+  standard input, pull, restart, health check) and was refused a shell, any other command, a
+  terminal and tunnelling; a fake host key was caught; a commit from another branch, a bad id and
+  a failed health check all stopped the deploy.
 - Render (`render.yaml`, `deploy/render/`): Render's own documentation could not be opened from
   the build machine, so the Blueprint follows its format as remembered; Render checks the file when
   the Blueprint is created and names anything it does not accept. Docker could not run there

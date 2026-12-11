@@ -1,0 +1,79 @@
+# Continuous delivery to a server (DigitalOcean Droplet or any other, set up with deploy/install.sh).
+#
+#   push to the branch → every check in ci.yml → images built and stored in GitHub's registry
+#   → the server switches to them (deploy/ci-deploy.sh) → Argus must answer over HTTPS.
+#
+# Nothing is built or deployed if a check fails. Until the DEPLOY_HOST variable is set (README,
+# "On DigitalOcean, with CI/CD"), only the checks run. Roll back: open an earlier successful run of
+# this workflow and choose "Re-run all jobs".
+name: Deploy
+
+on:
+  push:
+    branches: [claude/jarvis-ai-chief-of-staff-xgq6a9]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time; a newer push waits for the one in progress, then goes next.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  images:
+    needs: checks
+    if: vars.DEPLOY_HOST != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sign in to GitHub's container registry
+        run: printf '%s\n' "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Build and store the API and web images
+        run: |
+          reg="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          label="org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}"
+          docker build --label "$label" -t "$reg/argus-api:$GITHUB_SHA" backend
+          docker build --label "$label" -t "$reg/argus-web:$GITHUB_SHA" frontend
+          docker push --quiet "$reg/argus-api:$GITHUB_SHA"
+          docker push --quiet "$reg/argus-web:$GITHUB_SHA"
+      - name: Sign out
+        if: always()
+        run: docker logout ghcr.io
+
+  deploy:
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Settings → Environments → production → "Required reviewers" makes each deploy wait for your OK.
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Deploy on the server
+        env:
+          HOST: ${{ vars.DEPLOY_HOST }}
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          # Lets the server pull the images; it expires when this job ends.
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/argus-deploy
+          chmod 600 ~/.ssh/argus-deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\n' "$REGISTRY_TOKEN" | ssh -i ~/.ssh/argus-deploy -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
+            "root@$HOST" deploy "$GITHUB_SHA" "$GITHUB_ACTOR"
+      - name: Forget the key
+        if: always()
+        run: rm -f ~/.ssh/argus-deploy

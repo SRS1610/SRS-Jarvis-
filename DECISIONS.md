@@ -737,3 +737,28 @@ to Netlify would still leave a server to run. The owner then chose Render, which
   container; recorded transcription and the browser's own recognition still work.
 - **`render.yaml` names the branch**, since `main` holds only the first commit (as in D52).
 
+**D54. DigitalOcean with CI/CD: GitHub Actions builds, tests and deploys to a Droplet.** The owner
+asked for Argus on DigitalOcean with a CI/CD approach.
+- **A Droplet, not App Platform.** It reuses D52 as it is (install script, Caddy, backups), costs
+  the least, and keeps the data on a machine the owner controls. App Platform would be another
+  Render-like setup (D53) to keep in step.
+- **One workflow, three stages:** `deploy.yml` calls `ci.yml` (all checks, including the browser
+  tests), then builds the API and web images on GitHub's runners, then deploys. Nothing is built
+  or deployed after a failed check. On the deploy branch `ci.yml` no longer runs on its own push,
+  so the checks run once per push. Without `DEPLOY_HOST` only the checks run.
+- **Images in GitHub's registry (ghcr.io), tagged with the commit.** No other account or key is
+  needed, the server no longer builds (so a small Droplet is enough), and the tag names exactly what
+  runs. The packages stay private; the server signs in with the job's own token, which expires with
+  the job, and signs out after pulling.
+- **The deploy key can do one thing.** `ci-setup.sh` adds it to root's `authorized_keys` with
+  `command="…/ci-deploy.sh",restrict`: no shell, terminal or tunnel, whatever the caller asks.
+  The script accepts only "deploy <40-character commit> <user>", and only commits on the server's
+  branch. The host key is pinned in `DEPLOY_KNOWN_HOSTS`, so a server pretending to be the Droplet
+  is refused. The private key is printed once for GitHub and not kept on the server. Someone who
+  can push to the branch can still change what runs, as with any CD; required reviewers on the
+  `production` environment put a person in front of each deploy.
+- **A deploy must prove itself:** the job fails unless `https://<host>/api/health` answers within
+  three minutes. There is no automatic rollback, because a migration may have run; rolling back is
+  re-running an earlier successful deploy, chosen by a person.
+- **The script is a function**, so bash has read all of it before `git checkout` replaces the file.
+
