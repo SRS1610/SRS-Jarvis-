@@ -2,8 +2,8 @@ name: CI
 
 on:
   push:
-    # This branch's pushes run these checks from deploy.yml instead, before anything is deployed.
-    branches-ignore: [claude/jarvis-ai-chief-of-staff-xgq6a9]
+    # Pushes to main run these checks from deploy.yml instead, before anything is deployed.
+    branches-ignore: [main]
   pull_request:
   workflow_call:
 

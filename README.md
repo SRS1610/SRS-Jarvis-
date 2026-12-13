@@ -415,7 +415,7 @@ reach it. No domain is needed: the address is made from the server's IP through
 4. **Run the installer:**
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/SRS1610/SRS-Jarvis-/claude/jarvis-ai-chief-of-staff-xgq6a9/deploy/install.sh -o install.sh
+   curl -fsSL https://raw.githubusercontent.com/SRS1610/SRS-Jarvis-/main/deploy/install.sh -o install.sh
    bash install.sh
    ```
 
@@ -492,8 +492,7 @@ database (Basic 256 MB); see Render's pricing page for today's prices. The addre
 1. **Have a mail account to send from**, as for a server: a Gmail app password works (Google Account
    → Security → App passwords).
 2. **Create a Render account** and connect it to GitHub, giving it access to this repository.
-3. In Render's dashboard choose **New → Blueprint**, pick this repository and the branch
-   `claude/jarvis-ai-chief-of-staff-xgq6a9` (that is where `render.yaml` is).
+3. In Render's dashboard choose **New → Blueprint** and pick this repository (branch `main`).
 4. **Fill in what Render asks for:** `OWNER_EMAIL` (the only address that can sign in),
    `OWNER_NAME`, `OWNER_TIMEZONE` (for example `Asia/Manila`), `SMTP_URL`
    (`smtp://you%40gmail.com:<app password without spaces>@smtp.gmail.com:587`), `MAIL_FROM`

@@ -14,7 +14,7 @@ services:
     # would not happen. Pick the same region for the database below.
     plan: starter
     region: oregon
-    branch: claude/jarvis-ai-chief-of-staff-xgq6a9
+    branch: main
     dockerfilePath: ./deploy/render/Dockerfile
     dockerContext: .
     # Answered by the API itself, through the web app, so both have to be up.

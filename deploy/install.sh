@@ -1,7 +1,7 @@
 #!/bin/bash
 # Sets up Argus on a fresh Ubuntu 22.04/24.04 or Debian 12 server, with HTTPS. Run as root:
 #
-#   curl -fsSL https://raw.githubusercontent.com/SRS1610/SRS-Jarvis-/claude/jarvis-ai-chief-of-staff-xgq6a9/deploy/install.sh -o install.sh
+#   curl -fsSL https://raw.githubusercontent.com/SRS1610/SRS-Jarvis-/main/deploy/install.sh -o install.sh
 #   bash install.sh
 #
 # It asks a few questions, writes /opt/argus/.env with fresh secrets (readable by root only), starts
@@ -10,7 +10,7 @@
 set -euo pipefail
 
 REPO=${ARGUS_REPO:-https://github.com/SRS1610/SRS-Jarvis-.git}
-BRANCH=${ARGUS_BRANCH:-claude/jarvis-ai-chief-of-staff-xgq6a9}
+BRANCH=${ARGUS_BRANCH:-main}
 DIR=${ARGUS_DIR:-/opt/argus}
 COMPOSE=(docker compose -f docker-compose.yml -f deploy/compose.server.yml)
 

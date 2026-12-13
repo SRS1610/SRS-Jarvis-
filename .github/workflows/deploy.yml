@@ -10,7 +10,7 @@ name: Deploy
 
 on:
   push:
-    branches: [claude/jarvis-ai-chief-of-staff-xgq6a9]
+    branches: [main]
   workflow_dispatch:
 
 permissions:

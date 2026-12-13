@@ -702,9 +702,9 @@ has no domain.
   on for the name only (traffic goes straight to the server). A domain of the owner's can replace it
   later by changing three settings. Google may refuse an sslip.io address as an OAuth redirect; a
   domain is then needed to connect Gmail.
-- **The branch, not `main`.** All the work is on `claude/jarvis-ai-chief-of-staff-xgq6a9`; `main`
-  holds only the first commit. The script clones that branch (`ARGUS_BRANCH` changes it), and
-  `deploy/update.sh` pulls whatever branch the server is on.
+- **`main`.** The script clones `main` (`ARGUS_BRANCH` changes it), and `deploy/update.sh` pulls
+  whatever branch the server is on. (Until the owner moved the work to `main`, it was built on a
+  working branch and the scripts named that branch.)
 - **Email is required outside demo mode**, because sign-in is by email; the script stops without a
   mail server. Demo mode on a server lets anyone with the address in, so the script asks plainly and
   defaults to no.
@@ -735,7 +735,7 @@ to Netlify would still leave a server to run. The owner then chose Render, which
   Render's documentation from the build machine (see the README's "not verified").
 - **No live transcription by WebSocket**, because the API is not reachable from outside the
   container; recorded transcription and the browser's own recognition still work.
-- **`render.yaml` names the branch**, since `main` holds only the first commit (as in D52).
+- **`render.yaml` follows `main`**, as the server does (D52).
 
 **D54. DigitalOcean with CI/CD: GitHub Actions builds, tests and deploys to a Droplet.** The owner
 asked for Argus on DigitalOcean with a CI/CD approach.
