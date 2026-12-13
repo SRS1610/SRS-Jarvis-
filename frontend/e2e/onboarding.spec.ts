@@ -70,9 +70,14 @@ test.describe("first-run setup", () => {
     await page.getByRole("tab", { name: "Conversation" }).click();
     await expect(jarvis.log.getByText("I am Argus, your chief of staff.", { exact: false })).toBeVisible();
 
-    // Setup does not come back.
+    // Setup does not come back. A full page load and a redirect: as long as the other loads above allow.
+    // Should it fail, the message says what the server held and what the page showed.
     await page.goto("/onboarding");
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/$/, { timeout: 30_000 }).catch(async (error: unknown) => {
+      const onboarded = (await prefs(jarvis)).onboarded;
+      const shown = (await page.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 300);
+      throw new Error(`Still at ${page.url()}. The server says onboarded=${onboarded}. The page shows: ${shown}`, { cause: error });
+    });
   });
 
   test("every connection is optional: setup can be finished with nothing connected", async ({ jarvis, page }) => {
