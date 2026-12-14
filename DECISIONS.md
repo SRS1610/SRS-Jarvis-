@@ -762,3 +762,19 @@ asked for Argus on DigitalOcean with a CI/CD approach.
   re-running an earlier successful deploy, chosen by a person.
 - **The script is a function**, so bash has read all of it before `git checkout` replaces the file.
 
+**D55. A domain of the owner's, switched to by one script.** The owner asked for Argus on their
+own domain, on DigitalOcean.
+- **`deploy/set-domain.sh <domain>`** rather than editing `.env` by hand: it checks first that the
+  name already points to this server, because Let's Encrypt refuses a certificate otherwise and
+  limits how often a name may fail. It then sets `ARGUS_HOST`, `FRONTEND_URL` and `BASE_URL`,
+  restarts with the images in use (built here, or GitHub's), waits for HTTPS, and keeps the old
+  settings beside them with the command to go back.
+- **The old sslip.io address stops answering**; Caddy serves one name. Sign-in cookies and the phone's
+  installed app belong to an address, so the owner signs in and installs again from the new one.
+  The script lists that, and the new Google, WhatsApp and Twilio addresses (Twilio signs its
+  requests for one address, so its webhook must be changed).
+- **A DNS A record, not DigitalOcean's load balancer or a reserved IP**: one server needs neither.
+  With Cloudflare the record must be "DNS only" so that Caddy can obtain the certificate.
+- **The CI/CD deploy needs no change**: it connects by IP, pinned by host key, and checks health at
+  the address in `.env`.
+

@@ -434,9 +434,8 @@ After that:
 - **Backups:** the database is dumped every night to `/var/backups/argus` (two weeks are kept). Copy
   them off the server from time to time.
 - **Logs:** `cd /opt/argus && docker compose -f docker-compose.yml -f deploy/compose.server.yml logs --tail 100 api`.
-- **A domain later:** point its DNS at the server, set `ARGUS_HOST`, `FRONTEND_URL` and `BASE_URL`
-  in `/opt/argus/.env`, and run `deploy/update.sh`. Google may refuse an sslip.io address as an
-  OAuth redirect when you connect Gmail; a domain of your own is then the way.
+- **A domain of your own:** see [Your own domain](#your-own-domain). Google may refuse an sslip.io
+  address as an OAuth redirect when you connect Gmail; a domain is then the way.
 
 The pieces are in `deploy/`: `compose.server.yml` adds [Caddy](https://caddyserver.com), which gets
 and renews the HTTPS certificate by itself; `install.sh`, `update.sh` and `backup.sh` do the rest.
@@ -481,6 +480,34 @@ After that:
   them with a token that expires when the deploy job ends.
 - **Backups, logs and a domain** work as described for a rented server. `deploy/update.sh` is not
   used on a Droplet that GitHub deploys to; it says so if run.
+
+### Your own domain
+
+Argus can move from its `sslip.io` address to a name of yours, such as `argus.example.com`, on a
+rented server or a DigitalOcean Droplet. HTTPS comes with it, as before.
+
+1. **Point the name at the server.** Add an **A record**: name `argus` (or `@` for the bare
+   domain), value the server's IPv4 address. Remove any other A or AAAA record for that name.
+   - Domain bought elsewhere: add the record at that company's DNS settings.
+   - DNS at DigitalOcean: **Networking → Domains**, add your domain (and, at the company you bought
+     it from, set its nameservers to `ns1.digitalocean.com`, `ns2.digitalocean.com` and
+     `ns3.digitalocean.com`). Then create an A record with hostname `argus` and choose your Droplet.
+   - Cloudflare: set the record to **DNS only** (grey cloud), so the certificate can be issued.
+2. **Switch Argus over.** On the server (`ssh root@<server IP>`):
+
+   ```bash
+   cd /opt/argus && bash deploy/set-domain.sh argus.example.com
+   ```
+
+   It checks that the name points to this server (and says what to fix if not), updates the
+   settings, restarts, waits for HTTPS and keeps the previous settings in a file beside them.
+3. **Do what it lists:** sign in again at the new address, put Argus on the phone's home screen
+   again from it, and give the new webhook and Google sign-in addresses to Google, Meta and
+   Twilio if you use them.
+
+GitHub's deploys keep working without a change: they reach the server by its IP address and then
+check Argus at whatever address it has. A new server can start on the domain straight away:
+`ARGUS_HOST=argus.example.com bash install.sh`.
 
 ### On Render, step by step
 
@@ -612,6 +639,10 @@ Not verified:
   standard input, pull, restart, health check) and was refused a shell, any other command, a
   terminal and tunnelling; a fake host key was caught; a commit from another branch, a bad id and
   a failed health check all stopped the deploy.
+- Moving to your own domain (`deploy/set-domain.sh`): run with stand-ins for DNS, `curl` and
+  `docker`, it refused a missing name, a wrong address and a name pointing elsewhere (each with
+  what to fix), and for a good name updated the settings, kept the old ones and restarted. No real
+  domain, DNS record or certificate was involved.
 - Render (`render.yaml`, `deploy/render/`): Render's own documentation could not be opened from
   the build machine, so the Blueprint follows its format as remembered; Render checks the file when
   the Blueprint is created and names anything it does not accept. Docker could not run there
