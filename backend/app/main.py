@@ -26,7 +26,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     s = get_settings()
     init_db()
     from .db import session_scope
-
     from .security import ensure_owner
 
     with session_scope() as db:
