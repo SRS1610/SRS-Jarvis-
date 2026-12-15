@@ -28,6 +28,7 @@ from .base import ConnectorError, secrets_of, store_secrets
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
+TOKENINFO_URL = "https://oauth2.googleapis.com/tokeninfo"
 GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me"
 CAL = "https://www.googleapis.com/calendar/v3"
 
@@ -359,3 +360,67 @@ def parse_calendar_event(raw: dict[str, Any], owner_email: str = "") -> Normaliz
         is_organizer=bool((raw.get("organizer") or {}).get("self")) or (bool(owner_email) and organizer == owner_email.lower()),
         response_status=(mine or {}).get("responseStatus", "accepted"), status=raw.get("status", "confirmed"),
     )
+
+
+# ---------------------------------------------------------------- sign-in with Google
+# Sign-in asks only for the identity (openid, email). It grants no access to mail or calendar.
+LOGIN_SCOPES = ["openid", "email"]
+LOGIN_CALLBACK_PATH = "/auth/google/callback"
+
+
+def login_auth_url(state: str, challenge: str) -> str:
+    s = get_settings()
+    params = {
+        "client_id": s.google_client_id,
+        "redirect_uri": f"{s.base_url}{LOGIN_CALLBACK_PATH}",
+        "response_type": "code",
+        "scope": " ".join(LOGIN_SCOPES),
+        "prompt": "select_account",
+        "state": state,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+    }
+    return f"{AUTH_URL}?{urllib.parse.urlencode(params)}"
+
+
+def exchange_login_code(code: str, verifier: str, http: httpx.Client | None = None) -> dict[str, Any]:
+    s = get_settings()
+    r = (http or httpx).post(
+        TOKEN_URL,
+        data={
+            "code": code, "client_id": s.google_client_id, "client_secret": s.google_client_secret,
+            "redirect_uri": f"{s.base_url}{LOGIN_CALLBACK_PATH}",
+            "grant_type": "authorization_code", "code_verifier": verifier,
+        },
+        timeout=20,
+    )
+    if r.status_code != 200:
+        raise ConnectorError(f"Google sign-in token exchange failed ({r.status_code})")
+    return dict(r.json())
+
+
+def verify_id_token(id_token: str, http: httpx.Client | None = None) -> dict[str, Any] | None:
+    """The verified claims of a Google ID token, or None. Google checks the signature; this checks
+    that the token was issued for this app, is not expired, and names a verified address."""
+    s = get_settings()
+    if not id_token or not s.google_client_id:
+        return None
+    try:
+        r = (http or httpx).get(TOKENINFO_URL, params={"id_token": id_token}, timeout=15)
+    except httpx.HTTPError:
+        return None
+    if r.status_code != 200:
+        return None
+    claims = r.json()
+    if claims.get("aud") != s.google_client_id:
+        return None
+    if claims.get("iss") not in ("accounts.google.com", "https://accounts.google.com"):
+        return None
+    if str(claims.get("email_verified", "")).lower() != "true" or not claims.get("email"):
+        return None
+    try:
+        if int(claims.get("exp", 0)) < time.time():
+            return None
+    except (TypeError, ValueError):
+        return None
+    return claims
