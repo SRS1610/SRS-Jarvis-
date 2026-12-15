@@ -458,7 +458,7 @@ export interface Connection {
 }
 
 export interface Provider {
-  provider: "google" | "imap" | "whatsapp" | "twilio_sms";
+  provider: "google" | "imap" | "whatsapp" | "twilio_sms" | "telnyx_sms";
   name: string;
   description: string;
   configured: boolean;
@@ -475,7 +475,7 @@ export interface Provider {
 export interface ConnectionsResponse {
   providers: Provider[];
   demo_mode: boolean;
-  webhooks: { whatsapp: string; twilio_sms: string };
+  webhooks: { whatsapp: string; twilio_sms: string; telnyx_sms: string };
 }
 
 export interface Task {

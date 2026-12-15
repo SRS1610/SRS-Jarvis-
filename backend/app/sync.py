@@ -17,8 +17,8 @@ from .models import CalendarEvent, Connection, Item, ItemBody, Owner, PendingAct
 from .redact import redact
 
 log = logging.getLogger("jarvis.sync")
-SOURCES = {"google": ["gmail"], "imap": ["gmail"], "whatsapp": ["whatsapp"], "twilio_sms": ["sms"]}
-CHANNELS = {"google": {"email", "calendar"}, "imap": {"email"}, "whatsapp": {"whatsapp"}, "twilio_sms": {"sms"}}
+SOURCES = {"google": ["gmail"], "imap": ["gmail"], "whatsapp": ["whatsapp"], "twilio_sms": ["sms"], "telnyx_sms": ["sms"]}
+CHANNELS = {"google": {"email", "calendar"}, "imap": {"email"}, "whatsapp": {"whatsapp"}, "twilio_sms": {"sms"}, "telnyx_sms": {"sms"}}
 PURGE_DEADLINE = dt.timedelta(hours=24)
 
 

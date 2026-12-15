@@ -251,7 +251,7 @@ const EVENT: Record<string, string> = {
   "data:demo_reset": "Reset the demo",
 };
 
-const PROVIDER: Record<string, string> = { google: "Google", whatsapp: "WhatsApp Business", twilio_sms: "SMS (Twilio)" };
+const PROVIDER: Record<string, string> = { google: "Google", whatsapp: "WhatsApp Business", twilio_sms: "SMS (Twilio)", telnyx_sms: "SMS (Telnyx)" };
 
 const group = (row: AuditRow): Filter =>
   row.kind.startsWith("action_") ? "actions" : row.kind === "tool_call" ? "tools" : row.kind === "connection" ? "connections" : row.kind === "auth" ? "auth" : "data";

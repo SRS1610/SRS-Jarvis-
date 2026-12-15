@@ -166,7 +166,7 @@ def test_settings_are_validated_and_persisted(api, db, owner):
 # ------------------------------------------------------------------------ connections
 def test_connections_show_scopes_and_revoke_deletes_tokens_and_data(api, db, seeded):
     providers = {p["provider"]: p for p in api.get("/connections").json()["providers"]}
-    assert set(providers) == {"google", "imap", "whatsapp", "twilio_sms"} and providers["imap"]["connection"] is None
+    assert set(providers) == {"google", "imap", "whatsapp", "twilio_sms", "telnyx_sms"} and providers["imap"]["connection"] is None
     g = providers["google"]["connection"]
     assert g["status"] == "connected" and g["last_sync_at"] and all(s["label"] for s in g["scopes"])
     assert {s["scope"] for s in g["scopes"]} == {"openid", "email", "https://www.googleapis.com/auth/gmail.readonly",
@@ -302,6 +302,82 @@ def test_twilio_webhook_checks_the_signature(anon, db, owner):
     assert ok.status_code == 200 and ok.headers["content-type"].startswith("text/xml")
     (it,) = db.execute(select(Item).where(Item.source == "sms")).scalars().all()
     assert it.sender == "+15550100789" and it.thread_id == "sms:+15550100789"
+
+
+def _telnyx_keypair():
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    key = Ed25519PrivateKey.generate()
+    pub = key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    return key, base64.b64encode(pub).decode()
+
+
+def test_telnyx_connect_checks_the_key_before_storing(api, db, owner, monkeypatch):
+    from app.connectors import telnyx_sms
+
+    _, pub = _telnyx_keypair()
+    body = {"api_key": "KEYgood", "public_key": pub, "from_number": "+15550100177"}
+    assert api.post("/connections/telnyx", json={**body, "public_key": "junk"}).status_code == 422
+    assert api.post("/connections/telnyx", json={**body, "from_number": "555"}).status_code == 422
+    monkeypatch.setattr(telnyx_sms, "check_api_key", lambda key, http=None: key == "KEYgood")
+    assert api.post("/connections/telnyx", json={**body, "api_key": "KEYbad"}).status_code == 400
+    assert db.execute(select(Connection)).first() is None
+    r = api.post("/connections/telnyx", json=body)
+    assert r.status_code == 200 and r.json()["connection"]["account_label"] == "+15550100177" and "KEYgood" not in r.text
+    row = db.get(Connection, r.json()["connection"]["id"])
+    assert b"KEYgood" not in row.secrets_enc and secrets_of(row)["api_key"] == "KEYgood"
+
+
+def test_telnyx_webhook_needs_a_valid_signature(anon, db, owner):
+    import time
+
+    key, pub = _telnyx_keypair()
+    url = "/webhooks/telnyx/sms"
+    body = json.dumps({"data": {"event_type": "message.received", "id": "evt-7", "payload": {
+        "id": "msg-7", "text": "Yes, confirmed", "from": {"phone_number": "+15550100789"},
+        "to": [{"phone_number": "+15550100177"}]}}}).encode()
+    hdr = {"Content-Type": "application/json"}
+    assert anon.post(url, content=body, headers=hdr).status_code == 404  # not connected
+    conn = Connection(owner_id=owner.id, provider="telnyx_sms", status="connected")
+    db.add(conn)
+    db.flush()
+    store_secrets(db, conn, {"api_key": "KEYx", "public_key": pub, "from_number": "+15550100177"})
+    db.commit()
+    ts = str(int(time.time()))
+    sig = base64.b64encode(key.sign(ts.encode() + b"|" + body)).decode()
+    signed = {**hdr, "telnyx-timestamp": ts, "telnyx-signature-ed25519": sig}
+    assert anon.post(url, content=body, headers={**hdr, "telnyx-timestamp": ts}).status_code == 403  # no signature
+    assert anon.post(url, content=body.replace(b"Yes", b"No"), headers=signed).status_code == 403  # body changed
+    ok = anon.post(url, content=body, headers=signed)
+    assert ok.status_code == 200
+    (it,) = db.execute(select(Item).where(Item.source == "sms")).scalars().all()
+    from app.items import read_body
+    assert it.sender == "+15550100789" and it.thread_id == "sms:+15550100789" and read_body(db, it) == "Yes, confirmed"
+    assert anon.post(url, content=body, headers=signed).status_code == 200  # a redelivery is not stored twice
+    assert len(db.execute(select(Item).where(Item.source == "sms")).scalars().all()) == 1
+
+
+def test_sms_can_be_sent_from_telnyx(db, owner, now, monkeypatch):
+    from app import executors
+    from app.connectors import telnyx_sms
+
+    _, pub = _telnyx_keypair()
+    conn = Connection(owner_id=owner.id, provider="telnyx_sms", status="connected")
+    db.add(conn)
+    db.flush()
+    store_secrets(db, conn, {"api_key": "KEYx", "public_key": pub, "from_number": "+15550100177"})
+    db.commit()
+    sent = {}
+
+    def fake_send(self, to, body):
+        sent.update(to=to, body=body, from_number=self.from_number)
+        return {"data": {"id": "tx-msg-1"}}
+
+    monkeypatch.setattr(telnyx_sms.TelnyxClient, "send_sms", fake_send)
+    out = executors._send_sms(db, owner, {"to": "+15550100789", "body": "On my way"}, now)
+    assert out == {"message_id": "tx-msg-1", "delivered_to": ["+15550100789"]}
+    assert sent == {"to": "+15550100789", "body": "On my way", "from_number": "+15550100177"}
 
 
 def test_google_push_endpoints_need_the_shared_token(anon, owner):
