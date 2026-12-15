@@ -110,7 +110,9 @@ test.describe("WCAG 2.2 AA, outside the app", () => {
     await page.goto("/login");
     await expect(page.getByRole("heading", { level: 1, name: "Argus" })).toBeVisible();
     await check(page);
-    await page.getByLabel("Email address").fill("someone@example.com");
+    // The page also has a password sign-in with its own email field: use the sign-in link's.
+    const linkForm = page.locator("form", { has: page.getByRole("button", { name: "Email me a sign-in link" }) });
+    await linkForm.getByLabel("Email address").fill("someone@example.com");
     await page.getByRole("button", { name: "Email me a sign-in link" }).click();
     await expect(page.getByRole("heading", { name: "Check your inbox" })).toBeVisible();
     await check(page);

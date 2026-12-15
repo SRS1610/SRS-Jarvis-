@@ -31,7 +31,9 @@ test.describe("signing in", () => {
 
   test("asking for a sign-in link does not reveal whether the address is the owner's", async ({ page }) => {
     await page.goto("/login");
-    await page.getByLabel("Email address").fill("someone.else@example.com");
+    // The page also has a password sign-in with its own email field: use the sign-in link's.
+    const linkForm = page.locator("form", { has: page.getByRole("button", { name: "Email me a sign-in link" }) });
+    await linkForm.getByLabel("Email address").fill("someone.else@example.com");
     await page.getByRole("button", { name: "Email me a sign-in link" }).click();
     await expect(page.getByRole("heading", { name: "Check your inbox" })).toBeVisible();
     await expect(page.getByText("If someone.else@example.com is the owner of this workspace")).toBeVisible();
