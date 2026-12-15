@@ -9,7 +9,7 @@ from pathlib import Path
 import httpx
 from sqlalchemy import select
 
-from app.connectors import google, twilio_sms, whatsapp
+from app.connectors import google, telnyx_sms, twilio_sms, whatsapp
 from app.connectors.base import secrets_of, store_secrets
 from app.items import ingest_items, read_body, upsert_events
 from app.models import ActivityEvent, CalendarEvent, Connection, Contact, Item, ItemBody
@@ -93,6 +93,46 @@ def test_twilio_signature_and_parse(now):
     assert not twilio_sms.verify_signature("tok", url.replace("https", "http"), params, sig)
     it = twilio_sms.parse_inbound(params, now)
     assert (it.source, it.sender, it.thread_id, it.body) == ("sms", "+15550100789", "sms:+15550100789", "Hi")
+
+
+def _telnyx_key():
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    key = Ed25519PrivateKey.generate()
+    pub = key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    return key, base64.b64encode(pub).decode()
+
+
+def test_telnyx_signature_covers_timestamp_and_body():
+    import time
+
+    key, pub = _telnyx_key()
+    body, ts = b'{"data": {"event_type": "message.received"}}', str(int(time.time()))
+    sig = base64.b64encode(key.sign(ts.encode() + b"|" + body)).decode()
+    assert telnyx_sms.verify_signature(pub, body, sig, ts)
+    assert not telnyx_sms.verify_signature(pub, body.replace(b"received", b"sent"), sig, ts)  # body changed
+    stale = str(int(time.time()) - 600)  # a valid signature replayed outside the window
+    old_sig = base64.b64encode(key.sign(stale.encode() + b"|" + body)).decode()
+    assert not telnyx_sms.verify_signature(pub, body, old_sig, stale)
+    other_pub = _telnyx_key()[1]
+    assert not telnyx_sms.verify_signature(other_pub, body, sig, ts)  # signed by another account
+    assert not telnyx_sms.verify_signature(pub, body, None, ts) and not telnyx_sms.verify_signature("", body, sig, ts)
+
+
+def test_telnyx_public_key_must_be_an_ed25519_key():
+    assert telnyx_sms.valid_public_key(_telnyx_key()[1])
+    assert not telnyx_sms.valid_public_key("not base64!") and not telnyx_sms.valid_public_key(base64.b64encode(b"short").decode())
+
+
+def test_telnyx_parses_inbound_texts_and_ignores_other_events(now):
+    event = {"data": {"event_type": "message.received", "id": "evt-1", "payload": {
+        "id": "msg-9", "direction": "inbound", "text": "Yes, confirmed", "from": {"phone_number": "+15550100789"},
+        "to": [{"phone_number": "+15550100177"}]}}}
+    it = telnyx_sms.parse_inbound(event, now)
+    assert (it.source, it.external_id, it.sender, it.thread_id, it.body) == ("sms", "msg-9", "+15550100789", "sms:+15550100789", "Yes, confirmed")
+    assert it.recipients == ["+15550100177"]
+    assert telnyx_sms.parse_inbound({"data": {"event_type": "message.finalized", "payload": {}}}, now) is None
 
 
 # ---------------------------------------------------------------- ingestion

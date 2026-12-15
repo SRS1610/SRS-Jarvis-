@@ -49,9 +49,10 @@ PROVIDERS: dict[str, tuple[str, list[str]]] = {  # provider -> (account label, g
     "google": ("{email} (demo)", list(READ_SCOPES)),
     "whatsapp": ("+1 555 010 0199 (demo business number)", ["whatsapp_business_messaging"]),
     "twilio_sms": ("+1 555 010 0142 (demo)", ["sms:send", "sms:receive"]),
+    "telnyx_sms": ("+1 555 010 0177 (demo)", ["sms:send", "sms:receive"]),
     "imap": ("you@fastmail.example (demo)", ["mail:read", "mail:send"]),
 }
-SOURCES = {"google": ["gmail"], "imap": ["gmail"], "whatsapp": ["whatsapp"], "twilio_sms": ["sms"]}
+SOURCES = {"google": ["gmail"], "imap": ["gmail"], "whatsapp": ["whatsapp"], "twilio_sms": ["sms"], "telnyx_sms": ["sms"]}
 # Accounts added after the first one: a made-up label for each, so the owner can tell them apart.
 MORE: dict[str, str] = {"google": "work.{n}@acme.example (demo)", "imap": "you.{n}@fastmail.example (demo)",
                         "whatsapp": "+1 555 010 02{n:02d} (demo business number)"}

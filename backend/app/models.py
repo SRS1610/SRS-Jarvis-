@@ -162,7 +162,7 @@ class Connection(Base):
     __tablename__ = "connection"
     id: Mapped[str] = _pk()
     owner_id: Mapped[str] = _owner()
-    provider: Mapped[str] = mapped_column(String(24))  # google | whatsapp | twilio_sms | demo
+    provider: Mapped[str] = mapped_column(String(24))  # google | whatsapp | twilio_sms | telnyx_sms | demo
     status: Mapped[str] = mapped_column(String(16), default="connected")  # connected | error | revoked
     account_label: Mapped[str] = mapped_column(String(320), default="")
     scopes: Mapped[list[str]] = mapped_column(default=list)

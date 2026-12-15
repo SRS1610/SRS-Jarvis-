@@ -146,11 +146,17 @@ def _send_whatsapp(db: Session, owner: Owner, p: dict[str, Any], now: dt.datetim
 
 
 def _send_sms(db: Session, owner: Owner, p: dict[str, Any], now: dt.datetime) -> dict[str, Any]:
-    from .connectors.twilio_sms import TwilioClient
-
     conn = _sender(db, owner, "send_sms", p)
-    res = TwilioClient(secrets_of(conn)).send_sms(p["to"], p["body"])
-    mid = res.get("sid") or f"sms-out-{uid()}"
+    if conn.provider == "telnyx_sms":
+        from .connectors.telnyx_sms import TelnyxClient
+
+        res = TelnyxClient(secrets_of(conn)).send_sms(p["to"], p["body"])
+        mid = (res.get("data") or {}).get("id") or f"sms-out-{uid()}"
+    else:
+        from .connectors.twilio_sms import TwilioClient
+
+        res = TwilioClient(secrets_of(conn)).send_sms(p["to"], p["body"])
+        mid = res.get("sid") or f"sms-out-{uid()}"
     ingest_items(db, owner, conn, [NormalizedItem(
         source="sms", external_id=mid, thread_id=f"sms:{p['to']}", sender=owner.email, sender_name=owner.name,
         recipients=[p["to"]], received_at=now, body=p["body"], direction="out",

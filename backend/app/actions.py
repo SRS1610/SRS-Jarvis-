@@ -365,7 +365,7 @@ def _safe_error(e: Exception) -> str:
 
 
 # Which providers can carry each kind of outgoing message. "imap" mailboxes send through their own SMTP server.
-SENDERS: dict[str, tuple[str, ...]] = {"send_email": ("google", "imap"), "send_whatsapp": ("whatsapp",), "send_sms": ("twilio_sms",)}
+SENDERS: dict[str, tuple[str, ...]] = {"send_email": ("google", "imap"), "send_whatsapp": ("whatsapp",), "send_sms": ("twilio_sms", "telnyx_sms")}
 
 
 def connections_for(db: Session, owner: Owner, *providers: str) -> list[Connection]:

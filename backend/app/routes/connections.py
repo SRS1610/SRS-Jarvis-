@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from .. import audit, demo, jobs, security, sync, vault
 from ..actions import connection_for, connections_for
 from ..config import get_settings
-from ..connectors import google, imap, twilio_sms, whatsapp
+from ..connectors import google, imap, telnyx_sms, twilio_sms, whatsapp
 from ..connectors.base import ConnectorError, secrets_of, store_secrets
 from ..db import get_db
 from ..items import ingest_items
@@ -37,6 +37,7 @@ PROVIDERS = {
     "imap": {"name": "Other mailbox (IMAP)", "description": "Any other mailbox: Outlook.com, Yahoo, iCloud, Fastmail, Zoho or your company's mail server. Signs in with the address and an app password; replies you confirm are sent from it."},
     "whatsapp": {"name": "WhatsApp Business", "description": "Official WhatsApp Business Cloud API for your business numbers. Personal WhatsApp accounts are not supported."},
     "twilio_sms": {"name": "SMS (Twilio)", "description": "Receive and send text messages through your Twilio number."},
+    "telnyx_sms": {"name": "SMS (Telnyx)", "description": "Receive and send text messages through your Telnyx number."},
 }
 SCOPE_LABELS = {**google.SCOPE_LABELS, "whatsapp_business_messaging": "Receive messages and send messages you have confirmed",
                 "sms:send": "Send SMS you have confirmed", "sms:receive": "Receive SMS",
@@ -86,7 +87,7 @@ def list_connections(owner: Owner = Depends(security.require_owner), db: Session
                     "upgrades": _upgrades(active) if active else []})
     s = get_settings()
     return {"providers": out, "demo_mode": s.demo_mode,
-            "webhooks": {"whatsapp": f"{s.base_url}/webhooks/whatsapp", "twilio_sms": f"{s.base_url}/webhooks/twilio/sms"}}
+            "webhooks": {"whatsapp": f"{s.base_url}/webhooks/whatsapp", "twilio_sms": f"{s.base_url}/webhooks/twilio/sms", "telnyx_sms": f"{s.base_url}/webhooks/telnyx/sms"}}
 
 
 def _get_conn(db: Session, owner: Owner, connection_id: str) -> Connection:
@@ -323,6 +324,38 @@ def connect_twilio(body: TwilioIn, owner: Owner = Depends(security.require_owner
     return {"connected": True, "connection": _conn_dict(conn)}
 
 
+class TelnyxIn(BaseModel):
+    api_key: str = Field(default="", max_length=256)
+    public_key: str = Field(default="", max_length=64)  # Ed25519 public key, base64, from the Telnyx portal
+    from_number: str = Field(default="", max_length=20)
+
+
+@router.post("/connections/telnyx")
+def connect_telnyx(body: TelnyxIn, owner: Owner = Depends(security.require_owner), db: Session = Depends(get_db)) -> dict[str, Any]:
+    import re
+
+    if get_settings().demo_mode:
+        conn = demo.connect(db, owner, "telnyx_sms")
+    else:
+        if not body.api_key or not telnyx_sms.valid_public_key(body.public_key) or not re.fullmatch(r"\+[1-9]\d{6,14}", body.from_number):
+            raise HTTPException(422, "An API key, the account's public key and a sending number in E.164 form (+15551234567) are required.")
+        try:
+            ok = telnyx_sms.check_api_key(body.api_key)
+        except httpx.HTTPError as e:
+            raise HTTPException(502, "Could not reach Telnyx.") from e
+        if not ok:
+            raise HTTPException(400, "Telnyx rejected this API key.")
+        conn = connection_for(db, owner, "telnyx_sms") or Connection(owner_id=owner.id, provider="telnyx_sms")
+        db.add(conn)
+        db.flush()
+        store_secrets(db, conn, body.model_dump())
+        conn.account_label, conn.scopes = body.from_number, ["sms:send", "sms:receive"]
+        conn.status, conn.last_error, conn.last_sync_at = "connected", None, utcnow()
+    audit.record(db, owner.id, "owner", "connection", "connected", {"provider": "telnyx_sms"})
+    db.commit()
+    return {"connected": True, "connection": _conn_dict(conn)}
+
+
 @router.post("/connections/{connection_id}/sync")
 def sync_now(connection_id: str, owner: Owner = Depends(security.require_owner), db: Session = Depends(get_db)) -> dict[str, Any]:
     conn = _get_conn(db, owner, connection_id)
@@ -406,6 +439,30 @@ async def twilio_inbound(request: Request, db: Session = Depends(get_db)) -> Res
         db.commit()
         jobs.enqueue(_refine_job, [i.id for i in fresh])
     return Response('<?xml version="1.0" encoding="UTF-8"?><Response></Response>', media_type="text/xml")
+
+
+@router.post("/webhooks/telnyx/sms")
+async def telnyx_inbound(request: Request, db: Session = Depends(get_db)) -> Response:
+    raw = await request.body()
+    owner = _single_owner(db)
+    conn = connection_for(db, owner, "telnyx_sms") if owner else None
+    if not owner or not conn:
+        raise HTTPException(404, "SMS (Telnyx) is not connected")
+    public_key = secrets_of(conn).get("public_key", "")
+    if not telnyx_sms.verify_signature(public_key, raw, request.headers.get("telnyx-signature-ed25519"),
+                                       request.headers.get("telnyx-timestamp")):
+        raise HTTPException(403, "Bad signature")
+    try:
+        event = json.loads(raw)
+    except ValueError as e:
+        raise HTTPException(400, "Not JSON") from e
+    item = telnyx_sms.parse_inbound(event, utcnow()) if isinstance(event, dict) else None
+    if item and item.external_id and item.sender:
+        fresh = ingest_items(db, owner, conn, [item], new_only=True)
+        conn.last_sync_at = utcnow()
+        db.commit()
+        jobs.enqueue(_refine_job, [i.id for i in fresh])
+    return Response(status_code=200)
 
 
 def _refine_job(item_ids: list[str]) -> None:

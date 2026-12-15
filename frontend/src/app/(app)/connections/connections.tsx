@@ -7,7 +7,7 @@ import { Check, CircleAlert, Inbox, Mail, MessageCircle, MessageSquareText, Plus
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { acts, ConnectGoogle, ConnectImap, ConnectTwilio, ConnectWhatsApp, CopyLine, MISSING, OAUTH_ERRORS, Problem, useConnect } from "@/components/jarvis/connect";
+import { acts, ConnectGoogle, ConnectImap, ConnectTelnyx, ConnectTwilio, ConnectWhatsApp, CopyLine, MISSING, OAUTH_ERRORS, Problem, useConnect } from "@/components/jarvis/connect";
 import { useNow, useSession, useTz } from "@/components/shell/context";
 import { Page } from "@/components/shell/page";
 import { Badge } from "@/components/ui/badge";
@@ -20,7 +20,7 @@ import { useArgus } from "@/lib/jarvis";
 import { useConnections, useSimple } from "@/lib/queries";
 import type { Connection, Provider } from "@/lib/types";
 
-const ICONS = { google: Mail, imap: Inbox, whatsapp: MessageCircle, twilio_sms: MessageSquareText } as const;
+const ICONS = { google: Mail, imap: Inbox, whatsapp: MessageCircle, twilio_sms: MessageSquareText, telnyx_sms: MessageSquareText } as const;
 
 /** What one more account of each kind is called, for the "add another" button. */
 const ANOTHER: Partial<Record<Provider["provider"], string>> = { google: "Add another Google account", imap: "Add another mailbox", whatsapp: "Add another number" };
@@ -199,6 +199,8 @@ function ProviderCard({ provider, demo, webhook }: { provider: Provider; demo: b
       <ConnectImap demo={demo} add={add} />
     ) : provider.provider === "whatsapp" ? (
       <ConnectWhatsApp ready={provider.configured} demo={demo} webhook={webhook ?? ""} add={add} />
+    ) : provider.provider === "telnyx_sms" ? (
+      <ConnectTelnyx demo={demo} webhook={webhook ?? ""} />
     ) : (
       <ConnectTwilio demo={demo} webhook={webhook ?? ""} />
     );
@@ -337,7 +339,7 @@ export function Connections() {
       ) : (
         <div className="flex flex-col gap-4">
           {data?.providers.map((p) => (
-            <ProviderCard key={p.provider} provider={p} demo={Boolean(data.demo_mode)} webhook={p.provider === "whatsapp" ? data.webhooks.whatsapp : p.provider === "twilio_sms" ? data.webhooks.twilio_sms : null} />
+            <ProviderCard key={p.provider} provider={p} demo={Boolean(data.demo_mode)} webhook={p.provider === "whatsapp" ? data.webhooks.whatsapp : p.provider === "twilio_sms" ? data.webhooks.twilio_sms : p.provider === "telnyx_sms" ? data.webhooks.telnyx_sms : null} />
           ))}
         </div>
       )}

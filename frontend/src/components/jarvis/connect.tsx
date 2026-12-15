@@ -24,6 +24,7 @@ export const MISSING: Record<Provider["provider"], string> = {
   imap: "",
   whatsapp: "The server has no WhatsApp app secret and verify token yet (WHATSAPP_APP_SECRET and WHATSAPP_VERIFY_TOKEN).",
   twilio_sms: "The server is not set up for SMS yet.",
+  telnyx_sms: "",
 };
 
 /** Permissions that let Argus act, not only read. They are only ever used for a confirmed action. */
@@ -223,6 +224,56 @@ export function ConnectTwilio({ demo, webhook }: { demo: boolean; webhook: strin
         <Button type="submit" variant="primary" disabled={pending}>
           <Plug size={16} aria-hidden />
           {pending ? "Checking with Twilio…" : "Connect SMS"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function ConnectTelnyx({ demo, webhook }: { demo: boolean; webhook: string }) {
+  const { connect, problem, pending } = useConnect("SMS is connected.");
+  const [form, setForm] = useState({ api_key: "", public_key: "", from_number: "" });
+  const set = (name: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [name]: e.target.value }));
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    connect("/connections/telnyx", { api_key: form.api_key.trim(), public_key: form.public_key.trim(), from_number: form.from_number.trim() }, () =>
+      setForm({ api_key: "", public_key: "", from_number: "" }),
+    );
+  };
+  if (demo) {
+    return (
+      <div className="flex flex-col gap-3">
+        <p className="text-[0.8125rem] text-fg-2">Demo mode connects a simulated number with sample texts. No credentials are needed and nothing is sent.</p>
+        <Problem text={problem} />
+        <div>
+          <Button variant="primary" disabled={pending} onClick={() => connect("/connections/telnyx", {})}>
+            <Plug size={16} aria-hidden />
+            Connect the demo number
+          </Button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-3" autoComplete="off">
+      <p className="text-[0.8125rem] text-fg-2">
+        Use your Telnyx account. The credentials are checked with Telnyx, stored encrypted and never shown again. Then set the webhook address below as the webhook URL of your Telnyx messaging profile, so incoming texts reach Argus.
+      </p>
+      <div className="grid gap-3 @xl:grid-cols-2">
+        <Field label="Sending number" hint="In international form, for example +15551234567.">
+          {(ids) => <Input {...ids} required type="tel" pattern="\+[1-9][0-9]{6,14}" value={form.from_number} onChange={set("from_number")} />}
+        </Field>
+        <Field label="API key">{(ids) => <Input {...ids} required type="password" autoComplete="off" value={form.api_key} onChange={set("api_key")} />}</Field>
+      </div>
+      <Field label="Account public key" hint="From the Telnyx portal, under Keys & Credentials. Used to check that each text really comes from Telnyx.">
+        {(ids) => <Input {...ids} required autoComplete="off" value={form.public_key} onChange={set("public_key")} />}
+      </Field>
+      <CopyLine label="Webhook address for incoming texts" value={webhook} />
+      <Problem text={problem} />
+      <div>
+        <Button type="submit" variant="primary" disabled={pending}>
+          <Plug size={16} aria-hidden />
+          {pending ? "Checking with Telnyx…" : "Connect SMS"}
         </Button>
       </div>
     </form>
