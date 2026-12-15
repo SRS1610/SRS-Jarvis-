@@ -33,7 +33,7 @@ None block the build: each has a default below and an escape hatch.
 
 | Choice | Default taken | Cost of changing later |
 |---|---|---|
-| Sign-in method | Email magic link | Low: passkeys can be added next to it (D3) |
+| Sign-in method | Email magic link, and the owner's Google account when a Google client is set up (D56) | Low: passkeys can be added next to it (D3) |
 | Backend stack | FastAPI + SQLAlchemy | High, hence justified in D1 |
 | Avatar asset | The owner's portrait image, animated by a shader | Low: replace two image files and re-measure the face landmarks (D23) |
 | Hosting | Self-hosted Docker Compose | Low: plain containers, 12-factor configuration |
@@ -778,3 +778,23 @@ own domain, on DigitalOcean.
 - **The CI/CD deploy needs no change**: it connects by IP, pinned by host key, and checks health at
   the address in `.env`.
 
+**D56. Sign in with Google, for the owner's Google account only.** The owner asked for a Google
+sign-in button.
+- **Offered only when the server has a Google OAuth client** (`GOOGLE_CLIENT_ID` and
+  `GOOGLE_CLIENT_SECRET`), and never in demo mode. The email link and code stay: they are the way in
+  when Google is down, the client is not set up, or Google refuses the server's address.
+- **The address Google has verified must be the owner's**, compared like the email sign-in.
+  Any other account, or an address Google has not verified, is turned away with a message, and the
+  stranger's address is not recorded.
+- **Identity only.** Google is asked for `openid email`, without lasting access, and its tokens are
+  thrown away once the address is read. Signing in connects nothing: Gmail and Calendar are still
+  connected, read-only first, from the Connections page.
+- **The same safeguards as connecting Gmail:** a state value and a PKCE verifier in a sealed,
+  ten-minute cookie tie Google's answer to the browser that asked, and a nonce ties the identity
+  to this attempt. The ID token comes straight from Google's token endpoint over HTTPS, in exchange
+  for the client secret, so its signature is not checked (OpenID Connect Core 3.1.3.7); its
+  issuer, audience, expiry and nonce are.
+- **Its own return address**, `/auth/google/callback`, next to the Gmail one, so that a sign-in can
+  never be mistaken for connecting an account. Both are registered on the same OAuth client.
+- **On a phone's home-screen app** Google's page may open outside the app, as the email link
+  does; the code from the email remains the way in there. Not tried on a phone.

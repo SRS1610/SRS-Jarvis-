@@ -55,7 +55,8 @@ Also update:
 - Your phone: remove the old Argus icon, open https://$domain in the browser, add it to the home
   screen again and sign in. Computers: sign in again at the new address.
 - Google (if you connect Gmail): in Google Cloud → APIs & Services → Credentials → your OAuth client,
-  add the redirect URI  https://$domain/api/connections/google/callback
+  add the redirect URIs  https://$domain/api/connections/google/callback
+                     and  https://$domain/api/auth/google/callback  (Sign in with Google)
   and, if you use Gmail push, set the Pub/Sub push endpoint to  https://$domain/api/webhooks/gmail?token=<GOOGLE_WEBHOOK_TOKEN>
 - WhatsApp (Meta): webhook URL  https://$domain/api/webhooks/whatsapp
 - Twilio SMS: incoming message webhook  https://$domain/api/webhooks/twilio/sms

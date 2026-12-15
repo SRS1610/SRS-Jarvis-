@@ -114,7 +114,8 @@ when Chrome asks. Other browsers work for everything else.
 - **Settings:** the Argus menu → **Edit Settings…** opens the settings file. It starts in demo
   mode, with made-up weather; set `WEATHER_PROVIDER=open-meteo` for the real weather. To use your own accounts set `DEMO_MODE=false` and the values described under
   [Connect real accounts](#connect-real-accounts), save, then choose **Restart Argus**. For Google,
-  register `http://localhost:3765/api/connections/google/callback` as the redirect URI. Without
+  register `http://localhost:3765/api/connections/google/callback` and
+  `http://localhost:3765/api/auth/google/callback` as redirect URIs. Without
   `SMTP_URL`, your sign-in link is written to the log (Argus menu → **Show Logs**, `api.log`).
 - **Your data** stays on this Mac: the database and the settings file are in
   `~/Library/Application Support/Argus`, the logs in `~/Library/Logs/Argus`. The master key that
@@ -174,7 +175,7 @@ The providers call Argus back, so it needs a public HTTPS address. In the exampl
 | Service | What to set up | Where it goes |
 |---|---|---|
 | **Claude** | An Anthropic API key. | `ANTHROPIC_API_KEY` |
-| **Google** (Gmail + Calendar) | A Google Cloud project with the Gmail API and Calendar API enabled, and an OAuth client of type "Web application" whose redirect URI is `https://argus.example.com/api/connections/google/callback`. | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
+| **Google** (Gmail + Calendar) | A Google Cloud project with the Gmail API and Calendar API enabled, and an OAuth client of type "Web application" with two redirect URIs: `https://argus.example.com/api/connections/google/callback` (connecting Gmail and Calendar) and `https://argus.example.com/api/auth/google/callback` (the **Sign in with Google** button, which appears once these are set and lets in only the owner's Google account). | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
 | Gmail push (optional) | A Pub/Sub topic with a push subscription to `https://argus.example.com/api/webhooks/gmail?token=<GOOGLE_WEBHOOK_TOKEN>`. Without it Argus polls every five minutes. | `GOOGLE_PUBSUB_TOPIC`, `GOOGLE_WEBHOOK_TOKEN` |
 | **Other mailboxes** (IMAP) | Nothing on the server. Outlook.com, Yahoo, iCloud, Fastmail, Zoho or a company mail server: the address and an app password are entered on the Connections page, and the servers are filled in from the address. Works on a Mac at home too: Argus checks the inbox every five minutes. | Entered on the Connections page |
 | **WhatsApp Business** | A Meta app with the WhatsApp Business Cloud API and a business phone number. Webhook callback `https://argus.example.com/api/webhooks/whatsapp`, subscribed to `messages`, and to `calls` if you want to see calls (calling must be switched on for the number). | `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`; the access token and phone number ID are entered on the Connections page |
@@ -643,6 +644,12 @@ Not verified:
   `docker`, it refused a missing name, a wrong address and a name pointing elsewhere (each with
   what to fix), and for a good name updated the settings, kept the old ones and restarted. No real
   domain, DNS record or certificate was involved.
+- Signing in with Google against Google itself: no Google OAuth client was available. The API's
+  tests stand in for Google's token endpoint and check that only the owner's verified address gets
+  a session, that an identity for another app, another attempt, another issuer or past its expiry
+  is refused, and that the answer must reach the browser that asked. The sign-in page was driven
+  in a browser: the button sends it to Google asking for `openid email` only, and each failure
+  comes back to the page with its reason.
 - Render (`render.yaml`, `deploy/render/`): Render's own documentation could not be opened from
   the build machine, so the Blueprint follows its format as remembered; Render checks the file when
   the Blueprint is created and names anything it does not accept. Docker could not run there

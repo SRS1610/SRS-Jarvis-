@@ -14,8 +14,32 @@ import { useMe } from "@/lib/queries";
 
 const IDLE = { state: "idle" } as const;
 
-/** `demo`: what the server already knows about demo mode (null when the API did not answer in time). */
-export function Login({ demo }: { demo: boolean | null }) {
+/** What the server says when Google sign-in did not end in a session (`/login?error=…`). */
+const GOOGLE_ERRORS: Record<string, string> = {
+  google_not_owner: "That Google account is not the owner of this workspace. Choose the owner's account, or use the email link below.",
+  google_denied: "Google sign-in was cancelled.",
+  google_state: "The Google sign-in took too long or was started in another browser. Try again.",
+  google_failed: "Google did not confirm the sign-in. Try again, or use the email link below.",
+  google_off: "Signing in with Google is not set up on this server. Use the email link below.",
+};
+
+/** Google's mark, as its sign-in button guidelines ask for. */
+function GoogleMark() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden>
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59A14.5 14.5 0 0 1 9.5 24c0-1.59.28-3.14.76-4.59l-7.98-6.19A23.94 23.94 0 0 0 0 24c0 3.87.92 7.53 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
+  );
+}
+
+/**
+ * `demo` and `google`: what the server already knows about demo mode and Google sign-in (null when
+ * the API did not answer in time). `reason`: why the last Google sign-in did not finish, if it did not.
+ */
+export function Login({ demo, google, reason }: { demo: boolean | null; google: boolean | null; reason?: string }) {
   const me = useMe();
   const router = useRouter();
   const client = useQueryClient();
@@ -23,13 +47,36 @@ export function Login({ demo }: { demo: boolean | null }) {
   const [sent, setSent] = useState(false);
   const [code, setCode] = useState("");
   const [codeError, setCodeError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<"link" | "code" | "demo" | "tour" | null>(null);
+  const [busy, setBusy] = useState<"link" | "code" | "demo" | "tour" | "google" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [googleError, setGoogleError] = useState<string | null>(reason?.startsWith("google_") ? (GOOGLE_ERRORS[reason] ?? GOOGLE_ERRORS.google_failed) : null);
   const signedIn = me.data?.authenticated;
+  const offersGoogle = me.data?.google_sign_in ?? google;
 
   useEffect(() => {
     if (signedIn) router.replace("/");
   }, [signedIn, router]);
+
+  // Back from Google without a session: the reason is shown once, so it leaves the address (a reload
+  // or a bookmark would otherwise repeat it).
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.get("error")?.startsWith("google_")) return;
+    url.searchParams.delete("error");
+    window.history.replaceState(null, "", url.pathname + url.search);
+  }, []);
+
+  const signInWithGoogle = async () => {
+    setBusy("google");
+    setGoogleError(null);
+    try {
+      const { url } = await api<{ url: string }>("/auth/google/start", { method: "POST" });
+      window.location.assign(url);
+    } catch (err) {
+      setGoogleError(err instanceof ApiError ? err.message : "The server could not be reached. Try again in a moment.");
+      setBusy(null);
+    }
+  };
 
   const fail = (e: unknown) => setError(e instanceof ApiError ? e.message : "The server could not be reached. Try again in a moment.");
 
@@ -140,8 +187,30 @@ export function Login({ demo }: { demo: boolean | null }) {
           <form onSubmit={sendLink} className="flex flex-col gap-4">
             <div>
               <h2 className="text-lg font-semibold">Sign in</h2>
-              <p className="mt-1 text-sm text-fg-2">Enter the owner&apos;s email address and Argus will send a one-time sign-in link. There is no password.</p>
+              <p className="mt-1 text-sm text-fg-2">
+                {offersGoogle
+                  ? "Use the owner's Google account, or have a one-time sign-in link emailed to the owner. There is no password."
+                  : "Enter the owner's email address and Argus will send a one-time sign-in link. There is no password."}
+              </p>
             </div>
+            {offersGoogle ? (
+              <Button type="button" variant="outline" size="lg" onClick={() => void signInWithGoogle()} disabled={busy !== null}>
+                {busy === "google" ? <LoaderCircle size={16} className="animate-spin" aria-hidden /> : <GoogleMark />}
+                Sign in with Google
+              </Button>
+            ) : null}
+            {googleError ? (
+              <p role="alert" className="-mt-1 text-[0.8125rem] text-danger">
+                {googleError}
+              </p>
+            ) : null}
+            {offersGoogle ? (
+              <div className="flex items-center gap-3 text-[0.8125rem] text-fg-3" aria-hidden>
+                <span className="h-px flex-1 bg-line" />
+                or
+                <span className="h-px flex-1 bg-line" />
+              </div>
+            ) : null}
             <Field label="Email address" error={error}>
               {(ids) => <Input {...ids} type="email" name="email" autoComplete="email" inputMode="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />}
             </Field>

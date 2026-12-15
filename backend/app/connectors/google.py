@@ -8,7 +8,9 @@ from __future__ import annotations
 import base64
 import datetime as dt
 import hashlib
+import hmac
 import html
+import json
 import re
 import secrets
 import time
@@ -54,11 +56,19 @@ def pkce_pair() -> tuple[str, str]:
     return verifier, challenge
 
 
+def connect_redirect() -> str:
+    return f"{get_settings().base_url}/connections/google/callback"
+
+
+def sign_in_redirect() -> str:
+    return f"{get_settings().base_url}/auth/google/callback"
+
+
 def auth_url(state: str, challenge: str, extra_scopes: list[str] | None = None) -> str:
     s = get_settings()
     params = {
         "client_id": s.google_client_id,
-        "redirect_uri": f"{s.base_url}/connections/google/callback",
+        "redirect_uri": connect_redirect(),
         "response_type": "code",
         "scope": " ".join(READ_SCOPES + (extra_scopes or [])),
         "access_type": "offline",
@@ -69,6 +79,55 @@ def auth_url(state: str, challenge: str, extra_scopes: list[str] | None = None) 
         "code_challenge_method": "S256",
     }
     return f"{AUTH_URL}?{urllib.parse.urlencode(params)}"
+
+
+def sign_in_url(state: str, challenge: str, nonce: str) -> str:
+    """Google's page for signing in to Argus: the account's identity and address only. No mailbox or
+    calendar access is asked for, and no lasting (offline) access."""
+    params = {
+        "client_id": get_settings().google_client_id,
+        "redirect_uri": sign_in_redirect(),
+        "response_type": "code",
+        "scope": "openid email",
+        "prompt": "select_account",
+        "state": state,
+        "nonce": nonce,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+    }
+    return f"{AUTH_URL}?{urllib.parse.urlencode(params)}"
+
+
+ISSUERS = {"https://accounts.google.com", "accounts.google.com"}
+
+
+def id_token_claims(id_token: str, nonce: str) -> dict[str, Any]:
+    """The identity in an ID token that Argus received itself, from Google's token endpoint over HTTPS in
+    exchange for a code and the client secret. OpenID Connect Core 3.1.3.7 lets such a token be trusted
+    without checking its signature; the issuer, audience, expiry and nonce are still checked."""
+    try:
+        payload = id_token.split(".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+    except (IndexError, ValueError):
+        raise ConnectorError("Google sent no usable identity") from None
+    if not isinstance(claims, dict):
+        raise ConnectorError("Google sent no usable identity")
+    aud = claims.get("aud")
+    audiences = aud if isinstance(aud, list) else [aud]
+    if claims.get("iss") not in ISSUERS or get_settings().google_client_id not in audiences:
+        raise ConnectorError("The identity was not issued for this server")
+    if not isinstance(claims.get("exp"), (int, float)) or claims["exp"] < time.time():
+        raise ConnectorError("The identity has expired")
+    if not nonce or not hmac.compare_digest(str(claims.get("nonce", "")), nonce):
+        raise ConnectorError("The identity belongs to another sign-in")
+    return claims
+
+
+def verified_email(claims: dict[str, Any]) -> str:
+    """The account's address, when Google has verified it; "" otherwise."""
+    if claims.get("email_verified") not in (True, "true"):
+        return ""
+    return str(claims.get("email") or "").strip().lower()
 
 
 def profile_email(access_token: str, http: httpx.Client | None = None) -> str:
@@ -82,13 +141,13 @@ def profile_email(access_token: str, http: httpx.Client | None = None) -> str:
         return ""
 
 
-def exchange_code(code: str, verifier: str, http: httpx.Client | None = None) -> dict[str, Any]:
+def exchange_code(code: str, verifier: str, http: httpx.Client | None = None, redirect_uri: str | None = None) -> dict[str, Any]:
     s = get_settings()
     r = (http or httpx).post(
         TOKEN_URL,
         data={
             "code": code, "client_id": s.google_client_id, "client_secret": s.google_client_secret,
-            "redirect_uri": f"{s.base_url}/connections/google/callback",
+            "redirect_uri": redirect_uri or connect_redirect(),
             "grant_type": "authorization_code", "code_verifier": verifier,
         },
         timeout=20,

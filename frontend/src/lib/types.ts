@@ -120,6 +120,8 @@ export interface Owner {
 export interface Me {
   authenticated: boolean;
   demo_mode: boolean;
+  /** The server can sign the owner in with their Google account. */
+  google_sign_in?: boolean;
   llm: string;
   server_now: string;
   owner?: Owner;
