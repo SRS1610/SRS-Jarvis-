@@ -9,11 +9,10 @@ from urllib.parse import quote_plus
 
 from sqlalchemy import select
 
-from app import jobs, security
+from app import jobs
+from app.config import get_settings
 from app.connectors.base import store_secrets
 from app.models import Connection, Item, Owner
-from app.routes import connections as conn_routes
-from app.config import get_settings
 
 PASSWORD = "correct horse battery"
 
@@ -68,7 +67,7 @@ def test_sign_up_checks_the_form_and_gives_the_same_reply_for_a_taken_address(an
 
 
 def test_a_password_reset_sets_a_new_password_and_ends_old_sessions(anon, db, owner, caplog):
-    ana = _confirmed(anon, db, caplog)
+    _confirmed(anon, db, caplog)
     old = anon.post("/auth/login", json={"email": "ana@example.com", "password": PASSWORD})
     old_cookie = old.headers["set-cookie"].split(";")[0]
     with caplog.at_level(logging.WARNING, logger="jarvis.security"):

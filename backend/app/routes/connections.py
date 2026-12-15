@@ -377,6 +377,8 @@ async def whatsapp_inbound(request: Request, db: Session = Depends(get_db)) -> d
     stored = 0
     for conn, items in grouped.values():
         owner = db.get(Owner, conn.owner_id)
+        if owner is None:  # the account was deleted while its connection lingered: nothing to deliver to
+            continue
         fresh = ingest_items(db, owner, conn, items, new_only=True)
         conn.last_sync_at = utcnow()
         stored += len(fresh)
