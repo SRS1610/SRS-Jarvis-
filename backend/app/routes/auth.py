@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import base64
-import binascii
 import datetime as dt
 import hmac
 import json
@@ -104,73 +103,6 @@ def verify_code(body: CodeIn, request: Request, response: Response, db: Session 
     return {"authenticated": True, "owner": owner_dict(owner), "csrf_token": security.csrf_token(sess)}
 
 
-# ----------------------------------------------------------- Google sign-in
-SIGN_IN_COOKIE = "jarvis_google_sign_in"
-SIGN_IN_AAD = b"google-sign-in"
-
-
-def google_sign_in_available() -> bool:
-    """Offered when the server has a Google OAuth client. Not in demo mode, which has no real accounts."""
-    s = get_settings()
-    return not s.demo_mode and bool(s.google_client_id and s.google_client_secret)
-
-
-@router.post("/auth/google/start")
-def google_sign_in_start(request: Request, response: Response) -> dict[str, Any]:
-    """Where to send the browser to sign in with Google. The attempt is remembered in a sealed cookie
-    that lives ten minutes: its state, PKCE verifier and nonce tie Google's answer to this browser."""
-    security.check_origin(request)
-    if not google_sign_in_available():
-        raise HTTPException(404, "Signing in with Google is not set up on this server.")
-    state, nonce = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
-    verifier, challenge = google.pkce_pair()
-    blob = vault.seal_json({"state": state, "nonce": nonce, "verifier": verifier, "exp": time.time() + 600}, aad=SIGN_IN_AAD)
-    response.set_cookie(SIGN_IN_COOKIE, base64.urlsafe_b64encode(blob).decode(), max_age=600, httponly=True,
-                        secure=get_settings().is_prod, samesite="lax", path="/")
-    return {"url": google.sign_in_url(state, challenge, nonce)}
-
-
-@router.get("/auth/google/callback")
-def google_sign_in_callback(request: Request, code: str = "", state: str = "", error: str = "",
-                            db: Session = Depends(get_db)) -> Response:
-    """Google sends the browser back here. Only the owner's address, verified by Google, gets a session.
-    Google's tokens are not kept: signing in grants no access to the mailbox or the calendar."""
-    s = get_settings()
-
-    def back(reason: str) -> Response:
-        out = RedirectResponse(f"{s.frontend_url}/login?error={reason}", status_code=303)
-        out.delete_cookie(SIGN_IN_COOKIE, path="/")
-        return out
-
-    if not google_sign_in_available():
-        return back("google_off")
-    try:
-        ctx = vault.unseal_json(base64.urlsafe_b64decode(request.cookies.get(SIGN_IN_COOKIE, "")), aad=SIGN_IN_AAD)
-    except (ValueError, binascii.Error, Exception):  # noqa: BLE001 - any failure means "no valid attempt from this browser"
-        return back("google_state")
-    if error:
-        return back("google_denied")
-    if not code or ctx.get("exp", 0) < time.time() or not hmac.compare_digest(str(ctx.get("state", "")), state):
-        return back("google_state")
-    try:
-        tok = google.exchange_code(code, ctx["verifier"], redirect_uri=google.sign_in_redirect())
-        email = google.verified_email(google.id_token_claims(str(tok.get("id_token") or ""), str(ctx.get("nonce", ""))))
-    except (ConnectorError, httpx.HTTPError):
-        return back("google_failed")
-    owner = security.ensure_owner(db)
-    if not email or not hmac.compare_digest(email.encode(), owner.email.lower().encode()):
-        audit.record(db, owner.id, "system", "auth", "google_sign_in_refused", {})  # the stranger's address is not kept
-        db.commit()
-        return back("google_not_owner")
-    token, sess = security.create_session(db, owner, request.headers.get("user-agent", ""))
-    audit.record(db, owner.id, "owner", "auth", "google_sign_in", {"session": sess.id[:8]})
-    db.commit()
-    out = RedirectResponse(f"{s.frontend_url}/", status_code=303)
-    security.set_cookies(out, token, sess)
-    out.delete_cookie(SIGN_IN_COOKIE, path="/")
-    return out
-
-
 @router.post("/auth/demo")
 def demo_login(request: Request, response: Response, db: Session = Depends(get_db)) -> dict[str, Any]:
     """DEMO mode only: sign in as the synthetic owner. Disabled (404) everywhere else."""
@@ -184,6 +116,67 @@ def demo_login(request: Request, response: Response, db: Session = Depends(get_d
     db.commit()
     security.set_cookies(response, token, sess)
     return {"authenticated": True, "owner": owner_dict(owner), "csrf_token": security.csrf_token(sess)}
+
+
+SIGN_IN_OAUTH_COOKIE = "jarvis_signin_oauth"
+SIGN_IN_AAD = b"google-sign-in"
+
+
+def google_sign_in_available() -> bool:
+    """Offered when the server has a Google OAuth client. Not in demo mode, which has no real accounts.
+    The sign-in page shows the button only then."""
+    s = get_settings()
+    return not s.demo_mode and bool(s.google_client_id and s.google_client_secret)
+
+
+@router.get("/auth/google/start")
+def google_sign_in_start() -> RedirectResponse:
+    """Send the owner to Google to sign in. Only the address in OWNER_EMAIL can get in afterwards."""
+    s = get_settings()
+    if not google_sign_in_available():
+        return RedirectResponse(f"{s.frontend_url}/login?error=google_unavailable", status_code=303)
+    state = secrets.token_urlsafe(24)
+    verifier, challenge = google.pkce_pair()
+    blob = vault.seal_json({"state": state, "verifier": verifier, "exp": time.time() + 600}, aad=SIGN_IN_AAD)
+    out = RedirectResponse(google.login_auth_url(state, challenge), status_code=303)
+    out.set_cookie(SIGN_IN_OAUTH_COOKIE, base64.urlsafe_b64encode(blob).decode(), max_age=600, httponly=True,
+                   secure=s.is_prod, samesite="lax", path="/")
+    return out
+
+
+@router.get("/auth/google/callback")
+def google_sign_in_callback(request: Request, code: str = "", state: str = "", error: str = "",
+                            db: Session = Depends(get_db)) -> RedirectResponse:
+    s = get_settings()
+
+    def refused(reason: str) -> RedirectResponse:
+        out = RedirectResponse(f"{s.frontend_url}/login?error={reason}", status_code=303)
+        out.delete_cookie(SIGN_IN_OAUTH_COOKIE, path="/")
+        return out
+
+    try:
+        ctx = vault.unseal_json(base64.urlsafe_b64decode(request.cookies.get(SIGN_IN_OAUTH_COOKIE, "")), aad=SIGN_IN_AAD)
+    except Exception:  # noqa: BLE001 - any failure means there is no valid sign-in attempt
+        return refused("oauth_state")
+    if error:
+        return refused("denied")
+    if not code or float(ctx.get("exp", 0)) < time.time() or not hmac.compare_digest(str(ctx.get("state", "")), state):
+        return refused("oauth_state")
+    try:
+        tok = google.exchange_login_code(code, str(ctx.get("verifier", "")))
+    except (ConnectorError, httpx.HTTPError):
+        return refused("oauth_exchange")
+    claims = google.verify_id_token(str(tok.get("id_token") or ""))
+    if claims is None or str(claims.get("email", "")).lower() != s.owner_email.lower():
+        return refused("not_owner")
+    owner = security.ensure_owner(db)
+    token, sess = security.create_session(db, owner, request.headers.get("user-agent", ""))
+    audit.record(db, owner.id, "owner", "auth", "signed_in", {"method": "google"})
+    db.commit()
+    out = RedirectResponse(f"{s.frontend_url}/", status_code=303)
+    security.set_cookies(out, token, sess)
+    out.delete_cookie(SIGN_IN_OAUTH_COOKIE, path="/")
+    return out
 
 
 @router.post("/auth/logout")

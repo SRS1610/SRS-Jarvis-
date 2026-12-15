@@ -8,9 +8,7 @@ from __future__ import annotations
 import base64
 import datetime as dt
 import hashlib
-import hmac
 import html
-import json
 import re
 import secrets
 import time
@@ -30,6 +28,7 @@ from .base import ConnectorError, secrets_of, store_secrets
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
+TOKENINFO_URL = "https://oauth2.googleapis.com/tokeninfo"
 GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me"
 CAL = "https://www.googleapis.com/calendar/v3"
 
@@ -56,19 +55,11 @@ def pkce_pair() -> tuple[str, str]:
     return verifier, challenge
 
 
-def connect_redirect() -> str:
-    return f"{get_settings().base_url}/connections/google/callback"
-
-
-def sign_in_redirect() -> str:
-    return f"{get_settings().base_url}/auth/google/callback"
-
-
 def auth_url(state: str, challenge: str, extra_scopes: list[str] | None = None) -> str:
     s = get_settings()
     params = {
         "client_id": s.google_client_id,
-        "redirect_uri": connect_redirect(),
+        "redirect_uri": f"{s.base_url}/connections/google/callback",
         "response_type": "code",
         "scope": " ".join(READ_SCOPES + (extra_scopes or [])),
         "access_type": "offline",
@@ -79,55 +70,6 @@ def auth_url(state: str, challenge: str, extra_scopes: list[str] | None = None) 
         "code_challenge_method": "S256",
     }
     return f"{AUTH_URL}?{urllib.parse.urlencode(params)}"
-
-
-def sign_in_url(state: str, challenge: str, nonce: str) -> str:
-    """Google's page for signing in to Argus: the account's identity and address only. No mailbox or
-    calendar access is asked for, and no lasting (offline) access."""
-    params = {
-        "client_id": get_settings().google_client_id,
-        "redirect_uri": sign_in_redirect(),
-        "response_type": "code",
-        "scope": "openid email",
-        "prompt": "select_account",
-        "state": state,
-        "nonce": nonce,
-        "code_challenge": challenge,
-        "code_challenge_method": "S256",
-    }
-    return f"{AUTH_URL}?{urllib.parse.urlencode(params)}"
-
-
-ISSUERS = {"https://accounts.google.com", "accounts.google.com"}
-
-
-def id_token_claims(id_token: str, nonce: str) -> dict[str, Any]:
-    """The identity in an ID token that Argus received itself, from Google's token endpoint over HTTPS in
-    exchange for a code and the client secret. OpenID Connect Core 3.1.3.7 lets such a token be trusted
-    without checking its signature; the issuer, audience, expiry and nonce are still checked."""
-    try:
-        payload = id_token.split(".")[1]
-        claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
-    except (IndexError, ValueError):
-        raise ConnectorError("Google sent no usable identity") from None
-    if not isinstance(claims, dict):
-        raise ConnectorError("Google sent no usable identity")
-    aud = claims.get("aud")
-    audiences = aud if isinstance(aud, list) else [aud]
-    if claims.get("iss") not in ISSUERS or get_settings().google_client_id not in audiences:
-        raise ConnectorError("The identity was not issued for this server")
-    if not isinstance(claims.get("exp"), (int, float)) or claims["exp"] < time.time():
-        raise ConnectorError("The identity has expired")
-    if not nonce or not hmac.compare_digest(str(claims.get("nonce", "")), nonce):
-        raise ConnectorError("The identity belongs to another sign-in")
-    return claims
-
-
-def verified_email(claims: dict[str, Any]) -> str:
-    """The account's address, when Google has verified it; "" otherwise."""
-    if claims.get("email_verified") not in (True, "true"):
-        return ""
-    return str(claims.get("email") or "").strip().lower()
 
 
 def profile_email(access_token: str, http: httpx.Client | None = None) -> str:
@@ -141,13 +83,13 @@ def profile_email(access_token: str, http: httpx.Client | None = None) -> str:
         return ""
 
 
-def exchange_code(code: str, verifier: str, http: httpx.Client | None = None, redirect_uri: str | None = None) -> dict[str, Any]:
+def exchange_code(code: str, verifier: str, http: httpx.Client | None = None) -> dict[str, Any]:
     s = get_settings()
     r = (http or httpx).post(
         TOKEN_URL,
         data={
             "code": code, "client_id": s.google_client_id, "client_secret": s.google_client_secret,
-            "redirect_uri": redirect_uri or connect_redirect(),
+            "redirect_uri": f"{s.base_url}/connections/google/callback",
             "grant_type": "authorization_code", "code_verifier": verifier,
         },
         timeout=20,
@@ -418,3 +360,67 @@ def parse_calendar_event(raw: dict[str, Any], owner_email: str = "") -> Normaliz
         is_organizer=bool((raw.get("organizer") or {}).get("self")) or (bool(owner_email) and organizer == owner_email.lower()),
         response_status=(mine or {}).get("responseStatus", "accepted"), status=raw.get("status", "confirmed"),
     )
+
+
+# ---------------------------------------------------------------- sign-in with Google
+# Sign-in asks only for the identity (openid, email). It grants no access to mail or calendar.
+LOGIN_SCOPES = ["openid", "email"]
+LOGIN_CALLBACK_PATH = "/auth/google/callback"
+
+
+def login_auth_url(state: str, challenge: str) -> str:
+    s = get_settings()
+    params = {
+        "client_id": s.google_client_id,
+        "redirect_uri": f"{s.base_url}{LOGIN_CALLBACK_PATH}",
+        "response_type": "code",
+        "scope": " ".join(LOGIN_SCOPES),
+        "prompt": "select_account",
+        "state": state,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+    }
+    return f"{AUTH_URL}?{urllib.parse.urlencode(params)}"
+
+
+def exchange_login_code(code: str, verifier: str, http: httpx.Client | None = None) -> dict[str, Any]:
+    s = get_settings()
+    r = (http or httpx).post(
+        TOKEN_URL,
+        data={
+            "code": code, "client_id": s.google_client_id, "client_secret": s.google_client_secret,
+            "redirect_uri": f"{s.base_url}{LOGIN_CALLBACK_PATH}",
+            "grant_type": "authorization_code", "code_verifier": verifier,
+        },
+        timeout=20,
+    )
+    if r.status_code != 200:
+        raise ConnectorError(f"Google sign-in token exchange failed ({r.status_code})")
+    return dict(r.json())
+
+
+def verify_id_token(id_token: str, http: httpx.Client | None = None) -> dict[str, Any] | None:
+    """The verified claims of a Google ID token, or None. Google checks the signature; this checks
+    that the token was issued for this app, is not expired, and names a verified address."""
+    s = get_settings()
+    if not id_token or not s.google_client_id:
+        return None
+    try:
+        r = (http or httpx).get(TOKENINFO_URL, params={"id_token": id_token}, timeout=15)
+    except httpx.HTTPError:
+        return None
+    if r.status_code != 200:
+        return None
+    claims = r.json()
+    if claims.get("aud") != s.google_client_id:
+        return None
+    if claims.get("iss") not in ("accounts.google.com", "https://accounts.google.com"):
+        return None
+    if str(claims.get("email_verified", "")).lower() != "true" or not claims.get("email"):
+        return None
+    try:
+        if int(claims.get("exp", 0)) < time.time():
+            return None
+    except (TypeError, ValueError):
+        return None
+    return claims

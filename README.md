@@ -645,11 +645,11 @@ Not verified:
   what to fix), and for a good name updated the settings, kept the old ones and restarted. No real
   domain, DNS record or certificate was involved.
 - Signing in with Google against Google itself: no Google OAuth client was available. The API's
-  tests stand in for Google's token endpoint and check that only the owner's verified address gets
-  a session, that an identity for another app, another attempt, another issuer or past its expiry
-  is refused, and that the answer must reach the browser that asked. The sign-in page was driven
-  in a browser: the button sends it to Google asking for `openid email` only, and each failure
-  comes back to the page with its reason.
+  tests stand in for Google and check that only the owner's verified address gets a session, that
+  an identity for another app, from another issuer, unverified or past its expiry is refused, and
+  that the answer must reach the browser that asked. The sign-in page was driven in a browser: the
+  button sends it to Google asking for `openid email` only, and a refusal comes back to the page
+  with its reason.
 - Render (`render.yaml`, `deploy/render/`): Render's own documentation could not be opened from
   the build machine, so the Blueprint follows its format as remembered; Render checks the file when
   the Blueprint is created and names anything it does not accept. Docker could not run there

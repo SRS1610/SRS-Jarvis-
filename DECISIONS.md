@@ -784,16 +784,14 @@ sign-in button.
   `GOOGLE_CLIENT_SECRET`), and never in demo mode. The email link and code stay: they are the way in
   when Google is down, the client is not set up, or Google refuses the server's address.
 - **The address Google has verified must be the owner's**, compared like the email sign-in.
-  Any other account, or an address Google has not verified, is turned away with a message, and the
-  stranger's address is not recorded.
+  Any other account, or an address Google has not verified, is turned away with a message.
 - **Identity only.** Google is asked for `openid email`, without lasting access, and its tokens are
-  thrown away once the address is read. Signing in connects nothing: Gmail and Calendar are still
+  not kept. Signing in connects nothing: Gmail and Calendar are still
   connected, read-only first, from the Connections page.
 - **The same safeguards as connecting Gmail:** a state value and a PKCE verifier in a sealed,
-  ten-minute cookie tie Google's answer to the browser that asked, and a nonce ties the identity
-  to this attempt. The ID token comes straight from Google's token endpoint over HTTPS, in exchange
-  for the client secret, so its signature is not checked (OpenID Connect Core 3.1.3.7); its
-  issuer, audience, expiry and nonce are.
+  ten-minute cookie tie Google's answer to the browser that asked. The ID token, received from
+  Google's token endpoint in exchange for the code and the client secret, is checked by Google's
+  token-info endpoint, and its issuer, audience, expiry and verified address are checked here.
 - **Its own return address**, `/auth/google/callback`, next to the Gmail one, so that a sign-in can
   never be mistaken for connecting an account. Both are registered on the same OAuth client.
 - **On a phone's home-screen app** Google's page may open outside the app, as the email link

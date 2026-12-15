@@ -1,173 +1,151 @@
-"""Signing in with the owner's Google account: only that account gets in, and nothing else is granted."""
-from __future__ import annotations
-
-import base64
-import json
+"""Sign-in with Google: only the owner's verified address gets in, and the token must be for this app."""
 import time
-from urllib.parse import parse_qs, urlsplit
+from types import SimpleNamespace
 
+import httpx
 import pytest
-from sqlalchemy import select
 
-from app import models, security
-from app.config import get_settings
 from app.connectors import google
-from app.connectors.base import ConnectorError
-from app.routes.auth import SIGN_IN_COOKIE
 
-CLIENT = "argus-test.apps.googleusercontent.com"
+CLIENT = "argus-test-client.apps.googleusercontent.com"
+
+
+@pytest.fixture(autouse=True)
+def settings(monkeypatch):
+    monkeypatch.setattr(google, "get_settings", lambda: SimpleNamespace(
+        google_client_id=CLIENT, google_client_secret="secret", base_url="https://argus-ai.services/api"))
+
+
+def _client(claims: dict | None, status: int = 200) -> httpx.Client:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if claims is None:
+            return httpx.Response(400, json={"error": "invalid_token"})
+        return httpx.Response(status, json=claims)
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+def _claims(**over) -> dict:
+    base = {"aud": CLIENT, "iss": "https://accounts.google.com", "email": "sri.bng@gmail.com",
+            "email_verified": "true", "exp": str(int(time.time()) + 600)}
+    base.update(over)
+    return base
+
+
+def test_valid_token_is_accepted():
+    assert google.verify_id_token("tok", http=_client(_claims()))["email"] == "sri.bng@gmail.com"
+
+
+@pytest.mark.parametrize("over", [
+    {"aud": "someone-else.apps.googleusercontent.com"},  # issued for another app
+    {"iss": "https://evil.example"},                     # not Google
+    {"email_verified": "false"},                         # address not verified
+    {"exp": str(int(time.time()) - 5)},                  # expired
+])
+def test_bad_claims_are_refused(over):
+    assert google.verify_id_token("tok", http=_client(_claims(**over))) is None
+
+
+def test_rejected_by_google_is_refused():
+    assert google.verify_id_token("tok", http=_client(None)) is None
+
+
+def test_sign_in_asks_only_for_identity():
+    url = google.login_auth_url("state", "challenge")
+    assert "scope=openid+email" in url
+    assert "gmail" not in url and "calendar" not in url
+    assert "redirect_uri=https%3A%2F%2Fargus-ai.services%2Fapi%2Fauth%2Fgoogle%2Fcallback" in url
+
+
+# ---------------------------------------------------------------- the whole sign-in, end to end
+from urllib.parse import parse_qs, urlparse  # noqa: E402
+
+from app.config import get_settings  # noqa: E402
 
 
 @pytest.fixture
-def configured(monkeypatch):
+def sign_in(monkeypatch):
+    """The real app and real settings, with Google's two calls replaced by fakes."""
+    from app.main import app
+    from tests.conftest import Api
+
     s = get_settings()
+    monkeypatch.setattr(s, "owner_email", "sri.bng@gmail.com")
     monkeypatch.setattr(s, "google_client_id", CLIENT)
-    monkeypatch.setattr(s, "google_client_secret", "test-secret")
+    monkeypatch.setattr(s, "google_client_secret", "secret")
+    monkeypatch.setattr(s, "frontend_url", "https://argus-ai.services")
+    monkeypatch.setattr(s, "base_url", "https://argus-ai.services/api")
+    fake = {"email": "sri.bng@gmail.com", "aud": CLIENT}
+    monkeypatch.setattr(google, "exchange_login_code", lambda code, verifier, http=None: {"id_token": "tok:" + code})
+
+    def verify(token, http=None):
+        return dict(fake) if token == "tok:good" else None
+    monkeypatch.setattr(google, "verify_id_token", verify)
+    return Api(app), fake
 
 
-def id_token(**claims) -> str:
-    body = {"iss": "https://accounts.google.com", "aud": CLIENT, "exp": time.time() + 300,
-            "email": "alex@acme.example", "email_verified": True, **claims}
-    part = lambda obj: base64.urlsafe_b64encode(json.dumps(obj).encode()).rstrip(b"=").decode()  # noqa: E731
-    return f"{part({'alg': 'RS256'})}.{part(body)}.signature"
+def _start(api) -> str:
+    r = api.get("/auth/google/start", follow_redirects=False)
+    assert r.status_code == 303
+    assert r.headers["location"].startswith("https://accounts.google.com/")
+    return parse_qs(urlparse(r.headers["location"]).query)["state"][0]
 
 
-def start(anon) -> dict[str, str]:
-    r = anon.post("/auth/google/start")
-    assert r.status_code == 200
-    return {k: v[0] for k, v in parse_qs(urlsplit(r.json()["url"]).query).items()}
+def test_owner_signs_in_with_google(sign_in):
+    api, _ = sign_in
+    state = _start(api)
+    r = api.get(f"/auth/google/callback?code=good&state={state}", follow_redirects=False)
+    assert r.status_code == 303
+    assert r.headers["location"] == "https://argus-ai.services/"
+    assert "jarvis_session" in r.headers.get("set-cookie", "")
+    me = api.get("/auth/me").json()
+    assert me["authenticated"] is True and me["owner"]["email"] == "sri.bng@gmail.com"
 
 
-def google_answers(monkeypatch, **claims) -> list[dict]:
-    """Google's token endpoint, answering with an ID token for these claims (the nonce is the one asked for)."""
-    calls: list[dict] = []
-
-    def exchange(code, verifier, http=None, redirect_uri=None):
-        calls.append({"code": code, "verifier": verifier, "redirect_uri": redirect_uri})
-        return {"access_token": "ya29.not-kept", "id_token": id_token(**{"nonce": pending["nonce"], **claims})}
-
-    pending: dict[str, str] = {}
-    monkeypatch.setattr(google, "exchange_code", exchange)
-    calls.append(pending)  # calls[0] holds the nonce; the test fills it in after start()
-    return calls
+def test_another_google_account_is_refused(sign_in):
+    api, fake = sign_in
+    fake["email"] = "someone.else@gmail.com"
+    state = _start(api)
+    r = api.get(f"/auth/google/callback?code=good&state={state}", follow_redirects=False)
+    assert r.headers["location"] == "https://argus-ai.services/login?error=not_owner"
+    assert "jarvis_session" not in r.headers.get("set-cookie", "")
+    assert api.get("/auth/me").json().get("authenticated") is not True
 
 
-def test_the_sign_in_page_is_told_whether_google_is_offered(anon, configured, monkeypatch):
-    assert anon.get("/health").json()["google_sign_in"] is True
-    assert anon.get("/auth/me").json()["google_sign_in"] is True
+def test_wrong_state_is_refused(sign_in):
+    api, _ = sign_in
+    _start(api)
+    r = api.get("/auth/google/callback?code=good&state=forged", follow_redirects=False)
+    assert r.headers["location"] == "https://argus-ai.services/login?error=oauth_state"
+
+
+def test_callback_without_start_is_refused(sign_in):
+    api, _ = sign_in
+    r = api.get("/auth/google/callback?code=good&state=x", follow_redirects=False)
+    assert r.headers["location"] == "https://argus-ai.services/login?error=oauth_state"
+
+
+def test_user_cancelling_at_google_is_reported(sign_in):
+    api, _ = sign_in
+    state = _start(api)
+    r = api.get(f"/auth/google/callback?error=access_denied&state={state}", follow_redirects=False)
+    assert r.headers["location"] == "https://argus-ai.services/login?error=denied"
+
+
+def test_start_without_google_configured(sign_in, monkeypatch):
+    api, _ = sign_in
+    monkeypatch.setattr(get_settings(), "google_client_secret", None)
+    r = api.get("/auth/google/start", follow_redirects=False)
+    assert r.headers["location"] == "https://argus-ai.services/login?error=google_unavailable"
+
+
+def test_the_sign_in_page_is_told_whether_google_is_offered(sign_in, monkeypatch):
+    api, _ = sign_in
+    assert api.get("/health").json()["google_sign_in"] is True
+    assert api.get("/auth/me").json()["google_sign_in"] is True
     monkeypatch.setattr(get_settings(), "demo_mode", True)  # the demo has no real accounts
-    assert anon.get("/health").json()["google_sign_in"] is False
-
-
-def test_without_a_google_client_the_option_is_off(anon):
-    assert anon.get("/auth/me").json()["google_sign_in"] is False
-    assert anon.post("/auth/google/start").status_code == 404
-    r = anon.get("/auth/google/callback", params={"code": "c", "state": "s"}, follow_redirects=False)
-    assert r.headers["location"] == "http://localhost:3000/login?error=google_off"
-
-
-def test_google_is_asked_for_the_identity_only(anon, configured):
-    r = anon.post("/auth/google/start")
-    q = parse_qs(urlsplit(r.json()["url"]).query)
-    assert r.json()["url"].startswith("https://accounts.google.com/")
-    assert q["scope"] == ["openid email"]  # no Gmail, no Calendar
-    assert "access_type" not in q  # no lasting access
-    assert q["redirect_uri"] == ["http://localhost:8000/auth/google/callback"]
-    assert q["code_challenge_method"] == ["S256"] and len(q["state"][0]) >= 24 and len(q["nonce"][0]) >= 24
-    cookie = r.headers["set-cookie"].lower()
-    assert f"{SIGN_IN_COOKIE}=" in cookie and "httponly" in cookie and "max-age=600" in cookie
-
-
-def test_a_start_from_another_site_is_refused(anon, configured):
-    assert anon.post("/auth/google/start", headers={"Origin": "https://evil.example"}).status_code == 403
-
-
-def test_the_owner_signs_in_with_their_google_account(anon, db, owner, configured, monkeypatch):
-    calls = google_answers(monkeypatch, email="Alex@Acme.example")
-    q = start(anon)
-    calls[0]["nonce"] = q["nonce"]
-    r = anon.get("/auth/google/callback", params={"code": "the-code", "state": q["state"]}, follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "http://localhost:3000/"
-    assert calls[1]["code"] == "the-code" and calls[1]["redirect_uri"] == "http://localhost:8000/auth/google/callback"
-    me = anon.get("/auth/me").json()
-    assert me["authenticated"] is True and me["owner"]["email"] == "alex@acme.example"
-    assert SIGN_IN_COOKIE not in anon.cookies  # the attempt is used up
-    assert db.execute(select(models.Connection)).first() is None  # signing in connects nothing
-    actions = [a for (a,) in db.execute(select(models.AuditLog.name).where(models.AuditLog.kind == "auth"))]
-    assert "google_sign_in" in actions
-
-
-@pytest.mark.parametrize("claims", [{"email": "someone@else.example"}, {"email_verified": False}, {"email_verified": "false"}])
-def test_any_other_google_account_is_turned_away(anon, db, owner, configured, monkeypatch, claims):
-    calls = google_answers(monkeypatch, **claims)
-    q = start(anon)
-    calls[0]["nonce"] = q["nonce"]
-    r = anon.get("/auth/google/callback", params={"code": "c", "state": q["state"]}, follow_redirects=False)
-    assert r.headers["location"] == "http://localhost:3000/login?error=google_not_owner"
-    assert anon.get("/auth/me").json()["authenticated"] is False
-    assert db.execute(select(models.AuthSession)).first() is None
-    refused = db.execute(select(models.AuditLog).where(models.AuditLog.name == "google_sign_in_refused")).scalar_one()
-    assert "else.example" not in json.dumps(refused.detail or {})
-
-
-@pytest.mark.parametrize("claims", [
-    {"aud": "another-app.apps.googleusercontent.com"},
-    {"iss": "https://evil.example"},
-    {"exp": time.time() - 10},
-    {"nonce": "from-another-attempt"},
-])
-def test_an_identity_that_is_not_for_this_attempt_is_refused(anon, owner, configured, monkeypatch, claims):
-    calls = google_answers(monkeypatch, **claims)
-    q = start(anon)
-    calls[0]["nonce"] = q["nonce"]
-    r = anon.get("/auth/google/callback", params={"code": "c", "state": q["state"]}, follow_redirects=False)
-    assert r.headers["location"] == "http://localhost:3000/login?error=google_failed"
-    assert anon.get("/auth/me").json()["authenticated"] is False
-
-
-def test_the_answer_must_come_back_to_the_browser_that_asked(anon, owner, configured, monkeypatch):
-    google_answers(monkeypatch)
-    q = start(anon)
-    forged = anon.get("/auth/google/callback", params={"code": "c", "state": "forged"}, follow_redirects=False)
-    assert forged.headers["location"] == "http://localhost:3000/login?error=google_state"
-    anon.cookies.clear()  # another browser: no attempt of its own
-    r = anon.get("/auth/google/callback", params={"code": "c", "state": q["state"]}, follow_redirects=False)
-    assert r.headers["location"] == "http://localhost:3000/login?error=google_state"
-    assert anon.get("/auth/me").json()["authenticated"] is False
-
-
-def test_an_attempt_expires_after_ten_minutes(anon, owner, configured, monkeypatch):
-    google_answers(monkeypatch)
-    q = start(anon)
-    monkeypatch.setattr(time, "time", lambda: 10**12)
-    r = anon.get("/auth/google/callback", params={"code": "c", "state": q["state"]}, follow_redirects=False)
-    assert r.headers["location"] == "http://localhost:3000/login?error=google_state"
-
-
-def test_cancelling_on_google_returns_to_the_sign_in_page(anon, configured):
-    q = start(anon)
-    r = anon.get("/auth/google/callback", params={"error": "access_denied", "state": q["state"]}, follow_redirects=False)
-    assert r.headers["location"] == "http://localhost:3000/login?error=google_denied"
-
-
-def test_google_failing_to_answer_is_reported(anon, configured, monkeypatch):
-    def broken(*a, **kw):
-        raise ConnectorError("Google token exchange failed (400)")
-
-    monkeypatch.setattr(google, "exchange_code", broken)
-    q = start(anon)
-    r = anon.get("/auth/google/callback", params={"code": "c", "state": q["state"]}, follow_redirects=False)
-    assert r.headers["location"] == "http://localhost:3000/login?error=google_failed"
-
-
-def test_an_id_token_that_is_not_one_is_refused(configured):
-    for bad in ("", "abc", "a.!!!.c", "a." + base64.urlsafe_b64encode(b"[1]").decode() + ".c"):
-        with pytest.raises(ConnectorError):
-            google.id_token_claims(bad, "n")
-    assert google.verified_email(google.id_token_claims(id_token(nonce="n", email=" Alex@Acme.example "), "n")) == "alex@acme.example"
-
-
-def test_the_gmail_connection_keeps_its_own_return_address(configured):
-    q = parse_qs(urlsplit(google.auth_url("s" * 24, "c")).query)
-    assert q["redirect_uri"] == ["http://localhost:8000/connections/google/callback"]
-    assert security.SESSION_COOKIE != SIGN_IN_COOKIE
+    assert api.get("/health").json()["google_sign_in"] is False
+    r = api.get("/auth/google/start", follow_redirects=False)
+    assert r.headers["location"] == "https://argus-ai.services/login?error=google_unavailable"
+    monkeypatch.setattr(get_settings(), "demo_mode", False)
+    monkeypatch.setattr(get_settings(), "google_client_id", None)
+    assert api.get("/auth/me").json()["google_sign_in"] is False

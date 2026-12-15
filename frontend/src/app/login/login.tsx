@@ -14,13 +14,13 @@ import { useMe } from "@/lib/queries";
 
 const IDLE = { state: "idle" } as const;
 
-/** What the server says when Google sign-in did not end in a session (`/login?error=…`). */
+/** What the server's Google sign-in sends back in `/login?error=…` when it did not end in a session. */
 const GOOGLE_ERRORS: Record<string, string> = {
-  google_not_owner: "That Google account is not the owner of this workspace. Choose the owner's account, or use the email link below.",
-  google_denied: "Google sign-in was cancelled.",
-  google_state: "The Google sign-in took too long or was started in another browser. Try again.",
-  google_failed: "Google did not confirm the sign-in. Try again, or use the email link below.",
-  google_off: "Signing in with Google is not set up on this server. Use the email link below.",
+  not_owner: "That Google account is not the owner of this workspace. Choose the owner's account, or use the email link below.",
+  denied: "Google sign-in was cancelled.",
+  oauth_state: "The Google sign-in took too long or was started in another browser. Try again.",
+  oauth_exchange: "Google did not confirm the sign-in. Try again, or use the email link below.",
+  google_unavailable: "Signing in with Google is not set up on this server. Use the email link below.",
 };
 
 /** Google's mark, as its sign-in button guidelines ask for. */
@@ -49,7 +49,7 @@ export function Login({ demo, google, reason }: { demo: boolean | null; google: 
   const [codeError, setCodeError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"link" | "code" | "demo" | "tour" | "google" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [googleError, setGoogleError] = useState<string | null>(reason?.startsWith("google_") ? (GOOGLE_ERRORS[reason] ?? GOOGLE_ERRORS.google_failed) : null);
+  const googleError = reason && Object.hasOwn(GOOGLE_ERRORS, reason) ? GOOGLE_ERRORS[reason] : null;
   const signedIn = me.data?.authenticated;
   const offersGoogle = me.data?.google_sign_in ?? google;
 
@@ -61,21 +61,16 @@ export function Login({ demo, google, reason }: { demo: boolean | null; google: 
   // or a bookmark would otherwise repeat it).
   useEffect(() => {
     const url = new URL(window.location.href);
-    if (!url.searchParams.get("error")?.startsWith("google_")) return;
+    if (!Object.hasOwn(GOOGLE_ERRORS, url.searchParams.get("error") ?? "")) return;
     url.searchParams.delete("error");
     window.history.replaceState(null, "", url.pathname + url.search);
   }, []);
 
-  const signInWithGoogle = async () => {
+  // The server sends the browser on to Google, and Google sends it back to the server.
+  const signInWithGoogle = () => {
     setBusy("google");
-    setGoogleError(null);
-    try {
-      const { url } = await api<{ url: string }>("/auth/google/start", { method: "POST" });
-      window.location.assign(url);
-    } catch (err) {
-      setGoogleError(err instanceof ApiError ? err.message : "The server could not be reached. Try again in a moment.");
-      setBusy(null);
-    }
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- an API address, not a page: the browser must really leave for Google
+    window.location.assign("/api/auth/google/start");
   };
 
   const fail = (e: unknown) => setError(e instanceof ApiError ? e.message : "The server could not be reached. Try again in a moment.");
@@ -194,7 +189,7 @@ export function Login({ demo, google, reason }: { demo: boolean | null; google: 
               </p>
             </div>
             {offersGoogle ? (
-              <Button type="button" variant="outline" size="lg" onClick={() => void signInWithGoogle()} disabled={busy !== null}>
+              <Button type="button" variant="outline" size="lg" onClick={signInWithGoogle} disabled={busy !== null}>
                 {busy === "google" ? <LoaderCircle size={16} className="animate-spin" aria-hidden /> : <GoogleMark />}
                 Sign in with Google
               </Button>
