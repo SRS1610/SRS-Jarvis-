@@ -33,7 +33,7 @@ None block the build: each has a default below and an escape hatch.
 
 | Choice | Default taken | Cost of changing later |
 |---|---|---|
-| Sign-in method | Email magic link, and the owner's Google account when a Google client is set up (D56) | Low: passkeys can be added next to it (D3) |
+| Sign-in method | Email magic link or password, and the owner's Google account when a Google client is set up (D56); links go to the server log until a mail server is set (D57) | Low: passkeys can be added next to it (D3) |
 | Backend stack | FastAPI + SQLAlchemy | High, hence justified in D1 |
 | Avatar asset | The owner's portrait image, animated by a shader | Low: replace two image files and re-measure the face landmarks (D23) |
 | Hosting | Self-hosted Docker Compose | Low: plain containers, 12-factor configuration |
@@ -801,3 +801,18 @@ sign-in button.
   saving them (a mistyped secret would only fail later, at Google), restarts and checks that the
   sign-in page offers Google. Creating the OAuth client itself needs the owner's Google account,
   so it stays a step for the owner.
+
+**D57. No mail server yet: account email goes to the server's log, in production too.** The owner
+deployed Argus without a mail server and asked for it to work anyway. Production used to refuse to
+write sign-in links anywhere, so with no `SMTP_URL` nobody could sign in or confirm an account.
+- **Until `SMTP_URL` is set**, each sign-in link and code, address confirmation and password reset is
+  written to the API log at WARNING, one line with `Argus email`, the address and the link. Once
+  `SMTP_URL` is set, nothing of it is logged.
+- **Who can read the log can already run the server:** the log is for whoever holds the hosting
+  account, as `MASTER_KEY` and the database password are. A stranger who signs up gets nothing they
+  can use, since the confirmation link is in a log only the server's operator reads.
+- **The sign-in page says where the link went** (`/health` and `/auth/me` carry `email: false`), with
+  DigitalOcean's Runtime Logs and `docker compose logs backend` as the places to look.
+- **Not a lasting substitute for email:** the weekly summary and the welcome need a mail server, and
+  links in a log are only as private as the log. Set `SMTP_URL` when there is one.
+

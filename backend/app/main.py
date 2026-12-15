@@ -57,10 +57,12 @@ def create_app() -> FastAPI:
 
     @app.get("/health")
     def health() -> dict[str, Any]:
+        from . import mail
         from .jarvis.llm import get_provider
         from .routes.auth import google_sign_in_available
 
-        return {"ok": True, "demo_mode": s.demo_mode, "google_sign_in": google_sign_in_available(), "llm": get_provider().name}
+        return {"ok": True, "demo_mode": s.demo_mode, "google_sign_in": google_sign_in_available(),
+                "email": mail.configured(), "llm": get_provider().name}
 
     setup_tracing(app)
     return app

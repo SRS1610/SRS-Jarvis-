@@ -129,3 +129,31 @@ def test_the_daily_jobs_run_for_every_confirmed_account_and_skip_unconfirmed_one
     monkeypatch.setattr(jobs, "_tick_owner", lambda db, o, now: ran.append(o.email) or {})
     jobs.tick()
     assert sorted(ran) == sorted([owner.email, ana.email])  # each confirmed account, and only those
+
+
+def test_without_a_mail_server_a_production_server_writes_account_email_to_its_log(anon, db, owner, caplog, monkeypatch):
+    """Until SMTP_URL is set, whoever runs the server finds the confirmation and sign-in links in its log (D57),
+    and the sign-in page is told so. Production behaves like development here."""
+    s = get_settings()
+    monkeypatch.setattr(s, "env", "prod")
+    monkeypatch.setattr(s, "master_key", base64.b64encode(b"\x07" * 32).decode())  # the test key, as production needs one
+    monkeypatch.setattr(s, "smtp_url", None)
+    assert anon.get("/health").json()["email"] is False
+    assert anon.get("/auth/me").json()["email"] is False
+    caplog.clear()
+    ana = _confirmed(anon, db, caplog)  # the link came from the log
+    assert ana.email_verified_at is not None
+    assert "SMTP_URL is not set" in caplog.text and "ana@example.com" in caplog.text
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="jarvis.security"):
+        anon.post("/auth/magic-link", json={"email": "ana@example.com"})
+    assert re.search(r"code: \d{6}", caplog.text) and "token=" in caplog.text
+
+    sent: list[str] = []
+    monkeypatch.setattr(s, "smtp_url", "smtp://user:pw@mail.example.com:587")
+    monkeypatch.setattr("app.mail.send", lambda to, subject, body: sent.append(to))
+    assert anon.get("/health").json()["email"] is True
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="jarvis.security"):
+        anon.post("/auth/magic-link", json={"email": "ana@example.com"})
+    assert sent == ["ana@example.com"] and "token=" not in caplog.text  # with a mail server, nothing goes to the log

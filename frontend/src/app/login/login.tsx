@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { LoaderCircle, Lock, MailCheck } from "lucide-react";
+import { LoaderCircle, Lock, MailCheck, ScrollText } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { Avatar } from "@/components/avatar/avatar";
@@ -37,10 +37,10 @@ function GoogleMark() {
 }
 
 /**
- * `demo` and `google`: what the server already knows about demo mode and Google sign-in (null when
- * the API did not answer in time). `reason`: why the last Google sign-in did not finish, if it did not.
+ * `demo`, `google` and `canEmail`: what the server already knows about demo mode, Google sign-in and
+ * whether it can send email (null when the API did not answer in time). `reason`: why the last Google sign-in did not finish, if it did not.
  */
-export function Login({ demo, google, reason }: { demo: boolean | null; google: boolean | null; reason?: string }) {
+export function Login({ demo, google, canEmail, reason }: { demo: boolean | null; google: boolean | null; canEmail?: boolean | null; reason?: string }) {
   const me = useMe();
   const router = useRouter();
   const client = useQueryClient();
@@ -54,6 +54,9 @@ export function Login({ demo, google, reason }: { demo: boolean | null; google: 
   const googleError = reason && Object.hasOwn(GOOGLE_ERRORS, reason) ? GOOGLE_ERRORS[reason] : null;
   const signedIn = me.data?.authenticated;
   const offersGoogle = me.data?.google_sign_in ?? google;
+  const isDemo = me.data?.demo_mode ?? demo;
+  // No mail server yet: the links Argus would email are in the server's log, which only whoever runs it can read.
+  const mailInLog = (me.data?.email ?? canEmail) === false && isDemo === false;
 
   useEffect(() => {
     if (signedIn) router.replace("/");
@@ -223,7 +226,19 @@ export function Login({ demo, google, reason }: { demo: boolean | null; google: 
           </>
         )}
 
-        {(me.data?.demo_mode ?? demo) ? (
+        {mailInLog ? (
+          <aside aria-labelledby="no-mail-h" className="rounded-xl border border-dashed border-line-strong px-5 py-4 text-[0.8125rem] text-fg-2">
+            <h2 id="no-mail-h" className="flex items-center gap-2 text-sm font-semibold text-fg">
+              <ScrollText size={16} aria-hidden />
+              This server cannot send email yet
+            </h2>
+            <p className="mt-1">
+              Until it can, each sign-in link, code and confirmation link that Argus would email is written to the server&apos;s log instead, on a line with &ldquo;Argus email&rdquo;. On DigitalOcean that is your app&apos;s Runtime Logs; with Docker, <code>docker compose logs backend</code>.
+            </p>
+          </aside>
+        ) : null}
+
+        {isDemo ? (
           <section aria-labelledby="demo-h" className="rounded-xl border border-dashed border-line-strong px-5 py-5">
             <div className="flex items-center gap-2">
               <h2 id="demo-h" className="text-base font-semibold">

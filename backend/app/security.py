@@ -6,6 +6,7 @@ import datetime as dt
 import hashlib
 import hmac
 import logging
+import re
 import secrets
 import time
 import urllib.parse
@@ -160,10 +161,9 @@ def start_magic_link(db: Session, email: str) -> None:
     link = f"{s.frontend_url}/login/verify?token={token}"
     if s.smtp_url:
         _send_mail(owner.email, link, code)
-    elif not s.is_prod:
-        log.warning("Magic link (dev only, SMTP_URL is not set): %s  code: %s", link, code)
-    else:
-        log.error("SMTP_URL is not configured: cannot deliver the sign-in link")
+    else:  # no mail server yet: the link goes to the server's log, which only whoever runs the server can read (D57)
+        log.warning("Argus email to %s (SMTP_URL is not set, so it is here instead): sign-in link %s  code: %s",
+                    owner.email, link, code)
 
 
 def _send_mail(to: str, link: str, code: str) -> None:
@@ -247,16 +247,15 @@ def _take_email_token(db: Session, token: str, purpose: str) -> Owner | None:
 def _account_mail(to: str, subject: str, body: str) -> None:
     from . import mail
 
-    s = get_settings()
-    if s.smtp_url:
+    if get_settings().smtp_url:
         try:
             mail.send(to, subject, body)
         except mail.MailError as e:
             log.error("could not send account email: %s", e)
-    elif not s.is_prod:
-        log.warning("Account email (dev only, SMTP_URL is not set) to %s: %s", to, body)
-    else:
-        log.error("SMTP_URL is not configured: cannot send account email")
+    else:  # as for sign-in links (D57): the server's log stands in for the mailbox until SMTP_URL is set
+        link = re.search(r"https?://\S+", body)  # the one thing in the message to act on
+        log.warning("Argus email to %s (SMTP_URL is not set, so it is here instead): %s: %s", to, subject,
+                    link.group(0) if link else body)
 
 
 def send_confirmation(db: Session, owner: Owner) -> None:

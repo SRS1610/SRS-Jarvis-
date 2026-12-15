@@ -159,8 +159,12 @@ To build it yourself on a Mac with Xcode's command line tools, Node.js 22 and
 
 Set `DEMO_MODE=false`, `OWNER_EMAIL` (the only address that can sign in), `OWNER_NAME` and
 `OWNER_TIMEZONE`. Sign-in is by one-time email link, with a six-digit code in the same email for the app on a
-phone's home screen: set `SMTP_URL` and `MAIL_FROM`. With no
-`SMTP_URL` and `ENV=dev`, the link is written to the API log instead.
+phone's home screen: set `SMTP_URL` and `MAIL_FROM`. Until `SMTP_URL` is set, in production too,
+each sign-in link, code and confirmation link is written to the API log instead, on a line with
+`Argus email`, and the sign-in page says so (D57). On DigitalOcean App Platform that log is the app's
+**Runtime Logs**; with Docker, `docker compose logs backend`. So a new server can be signed in to
+before it has a mail server: create an account, open the confirmation link from the log, then sign
+in with the password.
 
 With a mail server set, Argus also welcomes you by email once, soon after your account is created
 (no sign-in link in it), and Settings → Email can send a test message to check the server works.

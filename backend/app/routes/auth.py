@@ -46,7 +46,7 @@ def me(request: Request, response: Response, db: Session = Depends(get_db)) -> d
 
     s = get_settings()
     sess = security.current_session(request, db)
-    base = {"authenticated": False, "demo_mode": s.demo_mode, "google_sign_in": google_sign_in_available(),
+    base = {"authenticated": False, "demo_mode": s.demo_mode, "google_sign_in": google_sign_in_available(), "email": mail.configured(),
             "llm": get_provider().name, "server_now": iso(utcnow())}
     if sess is None:
         return base

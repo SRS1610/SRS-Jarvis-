@@ -122,6 +122,8 @@ export interface Me {
   demo_mode: boolean;
   /** The server can sign the owner in with their Google account. */
   google_sign_in?: boolean;
+  /** The server can send email. When it cannot, account email goes to the server's log instead. */
+  email?: boolean;
   llm: string;
   server_now: string;
   owner?: Owner;
