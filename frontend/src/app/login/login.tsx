@@ -2,7 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { LoaderCircle, Lock, MailCheck } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { Avatar } from "@/components/avatar/avatar";
 import { Mark } from "@/components/shell/rail";
@@ -13,6 +13,15 @@ import { api, ApiError } from "@/lib/api";
 import { useMe } from "@/lib/queries";
 
 const IDLE = { state: "idle" } as const;
+
+/** What the server's Google sign-in sends back in `?error=` when it refuses. */
+const GOOGLE_ERRORS: Record<string, string> = {
+  google_unavailable: "Google sign-in is not set up on this server yet. Use the email link below.",
+  oauth_state: "That Google sign-in expired or did not match. Try again.",
+  denied: "Google sign-in was cancelled.",
+  oauth_exchange: "Google could not confirm the sign-in. Try again in a moment.",
+  not_owner: "That Google account is not the owner of this workspace.",
+};
 
 /** `demo`: what the server already knows about demo mode (null when the API did not answer in time). */
 export function Login({ demo }: { demo: boolean | null }) {
@@ -26,6 +35,8 @@ export function Login({ demo }: { demo: boolean | null }) {
   const [busy, setBusy] = useState<"link" | "code" | "demo" | "tour" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const signedIn = me.data?.authenticated;
+  // The Google callback sends the reason back as ?error=… ; say it in words.
+  const googleError = GOOGLE_ERRORS[useSearchParams().get("error") ?? ""] ?? null;
 
   useEffect(() => {
     if (signedIn) router.replace("/");
@@ -137,11 +148,17 @@ export function Login({ demo }: { demo: boolean | null }) {
             </Button>
           </div>
         ) : (
+          <>
           <div className="flex flex-col gap-4">
             <div>
               <h2 className="text-lg font-semibold">Sign in</h2>
               <p className="mt-1 text-sm text-fg-2">Sign in with the Google account for the owner, or enter the owner&apos;s email address and Argus will send a one-time sign-in link.</p>
             </div>
+            {googleError ? (
+              <p role="alert" className="text-sm text-danger">
+                {googleError}
+              </p>
+            ) : null}
             <Button variant="secondary" size="lg" onClick={() => { window.location.href = "/api/auth/google/start"; }}>
               Sign in with Google
             </Button>
@@ -164,6 +181,7 @@ export function Login({ demo }: { demo: boolean | null }) {
               Email me a sign-in link
             </Button>
           </form>
+          </>
         )}
 
         {(me.data?.demo_mode ?? demo) ? (
