@@ -1,20 +1,28 @@
 """Sign-in (email magic link), sessions, settings, data export and account deletion."""
 from __future__ import annotations
 
+import base64
 import datetime as dt
+import hmac
 import json
 import re
+import secrets
+import time
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
-from .. import audit, demo, mail, models, security
+from .. import audit, demo, mail, models, security, vault
 from ..actions import action_dict
 from ..config import get_settings
+from ..connectors import google
+from ..connectors.base import ConnectorError
 from ..db import get_db
 from ..items import event_dict, item_dict, read_body
 from ..learning import fact_dict
@@ -107,6 +115,60 @@ def demo_login(request: Request, response: Response, db: Session = Depends(get_d
     db.commit()
     security.set_cookies(response, token, sess)
     return {"authenticated": True, "owner": owner_dict(owner), "csrf_token": security.csrf_token(sess)}
+
+
+SIGN_IN_OAUTH_COOKIE = "jarvis_signin_oauth"
+SIGN_IN_AAD = b"google-sign-in"
+
+
+@router.get("/auth/google/start")
+def google_sign_in_start() -> RedirectResponse:
+    """Send the owner to Google to sign in. Only the address in OWNER_EMAIL can get in afterwards."""
+    s = get_settings()
+    if not (s.google_client_id and s.google_client_secret):
+        return RedirectResponse(f"{s.frontend_url}/login?error=google_unavailable", status_code=303)
+    state = secrets.token_urlsafe(24)
+    verifier, challenge = google.pkce_pair()
+    blob = vault.seal_json({"state": state, "verifier": verifier, "exp": time.time() + 600}, aad=SIGN_IN_AAD)
+    out = RedirectResponse(google.login_auth_url(state, challenge), status_code=303)
+    out.set_cookie(SIGN_IN_OAUTH_COOKIE, base64.urlsafe_b64encode(blob).decode(), max_age=600, httponly=True,
+                   secure=s.is_prod, samesite="lax", path="/")
+    return out
+
+
+@router.get("/auth/google/callback")
+def google_sign_in_callback(request: Request, code: str = "", state: str = "", error: str = "",
+                            db: Session = Depends(get_db)) -> RedirectResponse:
+    s = get_settings()
+
+    def refused(reason: str) -> RedirectResponse:
+        out = RedirectResponse(f"{s.frontend_url}/login?error={reason}", status_code=303)
+        out.delete_cookie(SIGN_IN_OAUTH_COOKIE, path="/")
+        return out
+
+    try:
+        ctx = vault.unseal_json(base64.urlsafe_b64decode(request.cookies.get(SIGN_IN_OAUTH_COOKIE, "")), aad=SIGN_IN_AAD)
+    except Exception:  # noqa: BLE001 - any failure means there is no valid sign-in attempt
+        return refused("oauth_state")
+    if error:
+        return refused("denied")
+    if not code or float(ctx.get("exp", 0)) < time.time() or not hmac.compare_digest(str(ctx.get("state", "")), state):
+        return refused("oauth_state")
+    try:
+        tok = google.exchange_login_code(code, str(ctx.get("verifier", "")))
+    except (ConnectorError, httpx.HTTPError):
+        return refused("oauth_exchange")
+    claims = google.verify_id_token(str(tok.get("id_token") or ""))
+    if claims is None or str(claims.get("email", "")).lower() != s.owner_email.lower():
+        return refused("not_owner")
+    owner = security.ensure_owner(db)
+    token, sess = security.create_session(db, owner, request.headers.get("user-agent", ""))
+    audit.record(db, owner.id, "owner", "auth", "signed_in", {"method": "google"})
+    db.commit()
+    out = RedirectResponse(f"{s.frontend_url}/", status_code=303)
+    security.set_cookies(out, token, sess)
+    out.delete_cookie(SIGN_IN_OAUTH_COOKIE, path="/")
+    return out
 
 
 @router.post("/auth/logout")

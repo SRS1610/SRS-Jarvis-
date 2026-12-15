@@ -137,6 +137,20 @@ export function Login({ demo }: { demo: boolean | null }) {
             </Button>
           </div>
         ) : (
+          <div className="flex flex-col gap-4">
+            <div>
+              <h2 className="text-lg font-semibold">Sign in</h2>
+              <p className="mt-1 text-sm text-fg-2">Sign in with the Google account for the owner, or enter the owner&apos;s email address and Argus will send a one-time sign-in link.</p>
+            </div>
+            <Button variant="secondary" size="lg" onClick={() => { window.location.href = "/api/auth/google/start"; }}>
+              Sign in with Google
+            </Button>
+            <div className="flex items-center gap-3 text-xs text-fg-2" aria-hidden>
+              <span className="h-px flex-1 bg-line" />
+              or
+              <span className="h-px flex-1 bg-line" />
+            </div>
+          </div>
           <form onSubmit={sendLink} className="flex flex-col gap-4">
             <div>
               <h2 className="text-lg font-semibold">Sign in</h2>
