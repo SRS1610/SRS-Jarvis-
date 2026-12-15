@@ -510,6 +510,20 @@ GitHub's deploys keep working without a change: they reach the server by its IP 
 check Argus at whatever address it has. A new server can start on the domain straight away:
 `ARGUS_HOST=argus.example.com bash install.sh`.
 
+### Sign in with Google on a server
+
+The **Sign in with Google** button appears once the server has a Google OAuth client. On the server:
+
+```bash
+cd /opt/argus && git pull && bash deploy/set-google.sh
+```
+
+It prints the steps in Google Cloud Console and the two redirect URIs for this server's address,
+asks for the Client ID and Client secret Google shows, saves them, restarts Argus and checks that
+the sign-in page offers Google. Only the Google account whose address is `OWNER_EMAIL` gets in.
+Google may refuse an sslip.io address; give Argus [its own domain](#your-own-domain) first if it
+does. With GitHub's deploys, run `git checkout main && git pull` instead of `git pull`.
+
 ### On Render, step by step
 
 [Render](https://render.com) runs Argus for you: no server to log in to, update or secure. It costs
@@ -644,6 +658,9 @@ Not verified:
   `docker`, it refused a missing name, a wrong address and a name pointing elsewhere (each with
   what to fix), and for a good name updated the settings, kept the old ones and restarted. No real
   domain, DNS record or certificate was involved.
+- `deploy/set-google.sh`: run with stand-ins for `docker` and `curl`, it refused demo mode, a
+  malformed Client ID and a malformed secret, saved good ones (keeping the old settings), restarted,
+  and told an older Argus and a server that does not answer apart. Not run on a real server.
 - Signing in with Google against Google itself: no Google OAuth client was available. The API's
   tests stand in for Google and check that only the owner's verified address gets a session, that
   an identity for another app, from another issuer, unverified or past its expiry is refused, and

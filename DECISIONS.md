@@ -796,3 +796,8 @@ sign-in button.
   never be mistaken for connecting an account. Both are registered on the same OAuth client.
 - **On a phone's home-screen app** Google's page may open outside the app, as the email link
   does; the code from the email remains the way in there. Not tried on a phone.
+- **`deploy/set-google.sh` sets it up on a server**: it prints the Google Cloud steps with the exact
+  redirect URIs for the server's address, checks the shape of the Client ID and secret before
+  saving them (a mistyped secret would only fail later, at Google), restarts and checks that the
+  sign-in page offers Google. Creating the OAuth client itself needs the owner's Google account,
+  so it stays a step for the owner.
