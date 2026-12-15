@@ -115,3 +115,15 @@ def sign_in_link(link: str, code: str = "") -> tuple[str, str]:
         body += (f"In the Argus app on your phone's home screen, type this code instead: {code}\n"
                  "It works once, in the same time.\n\n")
     return ("Your Argus sign-in link", body + "If you did not ask for it, ignore this email.")
+
+
+def confirm_address(link: str) -> tuple[str, str]:
+    return ("Confirm your Argus email address",
+            f"Confirm this email address to finish setting up your Argus account.\n\n{link}\n\n"
+            "The link works once and expires in 60 minutes.\n\nIf you did not create an account, ignore this email.")
+
+
+def reset_password(link: str) -> tuple[str, str]:
+    return ("Choose a new Argus password",
+            f"Open this link to choose a new password for Argus. It works once and expires in 60 minutes.\n\n{link}\n\n"
+            "If you did not ask for this, ignore this email. Your password stays as it is.")

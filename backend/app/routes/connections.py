@@ -340,8 +340,9 @@ def revoke(connection_id: str, owner: Owner = Depends(security.require_owner), d
 
 
 # ------------------------------------------------------------------- webhooks
-def _single_owner(db: Session) -> Owner | None:
-    return db.execute(select(Owner).limit(1)).scalar()
+def _connections(db: Session, provider: str) -> list[Connection]:
+    return list(db.execute(select(Connection).where(Connection.provider == provider, Connection.status == "connected")
+                           .order_by(Connection.created_at, Connection.id)).scalars())
 
 
 @router.get("/webhooks/whatsapp")
@@ -363,36 +364,33 @@ async def whatsapp_inbound(request: Request, db: Session = Depends(get_db)) -> d
         payload = json.loads(raw)
     except ValueError as e:
         raise HTTPException(400, "Bad JSON") from e
-    owner = _single_owner(db)
-    numbers = connections_for(db, owner, "whatsapp") if owner else []
+    # Each message goes to the number it was sent to, and that number's connection belongs to one account. A
+    # connection without a number ID (made before numbers were told apart) takes what no other number claims.
+    numbers = _connections(db, "whatsapp")
+    by_id = {(c.sync_state or {}).get("phone_number_id"): c for c in numbers}
+    fallback = by_id.get(None) or by_id.get("")
+    grouped: dict[str, tuple[Connection, list[Any]]] = {}
+    for phone_id, it in whatsapp.parse_webhook(payload):
+        conn = by_id.get(phone_id) or fallback
+        if conn is not None:
+            grouped.setdefault(conn.id, (conn, []))[1].append(it)
     stored = 0
-    if owner and numbers:
-        # Each message goes to the number it was sent to. A connection without a number ID (made before
-        # numbers were told apart) takes what no other number claims.
-        by_id = {(c.sync_state or {}).get("phone_number_id"): c for c in numbers}
-        fallback = by_id.get(None) or by_id.get("")
-        grouped: dict[str, tuple[Connection, list[Any]]] = {}
-        for phone_id, it in whatsapp.parse_webhook(payload):
-            conn = by_id.get(phone_id) or fallback
-            if conn is not None:
-                grouped.setdefault(conn.id, (conn, []))[1].append(it)
-        fresh_ids: list[str] = []
-        for conn, items in grouped.values():
-            fresh = ingest_items(db, owner, conn, items, new_only=True)
-            conn.last_sync_at = utcnow()
-            fresh_ids += [i.id for i in fresh]
-        db.commit()
-        stored = len(fresh_ids)
-        if fresh_ids:
-            jobs.enqueue(_refine_job, fresh_ids)
+    for conn, items in grouped.values():
+        owner = db.get(Owner, conn.owner_id)
+        fresh = ingest_items(db, owner, conn, items, new_only=True)
+        conn.last_sync_at = utcnow()
+        stored += len(fresh)
+        if fresh:
+            jobs.enqueue(_refine_job, owner.id, [i.id for i in fresh])
+    db.commit()
     return {"received": True, "stored": stored}  # always 200 for a valid signature, or Meta retries
 
 
 @router.post("/webhooks/twilio/sms")
 async def twilio_inbound(request: Request, db: Session = Depends(get_db)) -> Response:
     form = dict(urllib.parse.parse_qsl((await request.body()).decode("utf-8", "replace"), keep_blank_values=True))
-    owner = _single_owner(db)
-    conn = connection_for(db, owner, "twilio_sms") if owner else None
+    conn = next((c for c in _connections(db, "twilio_sms") if c.account_label == form.get("To", "")), None)
+    owner = db.get(Owner, conn.owner_id) if conn else None
     if not owner or not conn:
         raise HTTPException(404, "SMS is not connected")
     token = secrets_of(conn).get("auth_token", "")
@@ -404,23 +402,22 @@ async def twilio_inbound(request: Request, db: Session = Depends(get_db)) -> Res
         fresh = ingest_items(db, owner, conn, [item], new_only=True)
         conn.last_sync_at = utcnow()
         db.commit()
-        jobs.enqueue(_refine_job, [i.id for i in fresh])
+        jobs.enqueue(_refine_job, owner.id, [i.id for i in fresh])
     return Response('<?xml version="1.0" encoding="UTF-8"?><Response></Response>', media_type="text/xml")
 
 
-def _refine_job(item_ids: list[str]) -> None:
+def _refine_job(owner_id: str, item_ids: list[str]) -> None:
     from ..db import session_scope
     from ..models import Item
 
     with session_scope() as db:
-        owner = _single_owner(db)
+        owner = db.get(Owner, owner_id)
         if owner:
             sync.refine_triage(db, owner, [i for i in (db.get(Item, x) for x in item_ids) if i is not None])
 
 
 def _google_push(db: Session) -> None:
-    owner = _single_owner(db)
-    for conn in connections_for(db, owner, "google") if owner else []:  # cheap: a sync asks only for what changed
+    for conn in _connections(db, "google"):  # cheap: a sync asks only for what changed, under the connection's account
         jobs.enqueue(jobs.sync_connection_job, conn.id)
 
 

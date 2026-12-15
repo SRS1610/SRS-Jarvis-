@@ -221,26 +221,32 @@ def _renew_watches(db: Session, conn: Connection, now: dt.datetime) -> None:
 
 
 def tick(now: dt.datetime | None = None) -> dict[str, Any]:
+    """Run the daily jobs for every confirmed account, each in its own time zone and on its own data."""
     now = now or utcnow()
     out: dict[str, Any] = {}
     with session_scope() as db:
-        owner = db.execute(select(Owner).limit(1)).scalar()
-        if owner is None:
-            return out
-        for name, fn in (("welcome_email", welcome_email), ("morning_brief", morning_brief),
-                         ("energy_checkins", energy_checkins), ("nightly_learning", nightly_learning),
-                         ("evening_review", evening_review), ("weekly_summary", weekly_summary)):
-            try:
-                out[name] = fn(db, owner, now)
-            except Exception:  # noqa: BLE001 - one failing job must not stop the others
-                db.rollback()
-                log.exception("job %s failed", name)
+        owners = db.execute(select(Owner).where(Owner.email_verified_at.is_not(None)).order_by(Owner.created_at)).scalars().all()
+        for owner in owners:
+            out.update(_tick_owner(db, owner, now))
+    return out
+
+
+def _tick_owner(db: Session, owner: Owner, now: dt.datetime) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for name, fn in (("welcome_email", welcome_email), ("morning_brief", morning_brief),
+                     ("energy_checkins", energy_checkins), ("nightly_learning", nightly_learning),
+                     ("evening_review", evening_review), ("weekly_summary", weekly_summary)):
         try:
-            out["purged"] = sync.purge_pending(db, owner, now)
-            out["synced"] = poll_connections(db, owner, now)
-        except Exception:  # noqa: BLE001
+            out[name] = fn(db, owner, now)
+        except Exception:  # noqa: BLE001 - one failing job must not stop the others
             db.rollback()
-            log.exception("maintenance failed")
+            log.exception("job %s failed", name)
+    try:
+        out["purged"] = sync.purge_pending(db, owner, now)
+        out["synced"] = poll_connections(db, owner, now)
+    except Exception:  # noqa: BLE001
+        db.rollback()
+        log.exception("maintenance failed")
     return out
 
 

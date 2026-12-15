@@ -25,6 +25,12 @@ log = logging.getLogger("jarvis")
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     s = get_settings()
     init_db()
+    from .db import session_scope
+
+    from .security import ensure_owner
+
+    with session_scope() as db:
+        ensure_owner(db)  # the first owner, from OWNER_EMAIL, if there is no account yet
     apply_demo_clock()
     stop = threading.Event()
     if s.run_scheduler and not s.redis_url and s.env != "test":

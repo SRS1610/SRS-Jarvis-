@@ -11,12 +11,13 @@ import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { api, ApiError } from "@/lib/api";
 import { useMe } from "@/lib/queries";
+import { ForgotForm, PasswordSignIn, SignUpForm } from "./account-forms";
 
 const IDLE = { state: "idle" } as const;
 
 /** What the server's Google sign-in sends back in `/login?error=…` when it did not end in a session. */
 const GOOGLE_ERRORS: Record<string, string> = {
-  not_owner: "That Google account is not the owner of this workspace. Choose the owner's account, or use the email link below.",
+  not_owner: "That Google address does not have a confirmed Argus account. Sign in with your email and password instead.",
   denied: "Google sign-in was cancelled.",
   oauth_state: "The Google sign-in took too long or was started in another browser. Try again.",
   oauth_exchange: "Google did not confirm the sign-in. Try again, or use the email link below.",
@@ -45,6 +46,7 @@ export function Login({ demo, google, reason }: { demo: boolean | null; google: 
   const client = useQueryClient();
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
+  const [view, setView] = useState<"signin" | "signup" | "forgot">("signin");
   const [code, setCode] = useState("");
   const [codeError, setCodeError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"link" | "code" | "demo" | "tour" | "google" | null>(null);
@@ -178,16 +180,13 @@ export function Login({ demo, google, reason }: { demo: boolean | null; google: 
               Use a different address
             </Button>
           </div>
+        ) : view === "signup" ? (
+          <SignUpForm onBack={() => setView("signin")} />
+        ) : view === "forgot" ? (
+          <ForgotForm onBack={() => setView("signin")} />
         ) : (
-          <form onSubmit={sendLink} className="flex flex-col gap-4">
-            <div>
-              <h2 className="text-lg font-semibold">Sign in</h2>
-              <p className="mt-1 text-sm text-fg-2">
-                {offersGoogle
-                  ? "Use the owner's Google account, or have a one-time sign-in link emailed to the owner. There is no password."
-                  : "Enter the owner's email address and Argus will send a one-time sign-in link. There is no password."}
-              </p>
-            </div>
+          <>
+          <div className="flex flex-col gap-4">
             {offersGoogle ? (
               <Button type="button" variant="outline" size="lg" onClick={signInWithGoogle} disabled={busy !== null}>
                 {busy === "google" ? <LoaderCircle size={16} className="animate-spin" aria-hidden /> : <GoogleMark />}
@@ -206,6 +205,13 @@ export function Login({ demo, google, reason }: { demo: boolean | null; google: 
                 <span className="h-px flex-1 bg-line" />
               </div>
             ) : null}
+          </div>
+          <PasswordSignIn onSignUp={() => setView("signup")} onForgot={() => setView("forgot")} />
+          <form onSubmit={sendLink} className="flex flex-col gap-4">
+            <div>
+              <h2 className="text-lg font-semibold">Or get a sign-in link by email</h2>
+              <p className="mt-1 text-sm text-fg-2">Enter your email address and Argus will send a one-time sign-in link. There is no password.</p>
+            </div>
             <Field label="Email address" error={error}>
               {(ids) => <Input {...ids} type="email" name="email" autoComplete="email" inputMode="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />}
             </Field>
@@ -214,6 +220,7 @@ export function Login({ demo, google, reason }: { demo: boolean | null; google: 
               Email me a sign-in link
             </Button>
           </form>
+          </>
         )}
 
         {(me.data?.demo_mode ?? demo) ? (
