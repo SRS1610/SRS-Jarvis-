@@ -128,6 +128,8 @@ class Owner(Base):
     timezone: Mapped[str] = mapped_column(String(64), default="UTC")
     prefs: Mapped[dict[str, Any]] = mapped_column(default=lambda: json.loads(json.dumps(DEFAULT_PREFS)))
     created_at: Mapped[dt.datetime] = mapped_column(UTCDateTime, default=utcnow)
+    password_hash: Mapped[str] = mapped_column(String(200), default="")  # scrypt; empty: sign in by email link only
+    email_verified_at: Mapped[dt.datetime | None] = mapped_column(UTCDateTime, nullable=True)  # None: not confirmed yet
 
     def pref(self, key: str) -> Any:
         return (self.prefs or {}).get(key, DEFAULT_PREFS.get(key))
@@ -154,6 +156,18 @@ class MagicLink(Base):
     # the browser's cookies and so cannot use the link. Keyed hash only; five wrong tries end it.
     code_hash: Mapped[str] = mapped_column(String(64), default="")
     code_tries: Mapped[int] = mapped_column(Integer, default=0)
+    expires_at: Mapped[dt.datetime] = mapped_column(UTCDateTime)
+    used_at: Mapped[dt.datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+class EmailToken(Base):
+    """A one-time link sent by email: confirm a new address ("verify") or choose a new password ("reset")."""
+
+    __tablename__ = "email_token"
+    id: Mapped[str] = _pk()
+    owner_id: Mapped[str] = _owner()
+    purpose: Mapped[str] = mapped_column(String(12))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     expires_at: Mapped[dt.datetime] = mapped_column(UTCDateTime)
     used_at: Mapped[dt.datetime | None] = mapped_column(UTCDateTime, nullable=True)
 

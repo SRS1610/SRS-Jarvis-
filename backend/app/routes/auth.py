@@ -9,7 +9,7 @@ import re
 import secrets
 import time
 from typing import Any, Literal
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -103,6 +103,90 @@ def verify_code(body: CodeIn, request: Request, response: Response, db: Session 
     return {"authenticated": True, "owner": owner_dict(owner), "csrf_token": security.csrf_token(sess)}
 
 
+class SignUpIn(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+    name: str = Field(default="", max_length=200)
+    password: str = Field(min_length=security.PASSWORD_MIN, max_length=security.PASSWORD_MAX)
+    timezone: str = Field(default="UTC", max_length=64)
+
+
+EMAIL_SHAPE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+@router.post("/auth/signup")
+def sign_up(body: SignUpIn, request: Request, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Make an account, then email a link to confirm the address. Same reply whether or not the address was taken."""
+    security.check_origin(request)
+    email = body.email.strip()
+    if not EMAIL_SHAPE.match(email):
+        raise HTTPException(422, "Enter a valid email address.")
+    try:
+        ZoneInfo(body.timezone)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise HTTPException(422, "Unknown time zone.") from None
+    owner = security.sign_up(db, email, body.name, body.password, body.timezone)
+    if owner is not None:
+        db.commit()
+        security.send_confirmation(db, owner)
+    return {"sent": True}
+
+
+class PasswordIn(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+    password: str = Field(min_length=1, max_length=security.PASSWORD_MAX)
+
+
+@router.post("/auth/login")
+def password_login(body: PasswordIn, request: Request, response: Response, db: Session = Depends(get_db)) -> dict[str, Any]:
+    security.check_origin(request)
+    owner = security.password_sign_in(db, body.email, body.password)
+    if owner is None:
+        raise HTTPException(400, "That email and password do not match a confirmed account.")
+    token, sess = security.create_session(db, owner, request.headers.get("user-agent", ""))
+    audit.record(db, owner.id, "owner", "auth", "signed_in", {"method": "password"})
+    db.commit()
+    security.set_cookies(response, token, sess)
+    return {"authenticated": True, "owner": owner_dict(owner), "csrf_token": security.csrf_token(sess)}
+
+
+class EmailTokenIn(BaseModel):
+    token: str = Field(min_length=10, max_length=200)
+
+
+@router.post("/auth/confirm-email")
+def confirm_email(body: EmailTokenIn, request: Request, db: Session = Depends(get_db)) -> dict[str, Any]:
+    security.check_origin(request)
+    if security.confirm_address(db, body.token) is None:
+        raise HTTPException(400, "This link is invalid or has expired. Sign up again to get a new one.")
+    db.commit()
+    return {"confirmed": True}
+
+
+class ForgotIn(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+
+
+@router.post("/auth/password/forgot")
+def forgot_password(body: ForgotIn, request: Request, db: Session = Depends(get_db)) -> dict[str, Any]:
+    security.check_origin(request)
+    security.request_reset(db, body.email)
+    return {"sent": True}
+
+
+class ResetIn(BaseModel):
+    token: str = Field(min_length=10, max_length=200)
+    password: str = Field(min_length=security.PASSWORD_MIN, max_length=security.PASSWORD_MAX)
+
+
+@router.post("/auth/password/reset")
+def reset_password(body: ResetIn, request: Request, db: Session = Depends(get_db)) -> dict[str, Any]:
+    security.check_origin(request)
+    if security.finish_reset(db, body.token, body.password) is None:
+        raise HTTPException(400, "This link is invalid or has expired. Ask for a new one.")
+    db.commit()
+    return {"reset": True}
+
+
 @router.post("/auth/demo")
 def demo_login(request: Request, response: Response, db: Session = Depends(get_db)) -> dict[str, Any]:
     """DEMO mode only: sign in as the synthetic owner. Disabled (404) everywhere else."""
@@ -167,9 +251,9 @@ def google_sign_in_callback(request: Request, code: str = "", state: str = "", e
     except (ConnectorError, httpx.HTTPError):
         return refused("oauth_exchange")
     claims = google.verify_id_token(str(tok.get("id_token") or ""))
-    if claims is None or str(claims.get("email", "")).lower() != s.owner_email.lower():
+    owner = security.account_by_email(db, str(claims.get("email", ""))) if claims else None
+    if owner is None or owner.email_verified_at is None:
         return refused("not_owner")
-    owner = security.ensure_owner(db)
     token, sess = security.create_session(db, owner, request.headers.get("user-agent", ""))
     audit.record(db, owner.id, "owner", "auth", "signed_in", {"method": "google"})
     db.commit()

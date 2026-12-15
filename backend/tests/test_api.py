@@ -289,7 +289,7 @@ def test_twilio_webhook_checks_the_signature(anon, db, owner):
     body = "&".join(f"{k}={__import__('urllib.parse').parse.quote_plus(v)}" for k, v in form.items())
     hdr = {"Content-Type": "application/x-www-form-urlencoded"}
     assert anon.post("/webhooks/twilio/sms", content=body, headers=hdr).status_code == 404  # not connected
-    conn = Connection(owner_id=owner.id, provider="twilio_sms", status="connected")
+    conn = Connection(owner_id=owner.id, provider="twilio_sms", status="connected", account_label="+15550100142")
     db.add(conn)
     db.flush()
     store_secrets(db, conn, {"account_sid": "AC1", "auth_token": "tw-secret", "from_number": "+15550100142"})

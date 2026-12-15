@@ -63,18 +63,18 @@ from app.config import get_settings  # noqa: E402
 
 
 @pytest.fixture
-def sign_in(monkeypatch):
+def sign_in(monkeypatch, owner):
     """The real app and real settings, with Google's two calls replaced by fakes."""
     from app.main import app
     from tests.conftest import Api
 
     s = get_settings()
-    monkeypatch.setattr(s, "owner_email", "sri.bng@gmail.com")
+    monkeypatch.setattr(s, "owner_email", owner.email)
     monkeypatch.setattr(s, "google_client_id", CLIENT)
     monkeypatch.setattr(s, "google_client_secret", "secret")
     monkeypatch.setattr(s, "frontend_url", "https://argus-ai.services")
     monkeypatch.setattr(s, "base_url", "https://argus-ai.services/api")
-    fake = {"email": "sri.bng@gmail.com", "aud": CLIENT}
+    fake = {"email": owner.email, "aud": CLIENT}
     monkeypatch.setattr(google, "exchange_login_code", lambda code, verifier, http=None: {"id_token": "tok:" + code})
 
     def verify(token, http=None):
@@ -91,14 +91,14 @@ def _start(api) -> str:
 
 
 def test_owner_signs_in_with_google(sign_in):
-    api, _ = sign_in
+    api, fake = sign_in
     state = _start(api)
     r = api.get(f"/auth/google/callback?code=good&state={state}", follow_redirects=False)
     assert r.status_code == 303
     assert r.headers["location"] == "https://argus-ai.services/"
     assert "jarvis_session" in r.headers.get("set-cookie", "")
     me = api.get("/auth/me").json()
-    assert me["authenticated"] is True and me["owner"]["email"] == "sri.bng@gmail.com"
+    assert me["authenticated"] is True and me["owner"]["email"] == fake["email"]
 
 
 def test_another_google_account_is_refused(sign_in):

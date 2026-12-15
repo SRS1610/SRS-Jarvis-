@@ -1,6 +1,7 @@
 """Single-owner authentication, sessions, CSRF, rate limiting and security headers."""
 from __future__ import annotations
 
+import base64
 import datetime as dt
 import hashlib
 import hmac
@@ -18,7 +19,7 @@ from sqlalchemy.orm import Session
 from . import audit
 from .config import get_settings
 from .db import get_db
-from .models import AuthSession, MagicLink, Owner, utcnow
+from .models import AuthSession, EmailToken, MagicLink, Owner, utcnow
 
 log = logging.getLogger("jarvis.security")
 SESSION_COOKIE = "jarvis_session"
@@ -46,12 +47,13 @@ def owner_default_prefs() -> dict[str, Any]:
 
 
 def ensure_owner(db: Session) -> Owner:
-    """There is exactly one owner. Created on first use from OWNER_EMAIL / OWNER_NAME / OWNER_TIMEZONE."""
+    """The first owner, created from OWNER_EMAIL / OWNER_NAME / OWNER_TIMEZONE when there is no account yet.
+    Later accounts come from sign-up. Every account is an owner of its own data."""
     owner = db.execute(select(Owner).limit(1)).scalar()
     if owner is None:
         s = get_settings()
         email, name = s.owner_email.lower(), s.owner_name
-        owner = Owner(email=email, name=name, timezone=s.owner_timezone)
+        owner = Owner(email=email, name=name, timezone=s.owner_timezone, email_verified_at=utcnow())
         if s.demo_mode and email == "owner@example.com":  # a synthetic identity for the demo world
             owner.email, owner.name = "alex@acme.example", "Alex Rivera"
             owner.prefs = {**owner_default_prefs(), "working_days": [0, 1, 2, 3, 4, 5, 6]}
@@ -142,10 +144,10 @@ def require_owner(request: Request, db: Session = Depends(get_db)) -> Owner:
 
 # --------------------------------------------------------------- magic links
 def start_magic_link(db: Session, email: str) -> None:
-    """Always behaves the same from the outside, whether or not the address is the owner's."""
+    """Always behaves the same from the outside, whether or not the address has an account."""
     s = get_settings()
-    owner = ensure_owner(db)
-    if not hmac.compare_digest(email.strip().lower().encode(), owner.email.lower().encode()):
+    owner = account_by_email(db, email)
+    if owner is None or owner.email_verified_at is None:
         return
     token = secrets.token_urlsafe(32)
     code = f"{secrets.randbelow(1_000_000):06d}"
@@ -171,6 +173,143 @@ def _send_mail(to: str, link: str, code: str) -> None:
         mail.send(to, *mail.sign_in_link(link, code))
     except mail.MailError as e:
         log.error("could not send the sign-in email: %s", e)
+
+
+# ------------------------------------------------------------------ accounts (email and password)
+PASSWORD_MIN, PASSWORD_MAX = 12, 256
+EMAIL_TOKEN_MINUTES = 60
+_SCRYPT = {"n": 2**14, "r": 8, "p": 1, "dklen": 32}
+_DUMMY_HASH: str | None = None
+
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    digest = hashlib.scrypt(password.encode(), salt=salt, **_SCRYPT)
+    return "scrypt$" + base64.b64encode(salt).decode() + "$" + base64.b64encode(digest).decode()
+
+
+def verify_password(password: str, stored: str) -> bool:
+    try:
+        kind, salt_b64, digest_b64 = stored.split("$")
+        if kind != "scrypt":
+            return False
+        digest = hashlib.scrypt(password.encode(), salt=base64.b64decode(salt_b64), **_SCRYPT)
+        return hmac.compare_digest(digest, base64.b64decode(digest_b64))
+    except ValueError:
+        return False
+
+
+def _no_account_check(password: str) -> None:
+    """Spend the same time on an unknown address as on a known one, so the reply does not show which exist."""
+    global _DUMMY_HASH
+    if _DUMMY_HASH is None:
+        _DUMMY_HASH = hash_password("not-a-real-password")
+    verify_password(password, _DUMMY_HASH)
+
+
+def account_by_email(db: Session, email: str) -> Owner | None:
+    return db.execute(select(Owner).where(Owner.email == email.strip().lower())).scalar()
+
+
+def sign_up(db: Session, email: str, name: str, password: str, timezone: str) -> Owner | None:
+    """A new account, not yet confirmed. None when the address already has one: the caller answers the same."""
+    if account_by_email(db, email) is not None:
+        return None
+    owner = Owner(email=email.strip().lower(), name=name.strip() or email.strip().split("@")[0], timezone=timezone,
+                  password_hash=hash_password(password), prefs=owner_default_prefs())
+    db.add(owner)
+    db.flush()
+    audit.record(db, owner.id, "system", "auth", "account_created", {})
+    return owner
+
+
+def _email_token(db: Session, owner: Owner, purpose: str) -> str:
+    """A fresh one-time token. Earlier ones of the same purpose stop working."""
+    token = secrets.token_urlsafe(32)
+    db.execute(update(EmailToken).where(EmailToken.owner_id == owner.id, EmailToken.purpose == purpose,
+                                        EmailToken.used_at.is_(None)).values(used_at=utcnow()))
+    db.add(EmailToken(owner_id=owner.id, purpose=purpose, token_hash=_hash(token),
+                      expires_at=utcnow() + dt.timedelta(minutes=EMAIL_TOKEN_MINUTES)))
+    db.flush()
+    return token
+
+
+def _take_email_token(db: Session, token: str, purpose: str) -> Owner | None:
+    row = db.execute(select(EmailToken).where(EmailToken.token_hash == _hash(token),
+                                              EmailToken.purpose == purpose)).scalar()
+    if row is None or row.used_at is not None or row.expires_at <= utcnow():
+        return None
+    row.used_at = utcnow()
+    db.flush()
+    return db.get(Owner, row.owner_id)
+
+
+def _account_mail(to: str, subject: str, body: str) -> None:
+    from . import mail
+
+    s = get_settings()
+    if s.smtp_url:
+        try:
+            mail.send(to, subject, body)
+        except mail.MailError as e:
+            log.error("could not send account email: %s", e)
+    elif not s.is_prod:
+        log.warning("Account email (dev only, SMTP_URL is not set) to %s: %s", to, body)
+    else:
+        log.error("SMTP_URL is not configured: cannot send account email")
+
+
+def send_confirmation(db: Session, owner: Owner) -> None:
+    from . import mail
+
+    token = _email_token(db, owner, "verify")
+    db.commit()
+    link = f"{get_settings().frontend_url}/login/confirm?verify={token}"
+    _account_mail(owner.email, *mail.confirm_address(link))
+
+
+def confirm_address(db: Session, token: str) -> Owner | None:
+    owner = _take_email_token(db, token, "verify")
+    if owner is not None:
+        owner.email_verified_at = owner.email_verified_at or utcnow()
+    return owner
+
+
+def password_sign_in(db: Session, email: str, password: str) -> Owner | None:
+    """The owner with this address and password, once the address is confirmed. Otherwise None."""
+    owner = account_by_email(db, email)
+    if owner is None or not owner.password_hash:
+        _no_account_check(password)
+        return None
+    if not verify_password(password, owner.password_hash) or owner.email_verified_at is None:
+        return None
+    return owner
+
+
+def request_reset(db: Session, email: str) -> None:
+    """Email a link to choose a new password. Only for confirmed accounts; the reply is the same either way."""
+    from . import mail
+
+    owner = account_by_email(db, email)
+    if owner is None or owner.email_verified_at is None:
+        return
+    token = _email_token(db, owner, "reset")
+    db.commit()
+    link = f"{get_settings().frontend_url}/login/confirm?reset={token}"
+    _account_mail(owner.email, *mail.reset_password(link))
+
+
+def finish_reset(db: Session, token: str, password: str) -> Owner | None:
+    """Set the new password and end every session the old one had opened."""
+    owner = _take_email_token(db, token, "reset")
+    if owner is None:
+        return None
+    owner.password_hash = hash_password(password)
+    owner.email_verified_at = owner.email_verified_at or utcnow()  # the reset link proves the address too
+    db.execute(update(AuthSession).where(AuthSession.owner_id == owner.id, AuthSession.revoked_at.is_(None))
+               .values(revoked_at=utcnow()))
+    audit.record(db, owner.id, "owner", "auth", "password_changed", {})
+    return owner
 
 
 CODE_TRIES = 5
