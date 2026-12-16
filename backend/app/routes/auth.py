@@ -115,7 +115,8 @@ EMAIL_SHAPE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 @router.post("/auth/signup")
 def sign_up(body: SignUpIn, request: Request, db: Session = Depends(get_db)) -> dict[str, Any]:
-    """Make an account, then email a link to confirm the address. Same reply whether or not the address was taken."""
+    """Make an account, then email a link to confirm the address. Same reply whether or not the address was taken:
+    a taken address is emailed a link to choose a password instead."""
     security.check_origin(request)
     email = body.email.strip()
     if not EMAIL_SHAPE.match(email):
@@ -128,6 +129,8 @@ def sign_up(body: SignUpIn, request: Request, db: Session = Depends(get_db)) -> 
     if owner is not None:
         db.commit()
         security.send_confirmation(db, owner)
+    elif (existing := security.account_by_email(db, email)) is not None:
+        security.send_finish_setup(db, existing)  # already has an account: a way in, not a second one
     return {"sent": True}
 
 

@@ -123,6 +123,14 @@ def confirm_address(link: str) -> tuple[str, str]:
             "The link works once and expires in 60 minutes.\n\nIf you did not create an account, ignore this email.")
 
 
+def finish_setup(link: str) -> tuple[str, str]:
+    """For an address that already has an account, confirmed or not: one link that sets a password and confirms it."""
+    return ("Finish signing in to Argus",
+            "This email address already has an Argus account. Open this link to choose a password and sign in. "
+            f"It works once and expires in 60 minutes, and it also confirms the address.\n\n{link}\n\n"
+            "If you did not ask for this, ignore this email. Nothing changes.")
+
+
 def reset_password(link: str) -> tuple[str, str]:
     return ("Choose a new Argus password",
             f"Open this link to choose a new password for Argus. It works once and expires in 60 minutes.\n\n{link}\n\n"

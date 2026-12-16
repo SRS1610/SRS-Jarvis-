@@ -103,7 +103,7 @@ export function SignUpForm({ onBack }: { onBack: () => void }) {
         <MailCheck size={22} className="text-ok" aria-hidden />
         <h2 className="mt-3 text-lg font-semibold">Check your inbox</h2>
         <p className="mt-1 text-sm text-fg-2">
-          If this address can be used for an account, a link to confirm it is on its way. The link works once and expires in an hour.
+          A link is on its way to this address: to confirm it or, if it already has an account, to choose a password and sign in. The link works once and expires in an hour.
         </p>
         <Button variant="ghost" size="sm" className="mt-3" onClick={onBack}>
           Back to sign in

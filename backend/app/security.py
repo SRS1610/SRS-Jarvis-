@@ -148,7 +148,10 @@ def start_magic_link(db: Session, email: str) -> None:
     """Always behaves the same from the outside, whether or not the address has an account."""
     s = get_settings()
     owner = account_by_email(db, email)
-    if owner is None or owner.email_verified_at is None:
+    if owner is None:
+        return
+    if owner.email_verified_at is None:  # never confirmed: a sign-in link would not let them in, this will
+        send_finish_setup(db, owner)
         return
     token = secrets.token_urlsafe(32)
     code = f"{secrets.randbelow(1_000_000):06d}"
@@ -173,6 +176,8 @@ def _send_mail(to: str, link: str, code: str) -> None:
         mail.send(to, *mail.sign_in_link(link, code))
     except mail.MailError as e:
         log.error("could not send the sign-in email: %s", e)
+    else:
+        log.info("Argus email sent to %s: sign-in link", to)
 
 
 # ------------------------------------------------------------------ accounts (email and password)
@@ -252,6 +257,8 @@ def _account_mail(to: str, subject: str, body: str) -> None:
             mail.send(to, subject, body)
         except mail.MailError as e:
             log.error("could not send account email: %s", e)
+        else:
+            log.info("Argus email sent to %s: %s", to, subject)
     else:  # as for sign-in links (D57): the server's log stands in for the mailbox until SMTP_URL is set
         link = re.search(r"https?://\S+", body)  # the one thing in the message to act on
         log.warning("Argus email to %s (SMTP_URL is not set, so it is here instead): %s: %s", to, subject,
@@ -285,12 +292,25 @@ def password_sign_in(db: Session, email: str, password: str) -> Owner | None:
     return owner
 
 
+def send_finish_setup(db: Session, owner: Owner) -> None:
+    """For an address that already has an account: a link to choose a password, which also confirms the address.
+    Sent when someone signs up again with the address, or asks for a sign-in link before it was ever confirmed,
+    so an account whose first confirmation link was lost or expired is never stuck. Whoever opens it sets the
+    password, so a password chosen by someone who signed up with an address that is not theirs never survives it."""
+    from . import mail
+
+    token = _email_token(db, owner, "reset")
+    db.commit()
+    _account_mail(owner.email, *mail.finish_setup(f"{get_settings().frontend_url}/login/confirm?reset={token}"))
+
+
 def request_reset(db: Session, email: str) -> None:
-    """Email a link to choose a new password. Only for confirmed accounts; the reply is the same either way."""
+    """Email a link to choose a new password. Also for an account never confirmed: the link proves the address.
+    The reply is the same either way."""
     from . import mail
 
     owner = account_by_email(db, email)
-    if owner is None or owner.email_verified_at is None:
+    if owner is None:
         return
     token = _email_token(db, owner, "reset")
     db.commit()

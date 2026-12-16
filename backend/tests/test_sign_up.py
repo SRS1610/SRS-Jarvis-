@@ -62,8 +62,12 @@ def test_sign_up_checks_the_form_and_gives_the_same_reply_for_a_taken_address(an
     with caplog.at_level(logging.WARNING, logger="jarvis.security"):
         again = anon.post("/auth/signup", json={"email": "ana@example.com", "password": "another password 1", "name": "x"})
     assert again.json() == {"sent": True}  # the same reply as a new address
-    assert "verify=" not in caplog.text  # and no second email
+    assert "verify=" not in caplog.text  # no second account to confirm: a link to choose a password instead
+    assert "reset=" in caplog.text and "Finish signing in to Argus" in caplog.text
     assert len(db.execute(select(Owner).where(Owner.email == "ana@example.com")).scalars().all()) == 1
+    # signing up again changed nothing by itself: the old password still works, the new one does not
+    assert anon.post("/auth/login", json={"email": "ana@example.com", "password": PASSWORD}).status_code == 200
+    assert anon.post("/auth/login", json={"email": "ana@example.com", "password": "another password 1"}).status_code == 400
 
 
 def test_a_password_reset_sets_a_new_password_and_ends_old_sessions(anon, db, owner, caplog):
@@ -157,3 +161,35 @@ def test_without_a_mail_server_a_production_server_writes_account_email_to_its_l
     with caplog.at_level(logging.WARNING, logger="jarvis.security"):
         anon.post("/auth/magic-link", json={"email": "ana@example.com"})
     assert sent == ["ana@example.com"] and "token=" not in caplog.text  # with a mail server, nothing goes to the log
+
+
+def test_an_account_whose_confirmation_link_was_lost_is_never_stuck(anon, db, owner, caplog):
+    """Signed up, never confirmed (the link expired, or went to the log before there was a mail server).
+    Signing up again, asking for a sign-in link and "forgot your password" each email a link that sets a
+    password and confirms the address, so whoever holds the mailbox gets in and nobody else's password survives."""
+    _sign_up(anon, caplog, password="a password someone else chose")  # never confirmed
+    for path, body in (("/auth/signup", {"email": "ana@example.com", "name": "Ana", "password": PASSWORD}),
+                       ("/auth/magic-link", {"email": "ana@example.com"}),
+                       ("/auth/password/forgot", {"email": "ana@example.com"})):
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger="jarvis.security"):
+            assert anon.post(path, json=body).json() == {"sent": True}
+        assert "reset=" in caplog.text, path
+    token = _mail_token(caplog, "reset")
+    assert anon.post("/auth/password/reset", json={"token": token, "password": PASSWORD}).status_code == 200
+    assert anon.post("/auth/login", json={"email": "ana@example.com", "password": PASSWORD}).status_code == 200
+    assert anon.post("/auth/login", json={"email": "ana@example.com", "password": "a password someone else chose"}).status_code == 400
+    assert len(db.execute(select(Owner).where(Owner.email == "ana@example.com")).scalars().all()) == 1
+
+
+def test_a_sent_email_is_logged_without_its_link(anon, db, owner, caplog, monkeypatch):
+    """With a mail server, the log says that an email went out and to whom, so delivery can be checked,
+    but never carries the link itself."""
+    monkeypatch.setattr(get_settings(), "smtp_url", "smtp://user:pw@mail.example.com:587")
+    sent: list[tuple[str, str]] = []
+    monkeypatch.setattr("app.mail.send", lambda to, subject, body: sent.append((to, subject)))
+    with caplog.at_level(logging.INFO, logger="jarvis.security"):
+        anon.post("/auth/signup", json={"email": "ana@example.com", "name": "Ana", "password": PASSWORD, "timezone": "UTC"})
+    assert sent == [("ana@example.com", "Confirm your Argus email address")]
+    assert "Argus email sent to ana@example.com: Confirm your Argus email address" in caplog.text
+    assert "verify=" not in caplog.text

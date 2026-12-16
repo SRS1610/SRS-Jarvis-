@@ -816,3 +816,18 @@ write sign-in links anywhere, so with no `SMTP_URL` nobody could sign in or conf
 - **Not a lasting substitute for email:** the weekly summary and the welcome need a mail server, and
   links in a log are only as private as the log. Set `SMTP_URL` when there is one.
 
+**D58. An address that already has an account always gets a way in.** The owner signed up while the
+server had no mail server; the confirmation link went to the log and expired. Afterwards, signing up
+again, asking for a sign-in link and "forgot your password" all answered "check your inbox" and sent
+nothing, because the account existed but was not confirmed: a dead end.
+- **Signing up again with a taken address**, and **asking for a sign-in link before the address was
+  ever confirmed**, now email a "Finish signing in to Argus" link that sets a password and confirms the
+  address (the password-reset link). **"Forgot your password"** works for an unconfirmed account too.
+- **Safe against someone signing up with an address that is not theirs:** the link goes only to the
+  address, and whoever opens it chooses the password, so a password set by anyone else never survives.
+  Signing up again does not change the password by itself.
+- **The reply on the page is the same for every address**, as before, so it still does not tell
+  whether an address has an account.
+- **The log records each email sent** ("Argus email sent to …" and the subject, never the link), so
+  whether mail went out can be checked from the server's log.
+
